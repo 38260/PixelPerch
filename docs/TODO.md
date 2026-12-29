@@ -177,6 +177,35 @@ Steps:
 
 Acceptance: the user can set a top gap above 24 from Settings, the island
 lands at that distance on the screen, and it can still be brought back.
+### 7. Hide unused built-in assistants in Settings -> AI
+
+Asked: "设置里的AI默认那些用不到的可以选择隐藏".
+
+Current state: the code already has this path in 1.4.2:
+- `Control::AiAssistants` is the Settings -> AI -> "Assistants" block
+  (`src/settings/model.rs:626`). `draw_assistants` draws every built-in and
+  own assistant; built-ins are chips lit when shown, and clicking one sends
+  `AppsHit::Show(link.id, !shown)` (`src/settings/apps.rs:73`).
+- `on_apps` calls `hidden_after` and writes `[ai] hidden` to `config.toml`
+  (`src/settings/window.rs:789`), which `tiles()` filters out of the AI tab
+  (`src/ai/mod.rs:132`). Clicking again shows it. The last shown tile is kept.
+So either the user's build lacks it/broke, it isn't discoverable, or they want
+a different behaviour.
+
+Steps:
+- [ ] 7.0 Find which of these is meant: (a) a bug: clicking does not hide in
+      the user's build (record version and what happens), (b) improve
+      discoverability: an explicit "Hide" / "Show" mark, hide all unused, or
+      checkbox on each built-in, or (c) another surface (AI tab itself vs
+      Settings). User input needed.
+- [ ] 7.1 Implement the confirmed fix/improvement (if a bug, start with
+      reproducing the click path and `[ai] hidden` write).
+- [ ] 7.2 Tests: hidden list round-trip, tile filtering, hits and state
+      drawing; update docs/i18n if wording/actions change; verify.
+
+Acceptance: in Settings -> AI the user can clearly hide every unused built-in
+assistant, and hidden ones stay hidden after a restart while still being
+re-showable.
 ## Other user-facing issues found (read-only review; not scheduled yet)
 
 - [ ] Settings sidebar clipping at minimum height (covered by 1.5 once task 1
