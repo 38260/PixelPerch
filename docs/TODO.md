@@ -307,8 +307,8 @@ Current state:
   old configs get defaults for new keys because of `#[serde(default)]`.
 
 Plan (recommended):
-- Add `[popups] notifications_ms` (u32, default 3000) so notifications keep
-  their own time apart from volume/caps-lock popups.
+- User feedback: the current fixed 3 s is too fast ("现在的 太快了就回去了"). Use a new default of 5000 ms (still adjustable down to 1 s) so notifications keep
+  their own time apart from volume/caps-lock popups; document the new default.
 - Thread it through `push_popup` / `PopupQueue::push` into
   `PopupKind::duration` for `Notification` only (keep other fixed events as
   they are); tests for default and custom time, and waiting/back-to-back
