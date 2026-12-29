@@ -294,6 +294,44 @@ Steps:
 Acceptance: with unread notifications, hovering the closed island opens the
 Notifications tab; the closed island shows a notification icon (with count)
 in its idle forms, and both disappear once the tab is opened.
+### 11. Notification popup time: user setting (user item 10)
+
+Asked: "来的通知灵动岛支持自己设置显示时间".
+
+Current state:
+- New notifications use `PopupKind::Notification` and a fixed `LONG_MS` of
+  3000 ms (`src/popups/mod.rs:45`, `:54`); the general popup time slider
+  (`popups.duration_ms`, default 1500, range 800..5000 ms in Behavior,
+  `src/settings/model.rs:320`) does not change it.
+- `PopupsCfg` already has the global `duration_ms` (`src/config/mod.rs:390`);
+  old configs get defaults for new keys because of `#[serde(default)]`.
+
+Plan (recommended):
+- Add `[popups] notifications_ms` (u32, default 3000) so notifications keep
+  their own time apart from volume/caps-lock popups.
+- Thread it through `push_popup` / `PopupQueue::push` into
+  `PopupKind::duration` for `Notification` only (keep other fixed events as
+  they are); tests for default and custom time, and waiting/back-to-back
+  deadlines.
+- Settings -> Popups: add a "Notification popup time" slider, say 1..15 s
+  (1000..15000 ms, step 500 or 1 s), with a short reason line; all 14
+  language files get the new words, then regenerate `keys.txt`.
+- Docs: `README.md` "Your data"/Popups and `CLAUDE.md` if it mentions the
+  fixed 3 s; export/restore keeps the key because it is in config.
+
+Alternative: let the existing general "Popup time" apply to notifications too;
+cheaper, but then reading a notification and a volume flash share one limit.
+
+Steps:
+- [ ] 11.0 Confirm: separate notification time (recommended) vs reusing the
+      general popup time; confirm range.
+- [ ] 11.1 Config + `PopupKind` duration plumbing with unit tests.
+- [ ] 11.2 Settings slider + 14-language words + model tests.
+- [ ] 11.3 Docs and verification (timer end, queue advance, old config).
+
+Acceptance: a user-set notification time is saved in `config.toml`, survives
+a restart/backup, and changing it changes how long a new notification stays
+in the island without changing other popups.
 ## Other user-facing issues found (read-only review; not scheduled yet)
 
 - [ ] Settings sidebar clipping at minimum height (covered by 1.5 once task 1
