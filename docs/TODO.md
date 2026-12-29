@@ -1,6 +1,6 @@
 # PixelPerch TODO
 
-Working list for the three asks from the user, plus user-facing issues found
+Working list for the asks from the user, plus user-facing issues found
 in a read-only review. Keep this file true after every small step; one
 logical step, one Git commit. Do not mix unrelated changes into a commit.
 
@@ -206,7 +206,7 @@ Steps:
 Acceptance: in Settings -> AI the user can clearly hide every unused built-in
 assistant, and hidden ones stay hidden after a restart while still being
 re-showable.
-### 8. Popup when a Bluetooth device connects
+### 8. Popup when a Bluetooth device connects (closed: user saw it)
 
 Asked: "交互的时候比如我蓝牙连接到某个设备，也能弹窗显示，这个现在有吗".
 
@@ -223,34 +223,41 @@ Current state: yes, already in 1.4.2.
 - The watcher starts when either Bluetooth popup is on
   (`src/app.rs:815`), so enabling it later works too.
 
-Diagnosis (read-only, user reports no popup after connecting):
-- Top suspect: `push_popup` drops any popup while the island is expanded,
-  paused, or hidden/fullscreen (`src/app.rs:1029`), and `PopupKind::Bluetooth`
-  has `can_wait() == false` (only Reminder and Rate wait,
-  `src/popups/mod.rs:62`). Connecting a device from the island's own Quick
-  Controls happens while it is expanded, so the event is silently dropped.
-- If the connection is made from Windows Settings with the island closed, it
-  should show; if it still doesn't, check Pause / a fullscreen app / the
-  Popups -> Bluetooth devices switch, then the BluetoothWatch path
-  (`bluetooth watch failed` log).
-- Proposed fix: let Bluetooth (and likely Wifi / BluetoothGone, the same
-  short-event class) wait like reminders (`can_wait` true), so the popup
-  appears as soon as the island is closed/visible again. Add queue/clear
-  tests. Showing a popup over the expanded island itself would be a larger
-  UI change; confirm if wanted.
+Resolved: the user confirmed they saw the popup ("没事了，我看到了"); no
+code change. (The top suspect found in the read pass still stands for a
+future bug: `push_popup` drops short popups while the island is expanded,
+paused or hidden because only Reminder/Rate `can_wait`.)
+### 9. Dynamic island: optional customisation (user wrote 8 again; old 8 closed)
+
+Asked: "这个灵动岛也要可选自定义东西".
+
+Current state:
+- Settings -> Tabs already switches each of the 15 tabs on and off; order
+  lives in `[panels]` (`PANELS` in `src/config/mod.rs:307`). There is no drag
+  reorder in Settings; `with_panel` only reinserts a re-enabled tab at its
+  usual place.
+- Quick Controls tiles are built-in and fixed (`src/controls/panel.rs`);
+  there is no user-added quick control.
+- The AI tab has its own hide/add path (task 2/7); there is no general
+  plugin/custom-widget system (plugins and a widget ecosystem were declined
+  in `CLAUDE.md`).
+
+Needs the user to pick what "自定义东西" means (with one concrete example):
+- (a) reorder the island's tab row by drag and choose which tabs show;
+- (b) add own quick actions/links/apps (a home or shortcuts tab);
+- (c) hide/choose more built-in items, like AI assistants: tabs, quick
+  control tiles, widget rows;
+- (d) more of the island's own look: colour, shape, items shown while closed;
+- (e) something else: name it.
 
 Steps:
-- [~] 8.0 Ask how the device was connected: from the island's Quick Controls
-      (island open) or Windows Settings (closed), whether Pause / fullscreen
-      was on, and whether Settings -> Popups -> Bluetooth devices is on. If
-      all normal, reproduce and inspect the BluetoothWatch path.
-- [ ] 8.1 If missing or broken, fix the trigger/name/battery path with a
-      regression check; if they ask for other events (Wi-Fi connect stays
-      default off), map them in the same place.
-- [ ] 8.2 Update this file and docs if anything changes.
+- [ ] 9.0 Clarify with the user (one concrete example and which surface).
+- [ ] 9.1 Write the agreed design: config keys, defaults, old-config
+      migration, draw/hit, privacy if any, and the tests to add.
+- [ ] 9.2 Implement in small commits with tests, i18n and docs; verify.
 
-Acceptance: connecting a paired Bluetooth device shows the popup reliably
-when "Bluetooth devices" is on; failures are reported honestly.
+Acceptance: to set after 9.0: the user can choose/add/customise the named
+island items, and the choice survives a restart.
 ## Other user-facing issues found (read-only review; not scheduled yet)
 
 - [ ] Settings sidebar clipping at minimum height (covered by 1.5 once task 1
