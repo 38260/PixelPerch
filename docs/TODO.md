@@ -1,0 +1,146 @@
+# PixelPerch TODO
+
+Working list for the three asks from the user, plus user-facing issues found
+in a read-only review. Keep this file true after every small step; one
+logical step, one Git commit. Do not mix unrelated changes into a commit.
+
+Repo: `E:/DoAnything/PixelPerch` (origin `https://github.com/38260/PixelPerch`),
+branch `main`, starting from `c466f14` (PixelPerch 1.4.2). The cloned working
+tree started clean.
+
+## Status
+
+- `[ ]` pending
+- `[~]` in progress
+- `[x]` done
+
+## Current scope (asked by the user)
+
+### 1. Search in the Settings window
+
+Assumed meaning: a global search across all PixelPerch Settings pages. Confirm
+if the user meant another settings surface.
+
+Current state: the Settings window has 12 pages of cards and no search field.
+`Win::handle` handles mouse, wheel and timers, not keyboard or IME messages.
+`ui::field::Field` is the existing one-line field and Task Manager already
+uses it for search.
+
+Steps:
+
+- [ ] 1.1 Add pure search logic: match a query against page title, row label
+      and description, ignoring case; return (page, row) hits in page order.
+      Keep it independent of drawing and add unit tests.
+- [ ] 1.2 Add the search field to the Settings window and wire keyboard and
+      IME input (WM_CHAR, WM_KEYDOWN, composition/request messages and the
+      text cursor; Esc clears or leaves, Ctrl+Backspace deletes a word).
+- [ ] 1.3 Show search results grouped by page. Clicking a result opens its
+      page, scrolls the matched row into view and lights it. Empty query
+      shows the normal page; no hit shows a short message.
+- [ ] 1.4 Add all new visible strings to the 14 language files and regenerate
+      `src/i18n/lang/keys.txt` (NP_WRITE_KEYS=1 cargo test keys_txt).
+- [ ] 1.5 Stop the sidebar from clipping at the minimum window height so the
+      last pages stay reachable; cover with a test.
+- [ ] 1.6 Verify drawing/interaction with tests and screenshots; run task 1
+      checks and update docs (`CLAUDE.md`, and `README.md` if user-facing).
+
+Acceptance: typing finds settings on every page, clicking a hit lands on the
+right row, keyboard works for the field, all pages remain reachable at the
+minimum size, and no existing Settings behaviour changes with an empty query.
+
+### 2. Icons for websites added in the AI tab
+
+Current state: user-added websites use `Face::Site` and always draw the
+placeholder `GLYPH_SITE`; there is no favicon fetch or cache. Existing pieces
+to reuse: `net::Net::bytes` / `net::spawn`, `render::image::decode_pixels`,
+`upload_pbgra` and the `AppEvent::AppIcon` pattern. Note: `CLAUDE.md` line 475
+records that downloaded website icons (#249) was declined before; changing
+that decision must be written down in `CLAUDE.md`.
+
+Steps:
+
+- [ ] 2.1 Add site-icon key and cache-name helpers (host normalized, no path
+      traversal) with tests.
+- [ ] 2.2 Add the background fetch: try the site's own `/favicon.ico`; on
+      failure fetch the page and parse `<link rel="...icon..." href="...">`,
+      resolving relative addresses. Cap size, time and only talk to the
+      site itself (no third-party icon service). Unit-test URL candidates and
+      HTML/link parsing.
+- [ ] 2.3 Cache icons under `data/favicons` and in memory; decode with WIC,
+      resize, upload on the UI thread. On any failure keep the placeholder;
+      log once and don't block the UI.
+- [ ] 2.4 Deliver the icon through a cross-thread event, redraw the AI panel,
+      request icons when the AI tab opens, and draw the site's bitmap for
+      `Face::Site`.
+- [ ] 2.5 Docs: add the site request to `README.md` "What goes online" and
+      the cache to "Your data"; update `PRIVACY.md`; revise the #249 decision
+      in `CLAUDE.md`.
+- [ ] 2.6 Verify task 2 with unit tests and an AI tab drawing test; note what
+      couldn't be tested without a live site.
+
+Acceptance: a website added to the AI tab shows its own icon once fetched and
+cached, falls back to the placeholder offline, and never writes outside
+`data/favicons` or contacts a third party.
+
+### 3. App icons missing in the bottom dock (taskbar)
+
+Reported by the user: no app icons show in the bottom dock. Needs exact
+details before changing code. Current icon chain: `task_cells` ->
+`icon_sources` -> `IconCache::get` -> window/file/shell icon ->
+`--icons` helper process (with main-process fallback) -> `upload_pbgra` ->
+`bar::task` draws the bitmap or `GLYPH_APP` when none. No obvious total
+failure is visible in the read-only pass.
+
+Steps:
+
+- [ ] 3.0 Reproduce and record: which apps (all or some), Windows 10 or 11,
+      installed or portable, blank placeholder glyph or no drawing, and
+      whether `--icons` helper or icon reads fail. User input needed.
+- [ ] 3.1 Fix the root cause in the failing stage of the chain (icon source,
+      cache/retry, helper/fallback, upload or draw).
+- [ ] 3.2 Add a regression test for the fixed stage, update docs and verify.
+
+Acceptance: app buttons on the dock show their icons for the reported cases,
+with no worse behaviour for apps that have no icon at all.
+
+## Other user-facing issues found (read-only review; not scheduled yet)
+
+- [ ] Settings sidebar clipping at minimum height (covered by 1.5 once task 1
+      starts).
+- [ ] Settings has no keyboard operation at all beyond the new search field
+      (`ACCESSIBILITY.md:25`).
+- [ ] Screen readers (Narrator/NVDA) can't read PixelPerch's self-drawn
+      controls, and Windows contrast themes don't change its colours
+      (`ACCESSIBILITY.md:23`, `:27`).
+- [ ] Apps running as administrator get no tray icons on PixelPerch's dock,
+      and their windows can't be closed or ended from it.
+- [ ] Adding an AI app in Settings only works from the clipboard ("Paste
+      link"); there is no field to type a website or program path.
+- [ ] ACCESSIBILITY.md lists 12 languages while README says 14 (misses
+      Traditional Chinese and Hebrew); docs mismatch.
+- [ ] Windows 10 and ARM64 have limited/zero real-PC coverage; mixed-DPI
+      multi-screen layouts are logic-tested only.
+- [ ] Unverified in `CLAUDE.md` "Not proven yet": Store self-update, #304
+      click-past-Start with a real game, #313/#312 fallback with real
+      cleaners/Controlled folder access, portable "Set up" (#253), and one
+      user's unexplained idle 5% CPU.
+- [ ] Setup is unsigned (Windows warning, Smart App Control may block it) and
+      notifications need a one-time certificate trust by an administrator.
+- [ ] Music limits: only players shown in Windows media controls appear; some
+      players lack seek or length; helper-played sound (Spotifast) moves the
+      main volume instead of the player's.
+- [ ] Document conversion needs Microsoft Office or LibreOffice; passworded
+      files and videos Windows can't play can't be converted.
+- [ ] Data limits: 300 todos, 200 clipboard items/200 MB of pictures; the
+      backup leaves out clipboard history, screen time and calendar links;
+      notes have no password.
+
+## Working rules
+
+- One small logical change per commit; update this file in the same commit.
+- Never commit user-owned changes. The clone tree was clean at `c466f14`.
+- Run `cargo test --quiet` after a feature step, and once more for the whole
+  delivery; record failures honestly.
+- Do not change the project's light/privacy tradeoffs without writing them
+  down in `CLAUDE.md` and the README's "What goes online".
+- Temp files made for a step get cleaned before its commit.
