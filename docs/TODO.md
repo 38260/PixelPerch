@@ -103,27 +103,31 @@ Steps:
 Acceptance: app buttons on the dock show their icons for the reported cases,
 with no worse behaviour for apps that have no icon at all.
 
-### 5. Files in folders: sorting and dragging
+### 5. Files in folders: sorting and dragging (File shelf)
 
-User item 5 ("文件夹里的文件没有分类和拖动功能"). Needs a clarification of
-which surface is meant before coding:
+User item 5 (`文件夹里的文件没有分类和拖动功能`). Surface confirmed: the
+File shelf tab (`src/shelf/`, "File shelf" / "文件架"). The Space folder preview
+is not in scope for now.
 
 - File shelf tab (`src/shelf/`, shown as "File shelf" / "文件架"): keeps paths
   of files dropped on the island. Tiles are in insertion order only; there
   are no categories, groups, sort controls or drag-to-reorder. Dragging a tile
   out to Explorer works already (hold and move, with the Copy/Move switch);
   the tile itself only opens/removes/shows in folder.
-- Space preview of a folder (`src/preview/content.rs`): folders first, then
-  names in Explorer's order; click previews, double click opens. No sort or
-  category control and no drag out of the list.
 
-Likely meaning: the File shelf, adding categories and drag-to-reorder (or
-drag between categories), since the folder preview is read-only by design.
+Design to confirm in 5.0:
+- Recommended: user-named groups (分类) shown in the shelf; drag a tile
+  inside a group to reorder it, or onto another group to move it; group chips
+  switch what shows. Order and group are kept in `data/shelf.json`; old files
+  load as one ungrouped list. Keep drag-out to Explorer (hold and move,
+  Copy/Move), click-to-show-in-folder and × remove.
+- Alternative: automatic groups by file kind with a sort choice (name / kind
+  / added), without manual groups.
 
 Steps:
-- [ ] 5.0 Confirm the surface and the two behaviours meant by "分类" (sort
-      order controls vs named/colour groups) and "拖动" (reorder inside the
-      shelf, drag between groups, or drag out to Explorer).
+- [ ] 5.0 Confirm the design above: manual groups + drag to reorder or move
+      between groups is the recommendation; automatic kind groups + sort
+      choices is the alternative.
 - [ ] 5.1 Add a pure model for categories/sort and state transitions, with
       tests (keeps `data/shelf.json` readable from older versions and leaves
       paths untouched).
