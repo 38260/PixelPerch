@@ -223,12 +223,27 @@ Current state: yes, already in 1.4.2.
 - The watcher starts when either Bluetooth popup is on
   (`src/app.rs:815`), so enabling it later works too.
 
-No new code needed unless it fails on the user's PC.
+Diagnosis (read-only, user reports no popup after connecting):
+- Top suspect: `push_popup` drops any popup while the island is expanded,
+  paused, or hidden/fullscreen (`src/app.rs:1029`), and `PopupKind::Bluetooth`
+  has `can_wait() == false` (only Reminder and Rate wait,
+  `src/popups/mod.rs:62`). Connecting a device from the island's own Quick
+  Controls happens while it is expanded, so the event is silently dropped.
+- If the connection is made from Windows Settings with the island closed, it
+  should show; if it still doesn't, check Pause / a fullscreen app / the
+  Popups -> Bluetooth devices switch, then the BluetoothWatch path
+  (`bluetooth watch failed` log).
+- Proposed fix: let Bluetooth (and likely Wifi / BluetoothGone, the same
+  short-event class) wait like reminders (`can_wait` true), so the popup
+  appears as soon as the island is closed/visible again. Add queue/clear
+  tests. Showing a popup over the expanded island itself would be a larger
+  UI change; confirm if wanted.
 
 Steps:
-- [ ] 8.0 Wait for the user: does it show when they connect a paired device?
-      If not: which device/Windows/installed vs portable, whether both
-      popups are off, and what the log says (e.g. bluetooth watch failed).
+- [~] 8.0 Ask how the device was connected: from the island's Quick Controls
+      (island open) or Windows Settings (closed), whether Pause / fullscreen
+      was on, and whether Settings -> Popups -> Bluetooth devices is on. If
+      all normal, reproduce and inspect the BluetoothWatch path.
 - [ ] 8.1 If missing or broken, fix the trigger/name/battery path with a
       regression check; if they ask for other events (Wi-Fi connect stays
       default off), map them in the same place.
