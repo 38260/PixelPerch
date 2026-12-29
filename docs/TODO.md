@@ -364,6 +364,59 @@ in the island without changing other popups.
       backup leaves out clipboard history, screen time and calendar links;
       notes have no password.
 
+## 1.4.2 隐私与数据保护复核
+
+- [x] 核对上游版本、安装流程、本地保存及对外请求。基线为上游
+      `v1.4.2`（`43b836d`）及本地 `1532c18`。程序源码相同。
+      GitHub 安装包与安装后的程序相差一个包名，见 `src/setup/identity.rs:56-69`。
+- [x] 复核下列行为。未勾选项是改进建议，尚未排期或修复。
+      “逻辑已测”表示用虚构数据单独运行了相关 Rust 函数。
+      其他判断来自代码审阅，均未在真实历史记录上试删或试贴。
+
+### 优先处理
+
+- [ ] P1 让安装位置与个人数据权限相匹配。GitHub 版将数据写在程序旁，
+      普通剪贴板、笔记等可以明文读取。选择多人可写目录时应提示风险。
+      用两个标准账户验证个人数据和自启程序的访问范围。
+      见 `src/config/mod.rs:1138`、`src/kept.rs:19`、`src/autostart.rs:24`。
+- [ ] P2 分开处理保密复制和普通复制。当前默认保留来源标为私密的复制，
+      识别依赖来源标记，未标记的敏感文字会按普通文本保存。
+      密码卡提示“复制”，单击还可能向前台窗口粘贴。建议默认跳过私密内容，
+      保密卡只复制，明确普通文本和图片的保存范围。识别及粘贴条件逻辑已测。
+      见 `src/config/mod.rs:469`、`src/clipboard/watch.rs:34`、
+      `src/clipboard/store.rs:145`、`src/clipboard/panel.rs:380,508`。
+- [ ] P3 说明“暂停刘海”时仍在运行的服务，提供真正暂停记录的入口。
+      目前隐藏灵动岛后仍分发剪贴板事件，屏幕时间也独立计数。
+      剪贴板自己的暂停状态在面板重建时重置。
+      见 `src/app.rs:2108,2696`、`src/clipboard/panel.rs:156,560-575`、
+      `src/screentime/watch.rs:439`。
+- [ ] P4 区分通知显示、读取与系统授权。保留通知标签且有系统授权时，
+      关闭“显示通知”只拦截面板更新，监听器仍可读取标题和正文，
+      任务栏也会先收到事件。关闭后应明确是否停止读取并处理旧列表。
+      见 `src/notifications/panel.rs:187,536`、`src/notifications/listener.rs:139,281`、
+      `src/app.rs:1876`、`src/taskbar/mod.rs:541`。
+- [ ] P5 冷启动配置损坏时避免恢复采集。解析失败会回到默认剪贴板设置和
+      空的排除列表，屏幕时间保留值回退到两年。应提示并保留上次有效的
+      隐私选择，无法确认时暂停采集。用损坏的测试配置与热重载对照。
+      见 `src/app.rs:3166`、`src/main.rs:121-137`、`src/config/mod.rs:469`。
+
+### 补充说明与清理范围
+
+- [ ] P6 更新隐私说明。屏幕时间还会存程序路径，按天汇总前后台毫秒数。
+      启用同步歌词后精确查询还会传专辑与时长。通知安装步骤应说明将
+      证书添加到本机 TrustedPeople 的用途。见 `src/screentime/mod.rs:68-86`、
+      `src/music/lyrics.rs:161`、`src/setup/identity.rs:82`、`src/setup/window.rs:406`。
+- [ ] P7 删除自定义 AI 入口时一并清理排序记录。拖过顺序后移除网站，
+      完整目标地址仍可能留在 `ai.order` 并进入设置备份。排序保留逻辑已测。
+      用虚构网址验证移除后配置与新导出都不再包含该地址。
+      见 `src/ai/mod.rs:67,107`、`src/ai/panel.rs:383`、
+      `src/settings/window.rs:794`、`src/backup.rs:124`。
+- [ ] P8 卸载时给出实际删除范围。默认保留数据，勾选后删除整个
+      `data`，包括笔记、待办、提醒和恢复副本。Windows 截图目录里的图片
+      仍在。建议列出受影响的内容并提供导出入口。
+      见 `src/setup/window.rs:78,412`、`src/setup/install.rs:348`、
+      `src/tools/capture.rs:161-196`。
+
 ## Working rules
 
 - One small logical change per commit; update this file in the same commit.
