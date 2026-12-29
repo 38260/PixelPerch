@@ -103,6 +103,40 @@ Steps:
 Acceptance: app buttons on the dock show their icons for the reported cases,
 with no worse behaviour for apps that have no icon at all.
 
+### 5. Files in folders: sorting and dragging
+
+User item 5 ("文件夹里的文件没有分类和拖动功能"). Needs a clarification of
+which surface is meant before coding:
+
+- File shelf tab (`src/shelf/`, shown as "File shelf" / "文件架"): keeps paths
+  of files dropped on the island. Tiles are in insertion order only; there
+  are no categories, groups, sort controls or drag-to-reorder. Dragging a tile
+  out to Explorer works already (hold and move, with the Copy/Move switch);
+  the tile itself only opens/removes/shows in folder.
+- Space preview of a folder (`src/preview/content.rs`): folders first, then
+  names in Explorer's order; click previews, double click opens. No sort or
+  category control and no drag out of the list.
+
+Likely meaning: the File shelf, adding categories and drag-to-reorder (or
+drag between categories), since the folder preview is read-only by design.
+
+Steps:
+- [ ] 5.0 Confirm the surface and the two behaviours meant by "分类" (sort
+      order controls vs named/colour groups) and "拖动" (reorder inside the
+      shelf, drag between groups, or drag out to Explorer).
+- [ ] 5.1 Add a pure model for categories/sort and state transitions, with
+      tests (keeps `data/shelf.json` readable from older versions and leaves
+      paths untouched).
+- [ ] 5.2 Draw and interact: category groups or tabs, drag-to-reorder with a
+      clear drop target, persist changes, and keeep the existing click,
+      × and open-in-folder actions working.
+- [ ] 5.3 Add all new visible words to the 14 language files and regenerate
+      `keys.txt`; update `CLAUDE.md` and `README.md` (File shelf section).
+- [ ] 5.4 Add drawing/hit tests, run task checks, update this file.
+
+Acceptance (to refine after 5.0): files can be sorted or grouped on the
+shelf, can be dragged to their new place, the order survives a restart, and
+no existing shelf behaviour is lost.
 ## Other user-facing issues found (read-only review; not scheduled yet)
 
 - [ ] Settings sidebar clipping at minimum height (covered by 1.5 once task 1
