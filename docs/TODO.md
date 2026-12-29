@@ -141,6 +141,42 @@ Steps:
 Acceptance (to refine after 5.0): files can be sorted or grouped on the
 shelf, can be dragged to their new place, the order survives a restart, and
 no existing shelf behaviour is lost.
+### 6. Island's gap from the top: break the 24 cap
+
+User item 6 ("设置里调整胶囊与顶部距离上限有限，要能打破上限").
+
+Current state: the only cap is the Settings slider for `[island] top_offset`:
+`slider("island", "top_offset", 0.0, 24.0, 1.0, ...)` in
+`src/settings/model.rs:286` (shown as "Gap from top" / "与顶部的间距", floating
+shape only; ignored when hanging). The config parser takes any `f32`, so a
+hand-edited `config.toml` can already exceed 24, but the Settings slider can't
+reach past 24 and `widgets::slider` clamps the drawn fraction. `layout.rs:136`
+places the island at `monitor.top + top_offset * scale` with no further cap,
+so a very large value would push the pill off the bottom of the screen.
+
+Plan (recommended):
+- Let the row accept values beyond 24: add an editable number value (or
+  +/- step) next to the slider, and extend the slider's drag range to the
+  monitor's height (or a wide range) so the cap is the screen, not 24.
+- Keep `top_offset` as a non-negative finite number; bound it so the closed
+  pill can still be reached (monitor height minus pill height), and show a
+  short note or clamp only if it would leave the screen, not at the old 24.
+- Range changes affect drawing and slider math only; the config key and
+  `config.toml` format stay unchanged.
+- Add tests: values over 24 parse and round-trip, layout puts the pill at the
+  right place, slider/max drawing stays inside the card, numeric entry accepts
+  big values and rejects negative/NaN.
+- Update `CLAUDE.md`/`README.md` if the range comment changes; add new words
+  to the 14 language files if a hint is added.
+
+Steps:
+- [ ] 6.0 Confirm: exact numeric entry + wider slider (recommended), or only
+      raising the slider max to a wider constant. Decide the safe upper bound.
+- [ ] 6.1 Implement range/input and layout safety with pure tests.
+- [ ] 6.2 Wire the Settings UI, i18n keys if needed, update docs and verify.
+
+Acceptance: the user can set a top gap above 24 from Settings, the island
+lands at that distance on the screen, and it can still be brought back.
 ## Other user-facing issues found (read-only review; not scheduled yet)
 
 - [ ] Settings sidebar clipping at minimum height (covered by 1.5 once task 1
