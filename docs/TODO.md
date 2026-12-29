@@ -258,6 +258,42 @@ Steps:
 
 Acceptance: to set after 9.0: the user can choose/add/customise the named
 island items, and the choice survives a restart.
+### 10. Unread notifications: hover opens the tab, icon on the closed island (user item 9)
+
+Asked: "如果有未读的通知，应该鼠标移到上面就能显示通知那一页。然后灵动岛未读通知也要用图标展示".
+
+Current state:
+- `NotifPanel` keeps `unread` and the closed island shows it via
+  `strip_indicator` -> `unread_badge` ("1".."9+") (`src/notifications/panel.rs:120`,
+  `:595`). `draw_indicator` draws an accent pill with the number and ignores
+  the glyph (`src/app.rs:487`), so there is no bell/icon on the island.
+- The badge shows in the idle clock (`SizeClass::Idle`, `src/app.rs:1359`), in
+  a live clock middle and in closed/music without live (`:1389`); not on a
+  slim line and not while music shows its title/artist.
+- Hover opens via `open_from_closed` (`src/app.rs:1619`): it uses
+  `pick_first_tab` + `tab_on_open`; a Notification popup opens Notifications
+  (`tab_on_open`, `:572`), otherwise it stays on the last tab (or Calendar for
+  empty Music). Unread notifications alone do not select Notifications.
+- Opening the tab sets `unread = 0` (`NotifPanel::on_open`,
+  `src/notifications/panel.rs:404`).
+
+Steps:
+- [ ] 10.1 Add a pure "tab to open" rule: current Notification popup >
+      unread notifications (when the Notifications tab is in `[panels]`) >
+      existing Music/Calendar/last-tab fallback. Expose `has_unread` from the
+      panel trait and test the priority in `app.rs`.
+- [ ] 10.2 Draw a bell/notification icon with the count on the closed island
+      in all idle forms that have room (idle clock, closed music without live,
+      live title/clock where it fits; decide whether slim-line keeps a dot).
+      Keep the "9+" cap, don't overflow or steal the clock, and cover long
+      dates/times and narrow closed width.
+- [ ] 10.3 Verify: hover opens Notifications when unread, clears the badge,
+      opening normally still picks the last tab; add/update drawing tests and
+      docs (`README.md`/`CLAUDE.md`: count -> icon + count).
+
+Acceptance: with unread notifications, hovering the closed island opens the
+Notifications tab; the closed island shows a notification icon (with count)
+in its idle forms, and both disappear once the tab is opened.
 ## Other user-facing issues found (read-only review; not scheduled yet)
 
 - [ ] Settings sidebar clipping at minimum height (covered by 1.5 once task 1
