@@ -206,6 +206,36 @@ Steps:
 Acceptance: in Settings -> AI the user can clearly hide every unused built-in
 assistant, and hidden ones stay hidden after a restart while still being
 re-showable.
+### 8. Popup when a Bluetooth device connects
+
+Asked: "交互的时候比如我蓝牙连接到某个设备，也能弹窗显示，这个现在有吗".
+
+Current state: yes, already in 1.4.2.
+- Settings -> Popups has "Bluetooth devices" (default ON, `popups.bluetooth`)
+  and "Bluetooth devices disconnecting" (default OFF, `bluetooth_gone`)
+  (`src/config/mod.rs:395`, `src/settings/model.rs:333`).
+- `BluetoothWatch` watches paired Classic/LE devices and sends
+  `AppEvent::BluetoothConnected { name, battery }` (and Disconnected when
+  enabled) (`src/popups/sources.rs:302`).
+- `App::on_event` turns it into `PopupKind::Bluetooth { name, battery }`
+  (`src/app.rs:1940`), drawn with the device icon, name, "Connected" and
+  battery for the longer popup time (`src/popups/mod.rs:198`).
+- The watcher starts when either Bluetooth popup is on
+  (`src/app.rs:815`), so enabling it later works too.
+
+No new code needed unless it fails on the user's PC.
+
+Steps:
+- [ ] 8.0 Wait for the user: does it show when they connect a paired device?
+      If not: which device/Windows/installed vs portable, whether both
+      popups are off, and what the log says (e.g. bluetooth watch failed).
+- [ ] 8.1 If missing or broken, fix the trigger/name/battery path with a
+      regression check; if they ask for other events (Wi-Fi connect stays
+      default off), map them in the same place.
+- [ ] 8.2 Update this file and docs if anything changes.
+
+Acceptance: connecting a paired Bluetooth device shows the popup reliably
+when "Bluetooth devices" is on; failures are reported honestly.
 ## Other user-facing issues found (read-only review; not scheduled yet)
 
 - [ ] Settings sidebar clipping at minimum height (covered by 1.5 once task 1
