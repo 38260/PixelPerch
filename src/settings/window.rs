@@ -1299,6 +1299,7 @@ impl View {
     fn cancel_number(&mut self) {
         if let Some(mut edit) = self.number.take() {
             edit.field.let_go();
+            self.unsaved = None;
         }
     }
 
@@ -2178,6 +2179,21 @@ mod tests {
         assert_eq!(number_action("48", "8"), Ok(Some(48.0)));
         assert_eq!(number_action("-1", "8"), Err(()));
         assert_eq!(number_text(48.0), "48");
+    }
+
+    #[test]
+    fn cancelling_a_number_edit_clears_its_validation_error_only() {
+        let mut v = view("Appearance", Pointer::default());
+        let row = v.pages[v.page].rows.iter().position(|row| matches!(row.control, Control::Slider { key: "top_offset", .. })).expect("gap row");
+        v.number = Some(NumberEdit { row, field: Field::typed("abc"), original: "8".into() });
+        v.unsaved = Some(tr("Enter a number of 0 or more").into());
+        v.cancel_number();
+        assert!(v.number.is_none());
+        assert!(v.unsaved.is_none(), "cancelling removes the number error");
+
+        v.unsaved = Some("Not saved. Disk is full.".into());
+        v.cancel_number();
+        assert_eq!(v.unsaved.as_deref(), Some("Not saved. Disk is full."), "a save error stays");
     }
 
     #[test]
