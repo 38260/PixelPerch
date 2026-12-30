@@ -14,337 +14,209 @@ tree started clean.
 - `[~]` in progress
 - `[x]` done
 
-## Current scope (asked by the user)
+## 用户需求评审与实施计划
 
-### 1. Search in the Settings window
+按 PixelPerch 1.4.2 当前源码评审。下表保留原编号，点击编号查看方案和验收场景。
+除已确认的现状外，文中的界面、数值和顺序均为建议。复选框跟踪开发，评审完成不代表功能已经交付。
 
-Assumed meaning: a global search across all PixelPerch Settings pages. Confirm
-if the user meant another settings surface.
+| 编号 | 需求 | 评审判断 | 使用时能看到的变化 |
+| --- | --- | --- | --- |
+| [01](#1-设置搜索) | 设置搜索 | 新增 | 搜「蓝牙」能找到连接和断开两项，点结果直接定位 |
+| [02](#2-ai-网站图标) | AI 网站图标 | 新增，涉及联网 | 允许后显示网站自己的图标，断网仍能使用已缓存图标 |
+| [03](#3-程序坞应用图标缺失) | 程序坞应用图标 | 待复现 | 常规和悬停放大时都能看到应用图标，加载失败有占位图 |
+| [04](#4-原清单缺号) | 原清单缺号 | 待补原意 | 保留编号，避免把其他问题当成用户需求 |
+| [05](#5-文件架分类与拖动) | 文件架整理 | 扩展 | 可按项目分组、拖动排序，原文件留在原处 |
+| [06](#6-悬浮胶囊的顶部间距) | 顶部间距 | 放宽限制 | 可输入 48 等大于 24 的值，换屏后仍能展开和调回 |
+| [07](#7-隐藏内置-ai-助手) | 隐藏内置助手 | 已有，改进反馈 | 看得出哪些助手正在显示，点错能恢复 |
+| [08](#8-蓝牙连接弹窗) | 蓝牙连接弹窗 | 已确认可用 | 沿用现有行为，调整通知时长时一并复测 |
+| [09](#9-收起时的内容和外观) | 收起时的内容和外观 | 方向已明确 | 预览空闲、播放和有未读时的胶囊，按喜好取舍内容 |
+| [10](#10-未读图标和悬停打开通知) | 未读与悬停 | 修复并扩展 | 弹窗消失后仍能看见未读，悬停直接进入通知页 |
+| [11](#11-通知弹窗时长) | 通知弹窗时长 | 新增 | 默认从 3 秒延长到 5 秒，可单独调节 |
+| [12](#12-待办自动识别日期和时间) | 待办时间识别 | 新增开关 | 关闭后，输入「明天的会议」可保留完整标题 |
 
-Current state: the Settings window has 12 pages of cards and no search field.
-`Win::handle` handles mouse, wheel and timers, not keyboard or IME messages.
-`ui::field::Field` is the existing one-line field and Task Manager already
-uses it for search.
+### 建议的实施顺序
 
-Steps:
+1. **先改善每天都会遇到的操作。** 先做 11、12、7，三项可以独立验收。同时为 3 收集复现证据，确认故障后优先修复。
+2. **让设置更容易找到和调整。** 先完成 1 的侧栏与文字输入，再让 6 的数字框复用焦点和取消逻辑。新增设置行随页面模型自动进入搜索。
+3. **一起设计收起状态。** 先用 9 确定哪些内容可见、空间不够时保留什么。10 先修未读计数，再接入同一布局和悬停入口。联测 8 和 11，确认通知时长不会改变蓝牙弹窗时长。
+4. **分开交付文件架和网站图标。** 5 涉及旧数据和拖出文件，2 涉及新的联网行为。分别通过迁移、断网和失败场景后交付。4 待补充，8 不重复开发。
 
-- [ ] 1.1 Add pure search logic: match a query against page title, row label
-      and description, ignoring case; return (page, row) hits in page order.
-      Keep it independent of drawing and add unit tests.
-- [ ] 1.2 Add the search field to the Settings window and wire keyboard and
-      IME input (WM_CHAR, WM_KEYDOWN, composition/request messages and the
-      text cursor; Esc clears or leaves, Ctrl+Backspace deletes a word).
-- [ ] 1.3 Show search results grouped by page. Clicking a result opens its
-      page, scrolls the matched row into view and lights it. Empty query
-      shows the normal page; no hit shows a short message.
-- [ ] 1.4 Add all new visible strings to the 14 language files and regenerate
-      `src/i18n/lang/keys.txt` (NP_WRITE_KEYS=1 cargo test keys_txt).
-- [ ] 1.5 Stop the sidebar from clipping at the minimum window height so the
-      last pages stay reachable; cover with a test.
-- [ ] 1.6 Verify drawing/interaction with tests and screenshots; run task 1
-      checks and update docs (`CLAUDE.md`, and `README.md` if user-facing).
+每个小功能独立提交，同步更新本清单、相关使用说明和开发文档。最后用隔离配置跑普通版和 Store 版测试，
+核对英文原文、13 份译文和 `keys.txt`，用虚构数据检查界面。分别记录自动化结果与真机验收，未复现或未实测的场景单列。
 
-Acceptance: typing finds settings on every page, clicking a hit lands on the
-right row, keyboard works for the field, all pages remain reachable at the
-minimum size, and no existing Settings behaviour changes with an empty query.
+### 1. 设置搜索
 
-### 2. Icons for websites added in the AI tab
+**预期效果**　在设置侧栏顶部输入「蓝牙」，右侧按页面列出「蓝牙设备」「蓝牙设备断开连接」。
+点后者会跳到「弹窗」页并短暂高亮该行，开关保持原状。清空搜索可返回原页面和滚动位置。
 
-Current state: user-added websites use `Face::Site` and always draw the
-placeholder `GLYPH_SITE`; there is no favicon fetch or cache. Existing pieces
-to reuse: `net::Net::bytes` / `net::spawn`, `render::image::decode_pixels`,
-`upload_pbgra` and the `AppEvent::AppIcon` pattern. Note: `CLAUDE.md` line 475
-records that downloaded website icons (#249) was declined before; changing
-that decision must be written down in `CLAUDE.md`.
+**源码评审**　[设置模型](../src/settings/model.rs#L153) 已有 12 页的名称、行标题和说明，可以直接检索。
+[窗口](../src/settings/window.rs#L445) 还没有接入文字输入。[侧栏](../src/settings/window.rs#L943) 最后一行底边在
+558 DIP，已超过最小窗口高度 520 DIP。单纯加搜索框会让更多入口不可见。
 
-Steps:
+- [ ] 1.1 检索翻译后的页面名、行标题和说明，兼搜英文原文，忽略大小写和首尾空白。只命中页名时给一个页面入口。排除用户添加的网址、日历链接和个人内容。
+- [ ] 1.2 固定搜索框，复用 `Field` 和 [输入法光标](../src/ui/ime.rs#L28)。支持粘贴、中文组词、Ctrl+Backspace，Esc 先清空再退出，组词时由输入法先处理按键。
+- [ ] 1.3 点击结果复用原导航和[动态行高](../src/settings/window.rs#L967)，计入外观预览区域。无结果给出提示。切换语言后重算结果。
+- [ ] 1.4 补齐搜索提示、无结果等文案及翻译。
+- [ ] 1.5 侧栏独立滚动，只响应可见范围内的点击。此步与 1.2 一起设计，正文和侧栏各自保留滚动位置。
+- [ ] 1.6 在最小窗口、中文输入法和从右向左布局下验证。能到达「数据和关于」，能从搜索跳到屏幕外的设置，清空后原页面仍可用。
 
-- [ ] 2.1 Add site-icon key and cache-name helpers (host normalized, no path
-      traversal) with tests.
-- [ ] 2.2 Add the background fetch: try the site's own `/favicon.ico`; on
-      failure fetch the page and parse `<link rel="...icon..." href="...">`,
-      resolving relative addresses. Cap size, time and only talk to the
-      site itself (no third-party icon service). Unit-test URL candidates and
-      HTML/link parsing.
-- [ ] 2.3 Cache icons under `data/favicons` and in memory; decode with WIC,
-      resize, upload on the UI thread. On any failure keep the placeholder;
-      log once and don't block the UI.
-- [ ] 2.4 Deliver the icon through a cross-thread event, redraw the AI panel,
-      request icons when the AI tab opens, and draw the site's bitmap for
-      `Face::Site`.
-- [ ] 2.5 Docs: add the site request to `README.md` "What goes online" and
-      the cache to "Your data"; update `PRIVACY.md`; revise the #249 decision
-      in `CLAUDE.md`.
-- [ ] 2.6 Verify task 2 with unit tests and an AI tab drawing test; note what
-      couldn't be tested without a live site.
+### 2. AI 网站图标
 
-Acceptance: a website added to the AI tab shows its own icon once fetched and
-cached, falls back to the placeholder offline, and never writes outside
-`data/favicons` or contacts a third party.
+**预期效果**　给 AI 页添加网站后，先显示通用图标。建议在「设置 → AI」增加「从网站获取图标」，默认关闭并说明联网范围。
+开启后，访问 AI 页才按需加载。同源链接共用缓存，断网时有缓存就继续显示。图标加载失败时保留通用图标，点击仍按原链接打开浏览器。
 
-### 3. App icons missing in the bottom dock (taskbar)
+**源码评审**　[网站卡片](../src/ai/panel.rs#L284) 固定画通用图标，内置品牌和本机程序另有实现。
+[现有域名提取](../src/ai/mod.rs#L186) 会丢失端口，不能用来判断同源。[通用网络请求](../src/net.rs#L28) 已禁用 Cookie、可限大小，
+仍需单独处理重定向和超时。项目[此前暂缓下载网站图标](../CLAUDE.md#L475)，此次建议将联网选择交给用户。
 
-Reported by the user: no app icons show in the bottom dock. Needs exact
-details before changing code. Current icon chain: `task_cells` ->
-`icon_sources` -> `IconCache::get` -> window/file/shell icon ->
-`--icons` helper process (with main-process fallback) -> `upload_pbgra` ->
-`bar::task` draws the bitmap or `GLYPH_APP` when none. No obvious total
-failure is visible in the read-only pass.
+- [ ] 2.1 用协议、规范化主机名和有效端口区分来源。缓存文件名用固定格式的安全标识，不含网址路径、参数或凭据。
+- [ ] 2.2 后台优先请求同源 `/favicon.ico`，失败才查站点根页面声明的图标。只请求该来源，跳转和图标地址均在发请求前校验。限制请求时间、字节数和解码尺寸，不发送用户粘贴的完整链接。
+- [ ] 2.3 缓存在 `data/favicons` 和内存中，限制总量，合并重复请求，失败后间隔重试。关掉开关停止新请求，提供清理缓存的入口。
+- [ ] 2.4 后台解码，界面线程上传并局部刷新。按网站来源匹配返回结果，避免排序或删除后串图。沿用第 7 条的面板刷新逻辑。
+- [ ] 2.5 更新 README 联网与本地数据说明、PRIVACY 和 CLAUDE 中的原决策。说明即使只取图标，网站也会收到请求。
+- [ ] 2.6 用可控响应验证关闭时零请求、缓存命中、跨站跳转、超时、损坏图片和离线首次使用。内置助手、本机应用图标和点击目标保持原样。
 
-Steps:
+### 3. 程序坞应用图标缺失
 
-- [ ] 3.0 Reproduce and record: which apps (all or some), Windows 10 or 11,
-      installed or portable, blank placeholder glyph or no drawing, and
-      whether `--icons` helper or icon reads fail. User input needed.
-- [ ] 3.1 Fix the root cause in the failing stage of the chain (icon source,
-      cache/retry, helper/fallback, upload or draw).
-- [ ] 3.2 Add a regression test for the fixed stage, update docs and verify.
+原反馈是底部程序坞看不到应用图标。需要先分清是所有应用都缺图，还是特定应用或屏幕受影响。
 
-Acceptance: app buttons on the dock show their icons for the reported cases,
-with no worse behaviour for apps that have no icon at all.
+**预期效果**　已固定和正在运行的应用都能显示对应图标，鼠标移入放大、移出还原时不变空白。
+确实没有图标的应用保留通用图标和点击功能。当前尚无足够证据确定根因。
 
-### 5. Files in folders: sorting and dragging (File shelf)
+**源码评审**　[按钮生成](../src/taskbar/buttons.rs#L418) 先按屏幕和分组生成按钮，再调用
+[图标缓存](../src/taskbar/icons.rs#L718) 读取窗口、文件或 Shell 图标。常规 Dock 图标在当前进程读取，
+悬停放大另走 `get_zoom`。[绘制](../src/taskbar/bar.rs#L1063) 在无位图时已有占位符。这条常规路径不经过原清单提到的 `--icons` 辅助进程。
 
-User item 5 (`文件夹里的文件没有分类和拖动功能`). Surface confirmed: the
-File shelf tab (`src/shelf/`, "File shelf" / "文件架"). The Space folder preview
-is not in scope for now.
+- [ ] 3.0 隔离预览复现，记录 Windows 版本、程序版本和安装方式。对比单屏与多屏、固定与运行中、普通与悬停，不切换用户日常任务栏。
+- [ ] 3.1 先分症状再修复。连按钮都消失时查显示范围和分组。出现占位符时查来源与重试。空白但可点时查透明像素和绘制。只有放大异常时查大图缓存。只改已证实的失败环节。
+- [ ] 3.2 用可控图标和失效快捷方式做回归，检查重启、缩放及窗口晚到的图标。最终以原出问题的应用验证，测试样例通过不能代替原场景复现。
 
-- File shelf tab (`src/shelf/`, shown as "File shelf" / "文件架"): keeps paths
-  of files dropped on the island. Tiles are in insertion order only; there
-  are no categories, groups, sort controls or drag-to-reorder. Dragging a tile
-  out to Explorer works already (hold and move, with the Copy/Move switch);
-  the tile itself only opens/removes/shows in folder.
+### 4. 原清单缺号
 
-Design to confirm in 5.0:
-- Recommended: user-named groups (分类) shown in the shelf; drag a tile
-  inside a group to reorder it, or onto another group to move it; group chips
-  switch what shows. Order and group are kept in `data/shelf.json`; old files
-  load as one ungrouped list. Keep drag-out to Explorer (hold and move,
-  Copy/Move), click-to-show-in-folder and × remove.
-- Alternative: automatic groups by file kind with a sort choice (name / kind
-  / added), without manual groups.
+初版提交 `ec7a967` 只列了 1–3，`6407c81` 直接增加 5，后续历史也未找到第 4 条。
+暂时保留此编号。若原本是跳号，保持现状。若有遗漏需求，补充原意后再评审。后文的 U04 属于另一份体验清单。
 
-Steps:
-- [ ] 5.0 Confirm the design above: manual groups + drag to reorder or move
-      between groups is the recommendation; automatic kind groups + sort
-      choices is the alternative.
-- [ ] 5.1 Add a pure model for categories/sort and state transitions, with
-      tests (keeps `data/shelf.json` readable from older versions and leaves
-      paths untouched).
-- [ ] 5.2 Draw and interact: category groups or tabs, drag-to-reorder with a
-      clear drop target, persist changes, and keeep the existing click,
-      × and open-in-folder actions working.
-- [ ] 5.3 Add all new visible words to the 14 language files and regenerate
-      `keys.txt`; update `CLAUDE.md` and `README.md` (File shelf section).
-- [ ] 5.4 Add drawing/hit tests, run task checks, update this file.
+### 5. 文件架分类与拖动
 
-Acceptance (to refine after 5.0): files can be sorted or grouped on the
-shelf, can be dragged to their new place, the order survives a restart, and
-no existing shelf behaviour is lost.
-### 6. Island's gap from the top: break the 24 cap
+原需求「文件夹里的文件没有分类和拖动功能」已确定指文件架，范围不含空格键文件夹预览。
 
-User item 6 ("设置里调整胶囊与顶部距离上限有限，要能打破上限").
+**预期效果**　例如新建「课程」「实习」两组，把报告拖到「课程」并排在第一位。重启仍保持这个位置。
+在文件架内整理只更改分组与顺序，原文件路径不变。保留从卡片拖到资源管理器进行复制或移动的操作。
 
-Current state: the only cap is the Settings slider for `[island] top_offset`:
-`slider("island", "top_offset", 0.0, 24.0, 1.0, ...)` in
-`src/settings/model.rs:286` (shown as "Gap from top" / "与顶部的间距", floating
-shape only; ignored when hanging). The config parser takes any `f32`, so a
-hand-edited `config.toml` can already exceed 24, but the Settings slider can't
-reach past 24 and `widgets::slider` clamps the drawn fraction. `layout.rs:136`
-places the island at `monitor.top + top_offset * scale` with no further cap,
-so a very large value would push the pill off the bottom of the screen.
+**源码评审**　[文件架数据](../src/shelf/mod.rs#L20) 保存路径、是否拖出和复制或移动偏好，全架最多 60 项。
+[卡片拖动](../src/ui/hit.rs#L73) 已用于向外拖出。[全部拖动和清空](../src/shelf/panel.rs#L322) 当前处理整个文件架，增加筛选后要明确操作范围。
 
-Plan (recommended):
-- Let the row accept values beyond 24: add an editable number value (or
-  +/- step) next to the slider, and extend the slider's drag range to the
-  monitor's height (or a wide range) so the cap is the screen, not 24.
-- Keep `top_offset` as a non-negative finite number; bound it so the closed
-  pill can still be reached (monitor height minus pill height), and show a
-  short note or clamp only if it would leave the screen, not at the old 24.
-- Range changes affect drawing and slider math only; the config key and
-  `config.toml` format stay unchanged.
-- Add tests: values over 24 parse and round-trip, layout puts the pill at the
-  right place, slider/max drawing stays inside the card, numeric entry accepts
-  big values and rejects negative/NaN.
-- Update `CLAUDE.md`/`README.md` if the range comment changes; add new words
-  to the 14 language files if a hint is added.
+- [ ] 5.0 建议优先做手动命名分组和组内排序，便于按项目归类。若主要目的是区分图片、文档和压缩包，可另选按文件类型自动分组。
+- [ ] 5.1 给 `shelf.json` 增加可缺省的分组列表和成员归属，旧条目按原顺序进入「未分组」。保留全架去重、60 项上限和拖出状态。删除分组仅将成员移回「未分组」。
+- [ ] 5.2 提供新建、重命名、切换和删除分组的操作。拖动卡片上的排序手柄时显示插入线，拖到组名即可换组。取消拖动恢复原位。卡片主体仍可拖出，单击仍在资源管理器定位，× 只移除引用。
+- [ ] 5.3 分组内明确写「拖出本组」「清空本组」，只处理该组。「全部」视图保留原范围。同步文案、翻译和使用说明。
+- [ ] 5.4 用旧数据、重复路径、跨组拖动、组内滚动和取消操作验证。检查原文件未动、重启顺序一致。结合 U06 验证保存失败时提示并恢复原分组。
 
-Steps:
-- [ ] 6.0 Confirm: exact numeric entry + wider slider (recommended), or only
-      raising the slider max to a wider constant. Decide the safe upper bound.
-- [ ] 6.1 Implement range/input and layout safety with pure tests.
-- [ ] 6.2 Wire the Settings UI, i18n keys if needed, update docs and verify.
+### 6. 悬浮胶囊的顶部间距
 
-Acceptance: the user can set a top gap above 24 from Settings, the island
-lands at that distance on the screen, and it can still be brought back.
-### 7. Hide unused built-in assistants in Settings -> AI
+原需求「设置里调整胶囊与顶部距离上限有限，要能打破上限」。
 
-Asked: "设置里的AI默认那些用不到的可以选择隐藏".
+**预期效果**　在「设置 → 外观 → 与顶部的间距」直接输入 48，悬浮胶囊向下移动到指定位置。
+换到较小的屏幕时，如果展开后会超出可用区域，临时收窄间距并显示实际生效值。换回来恢复原偏好，可一键回到默认 8。
 
-Current state: the code already has this path in 1.4.2:
-- `Control::AiAssistants` is the Settings -> AI -> "Assistants" block
-  (`src/settings/model.rs:626`). `draw_assistants` draws every built-in and
-  own assistant; built-ins are chips lit when shown, and clicking one sends
-  `AppsHit::Show(link.id, !shown)` (`src/settings/apps.rs:73`).
-- `on_apps` calls `hidden_after` and writes `[ai] hidden` to `config.toml`
-  (`src/settings/window.rs:789`), which `tiles()` filters out of the AI tab
-  (`src/ai/mod.rs:132`). Clicking again shows it. The last shown tile is kept.
-So either the user's build lacks it/broke, it isn't discoverable, or they want
-a different behaviour.
+**源码评审**　24 是[滑块上限](../src/settings/model.rs#L286)，配置本身可以更大。
+[布局](../src/layout.rs#L130) 会把间距按屏幕缩放换算成像素，位置还影响[预留工作区](../src/app.rs#L1217)和[鼠标响应范围](../src/presence.rs#L135)。
+仅放宽滑块可能导致胶囊能看到，展开后的按钮却到达屏幕外。
 
-Steps:
-- [ ] 7.0 Find which of these is meant: (a) a bug: clicking does not hide in
-      the user's build (record version and what happens), (b) improve
-      discoverability: an explicit "Hide" / "Show" mark, hide all unused, or
-      checkbox on each built-in, or (c) another surface (AI tab itself vs
-      Settings). User input needed.
-- [ ] 7.1 Implement the confirmed fix/improvement (if a bug, start with
-      reproducing the click path and `[ai] hidden` write).
-- [ ] 7.2 Tests: hidden list round-trip, tile filtering, hits and state
-      drawing; update docs/i18n if wording/actions change; verify.
+- [ ] 6.0 建议保留滑块方便微调，扩展拖动范围，旁边的数值可点击编辑。以 DIP 为单位，回车保存、Esc 取消。贴边形状和细线仍靠上，说明何时设置才生效。
+- [ ] 6.1 保留非负、有限的原始偏好。按灵动岛所在屏幕计算可用高度，扣除上下遮挡和各状态所需的最大高度，统一用于定位、动画窗口和预留区域。换屏或缩放重新计算，避免重复扣减自身预留。
+- [ ] 6.2 检查 0、24、48、极大值和非法输入。验证不同缩放和上下任务栏，开关「为灵动岛预留空间」后仍能调回。胶囊上方新增的空白区域不应拦截点击或导致误展开。
 
-Acceptance: in Settings -> AI the user can clearly hide every unused built-in
-assistant, and hidden ones stay hidden after a restart while still being
-re-showable.
-### 8. Popup when a Bluetooth device connects (closed: user saw it)
+### 7. 隐藏内置 AI 助手
 
-Asked: "交互的时候比如我蓝牙连接到某个设备，也能弹窗显示，这个现在有吗".
+原需求「设置里的AI默认那些用不到的可以选择隐藏」。
 
-Current state: yes, already in 1.4.2.
-- Settings -> Popups has "Bluetooth devices" (default ON, `popups.bluetooth`)
-  and "Bluetooth devices disconnecting" (default OFF, `bluetooth_gone`)
-  (`src/config/mod.rs:395`, `src/settings/model.rs:333`).
-- `BluetoothWatch` watches paired Classic/LE devices and sends
-  `AppEvent::BluetoothConnected { name, battery }` (and Disconnected when
-  enabled) (`src/popups/sources.rs:302`).
-- `App::on_event` turns it into `PopupKind::Bluetooth { name, battery }`
-  (`src/app.rs:1940`), drawn with the device icon, name, "Connected" and
-  battery for the longer popup time (`src/popups/mod.rs:198`).
-- The watcher starts when either Bluetooth popup is on
-  (`src/app.rs:815`), so enabling it later works too.
+**现在就能用**　在「设置 → AI → 助手」点击亮起的内置助手即可隐藏，再点恢复。
+[助手列表](../src/settings/apps.rs#L67) 通过明暗表示显隐，[设置窗口](../src/settings/window.rs#L789) 写入 `ai.hidden`。
+[AI 面板](../src/ai/panel.rs#L302) 目前在打开时生成卡片，已打开时尚未处理配置变化。
 
-Resolved: the user confirmed they saw the popup ("没事了，我看到了"); no
-code change. (The top suspect found in the read pass still stands for a
-future bug: `push_popup` drops short popups while the island is expanded,
-paused or hidden because only Reminder/Rate `can_wait`.)
-### 9. Dynamic island: optional customisation (user wrote 8 again; old 8 closed)
+**预期效果**　勾选表示显示，取消勾选后助手从 AI 页消失，但在设置中仍可恢复。
+自加的网站和程序保留明确的移除按钮。无法隐藏最后一个可用助手时，说明原因。
 
-Asked: "这个灵动岛也要可选自定义东西".
+- [ ] 7.0 在当前版本验证「点击 → 配置写入 → 已打开的 AI 页 → 重开」四步，区分保存失败、刷新滞后和看不出状态。
+- [ ] 7.1 复用现有显隐字段，增加勾选和提示。配置变化时按稳定标识更新卡片、保留排序，拖动期间避免操作落到另一张卡片。若已达到[卡片上限 21 个](../src/ai/mod.rs#L42)，恢复时先提示腾出位置，避免挤掉其他卡片。
+- [ ] 7.2 验证连续隐藏与恢复、最后一项、满额、保存失败及重启。确认第 2 条网站图标刷新不改变显隐、顺序或点击目标。
 
-Current state:
-- Settings -> Tabs already switches each of the 15 tabs on and off; order
-  lives in `[panels]` (`PANELS` in `src/config/mod.rs:307`). There is no drag
-  reorder in Settings; `with_panel` only reinserts a re-enabled tab at its
-  usual place.
-- Quick Controls tiles are built-in and fixed (`src/controls/panel.rs`);
-  there is no user-added quick control.
-- The AI tab has its own hide/add path (task 2/7); there is no general
-  plugin/custom-widget system (plugins and a widget ecosystem were declined
-  in `CLAUDE.md`).
+### 8. 蓝牙连接弹窗
 
-Needs the user to pick what "自定义东西" means (with one concrete example):
-- (a) reorder the island's tab row by drag and choose which tabs show;
-- (b) add own quick actions/links/apps (a home or shortcuts tab);
-- (c) hide/choose more built-in items, like AI assistants: tabs, quick
-  control tiles, widget rows;
-- (d) more of the island's own look: colour, shape, items shown while closed;
-- (e) something else: name it.
+原问题「交互的时候比如我蓝牙连接到某个设备，也能弹窗显示，这个现在有吗」。用户已确认「没事了，我看到了」。
 
-Steps:
-- [ ] 9.0 Clarify with the user (one concrete example and which surface).
-- [ ] 9.1 Write the agreed design: config keys, defaults, old-config
-      migration, draw/hit, privacy if any, and the tests to add.
-- [ ] 9.2 Implement in small commits with tests, i18n and docs; verify.
+**已解决，无需开发。** 「设置 → 弹窗」中默认开启连接通知，断开通知默认关闭。
+[监听器](../src/popups/sources.rs#L302) 完成初始枚举后才报告新连接，已有的连接不会在启动时重复弹出。设备提供电量时一并显示。
 
-Acceptance: to set after 9.0: the user can choose/add/customise the named
-island items, and the choice survives a restart.
-### 10. Unread notifications: hover opens the tab, icon on the closed island (user item 9)
+**关联验收**　第 11 条调整通知时长后，用模拟连接事件确认蓝牙仍显示 3 秒，连接和断开开关分别有效。
+按[现有规则](../src/app.rs#L1025)，灵动岛展开、暂停或因全屏策略隐藏时，短弹窗可能被略过且不补发。保留该行为。
 
-Asked: "如果有未读的通知，应该鼠标移到上面就能显示通知那一页。然后灵动岛未读通知也要用图标展示".
+### 9. 收起时的内容和外观
 
-Current state:
-- `NotifPanel` keeps `unread` and the closed island shows it via
-  `strip_indicator` -> `unread_badge` ("1".."9+") (`src/notifications/panel.rs:120`,
-  `:595`). `draw_indicator` draws an accent pill with the number and ignores
-  the glyph (`src/app.rs:487`), so there is no bell/icon on the island.
-- The badge shows in the idle clock (`SizeClass::Idle`, `src/app.rs:1359`), in
-  a live clock middle and in closed/music without live (`:1389`); not on a
-  slim line and not while music shows its title/artist.
-- Hover opens via `open_from_closed` (`src/app.rs:1619`): it uses
-  `pick_first_tab` + `tab_on_open`; a Notification popup opens Notifications
-  (`tab_on_open`, `:572`), otherwise it stays on the last tab (or Calendar for
-  empty Music). Unread notifications alone do not select Notifications.
-- Opening the tab sets `unread = 0` (`NotifPanel::on_open`,
-  `src/notifications/panel.rs:404`).
+**已明确的方向**　自定义收起时显示的内容和外观。建议在「设置 → 外观」增加「收起时」区域，
+用一张可切换场景的预览展示效果。下面是建议的首版组合，用虚构内容演示。
 
-Steps:
-- [ ] 10.1 Add a pure "tab to open" rule: current Notification popup >
-      unread notifications (when the Notifications tab is in `[panels]`) >
-      existing Music/Calendar/last-tab fallback. Expose `has_unread` from the
-      panel trait and test the priority in `app.rs`.
-- [ ] 10.2 Draw a bell/notification icon with the count on the closed island
-      in all idle forms that have room (idle clock, closed music without live,
-      live title/clock where it fits; decide whether slim-line keeps a dot).
-      Keep the "9+" cap, don't overflow or steal the clock, and cover long
-      dates/times and narrow closed width.
-- [ ] 10.3 Verify: hover opens Notifications when unread, clears the badge,
-      opening normally still picks the last tab; add/update drawing tests and
-      docs (`README.md`/`CLAUDE.md`: count -> icon + count).
+| 预览场景 | 可以怎么选 | 收起后看到的效果 |
+| --- | --- | --- |
+| 空闲 | 只保留时钟，关闭日期，调小宽度 | `14:30`，居中显示 |
+| 日常 | 时间、星期、未读图标与数量 | `14:30　周三　[通知] 3`，读完后图标消失 |
+| 计时中 | 允许倒计时临时替代日期 | `14:30　08:25`，计时结束自动恢复日期 |
+| 播放中 | 选择封面、曲名、时钟或已有同步歌词 | `[封面]　午后散步　14:30`，长标题留出时钟位置 |
 
-Acceptance: with unread notifications, hovering the closed island opens the
-Notifications tab; the closed island shows a notification icon (with count)
-in its idle forms, and both disappear once the tab is opened.
-### 11. Notification popup time: user setting (user item 10)
+**源码评审**　[常规和外观](../src/settings/model.rs#L201) 已能选空闲样式、日期、形状、尺寸和圆角，
+[音乐](../src/settings/model.rs#L636) 另有歌词和时钟选项。[现有预览](../src/settings/window.rs#L1043) 只画胶囊和示意点，
+[实际收起状态](../src/app.rs#L1354) 则按空闲、播放和细线分别绘制。用户很难只看设置就预知多个开关组合后的效果。
 
-Asked: "来的通知灵动岛支持自己设置显示时间".
+- [x] 9.0 已确认目标是收起状态。展开后的标签已有拖动排序，本项不扩展标签或插件。
+- [ ] 9.1 集中展示现有收起选项并复用已有配置。各选项与预览同步。
+  - **内容。** 建议新增「倒计时替换日期」「显示封面」和「未读显示方式」（图标和数量／仅图标／隐藏）。前两项默认开启，延续现状。
+  - **外观。** 用现有宽高、圆角和时钟大小做预览。建议增加「收起时不透明度」，默认跟随主题。单独调到 80% 时只影响收起的胶囊，展开面板和程序坞保持原样。启用现有[收起时纯色背景](../src/app.rs#L2043)时，停用该滑块并保留原值。
+- [ ] 9.2 先共用[状态选择](../src/presence.rs#L53)和[内容测宽](../src/app.rs#L498)，再接入场景预览、实时应用和「恢复收起设置」。旧配置保持原偏好，重置只改本组。歌词未开启或不可用时回退到曲名，预览不触发联网。
+- [ ] 9.3 对比预览与实际效果。检查最小宽度、长日期、长曲名、150% 时钟、计时结束和未读同时出现。优先保留时间和用户选择的提示，缩短曲名、隐去次要日期。全屏、细线和隐藏规则保持有效，重启后选择仍在。
 
-Current state:
-- New notifications use `PopupKind::Notification` and a fixed `LONG_MS` of
-  3000 ms (`src/popups/mod.rs:45`, `:54`); the general popup time slider
-  (`popups.duration_ms`, default 1500, range 800..5000 ms in Behavior,
-  `src/settings/model.rs:320`) does not change it.
-- `PopupsCfg` already has the global `duration_ms` (`src/config/mod.rs:390`);
-  old configs get defaults for new keys because of `#[serde(default)]`.
+### 10. 未读图标和悬停打开通知
 
-Plan (recommended):
-- User feedback: the current fixed 3 s is too fast ("现在的 太快了就回去了"). Use a new default of 5000 ms (still adjustable down to 1 s) so notifications keep
-  their own time apart from volume/caps-lock popups; document the new default.
-- Thread it through `push_popup` / `PopupQueue::push` into
-  `PopupKind::duration` for `Notification` only (keep other fixed events as
-  they are); tests for default and custom time, and waiting/back-to-back
-  deadlines.
-- Settings -> Popups: add a "Notification popup time" slider, say 1..15 s
-  (1000..15000 ms, step 500 or 1 s), with a short reason line; all 14
-  language files get the new words, then regenerate `keys.txt`.
-- Docs: `README.md` "Your data"/Popups and `CLAUDE.md` if it mentions the
-  fixed 3 s; export/restore keeps the key because it is in config.
+原需求「如果有未读的通知，应该鼠标移到上面就能显示通知那一页。然后灵动岛未读通知也要用图标展示」。
 
-Alternative: let the existing general "Popup time" apply to notifications too;
-cheaper, but then reading a notification and a volume flash share one limit.
+**预期效果**　收到三条通知，横幅收起后仍显示通知图标和数字 3。鼠标停留达到现有悬停时间后，直接展开通知页。
+进入页面即清除岛上的未读标记，Windows 通知仍保留。若已在 Windows 清空，下一次同步后不再跳到空页。
 
-Steps:
-- [ ] 11.0 Confirm: separate notification time (recommended) vs reusing the
-      general popup time; confirm range.
-- [ ] 11.1 Config + `PopupKind` duration plumbing with unit tests.
-- [ ] 11.2 Settings slider + 14-language words + model tests.
-- [ ] 11.3 Docs and verification (timer end, queue advance, old config).
+**源码评审**　[未读数](../src/notifications/panel.rs#L265) 目前只累加，系统移除通知后可能残留，见 U10。
+[带数字时的绘制](../src/app.rs#L475) 会省略图形，空闲时只取第一个指示器，[错过的日历提醒](../src/calendar/panel.rs#L561) 也会占用该位置。
+[当前选页](../src/app.rs#L572) 只给正在显示的通知横幅优先权。
 
-Acceptance: a user-set notification time is saved in `config.toml`, survives
-a restart/backup, and changing it changes how long a new notification stays
-in the island without changing other popups.
+- [ ] 10.1 先解决 U10。用内存中的未读 ID 集合随有效通知列表增减，沿用首次同步、应用静音和横幅筛选规则。进入通知页清标记，关闭通知显示、无权限或无通知页时不再展示旧标记或自动跳转。
+- [ ] 10.2 对接第 9 条。默认用消息图标与数字，超过 9 条显示 `9+`。空间不足先保留图标，细线或隐藏状态不强行展开。日历使用独立铃铛，有空间可并列，位置只够一个时优先显示未读消息，读完后恢复日历提示。
+- [ ] 10.3 统一[正常悬停](../src/app.rs#L2271)和[横幅刚结束时的悬停](../src/app.rs#L1076)。悬停优先选正在展示的通知，再看有效未读，否则沿用原选页。点击打开模式、快捷键和点击横幅直达来源应用保持现状。已展开输入时不抢焦点。
+- [ ] 10.4 验证 0、1、9、10 条，系统删除其中一条、全部清空、连续到达以及与日历提醒并存。关闭通知横幅仍可保留未读提示。第 9 条隐藏图标仅影响显示，不清未读，也不改悬停规则。
 
-### 12. Todo: turn automatic time recognition on/off in Settings (new ask)
+### 11. 通知弹窗时长
 
-Asked: "应用的待办自动识别时间，应该在设置里支持自己打开关闭".
+原需求「来的通知灵动岛支持自己设置显示时间」。用户反馈当前 3 秒过快。
 
-#### 评审结论与预期效果
+**预期效果**　在「设置 → 弹窗 → 通知」下增加「通知显示时长」，建议默认 **5 秒**，范围 **1–15 秒**，每次调整 1 秒。
+例如调到 8 秒，一条新通知在没有其他操作或新通知替换时显示 8 秒。音量仍按「行为 → 弹窗时长」显示，蓝牙仍为 3 秒。
 
-建议在 **设置 → 标签页** 的功能选项区增加 **自动识别待办中的日期和时间**，默认开启。
+**源码评审**　[通知与蓝牙等共用固定 3 秒](../src/popups/mod.rs#L45)，现有[通用滑块](../src/settings/model.rs#L320) 不控制通知。
+[弹窗队列](../src/popups/mod.rs#L85) 会用新通知替换旧通知并重新计时，其他类型按顺序等待。
+较长时长可能让后续弹窗等得更久，首版保留队列顺序。
+
+- [ ] 11.0 建议采用独立滑块。旧配置缺少此项时也用 5 秒，保留原有通用弹窗偏好。
+- [ ] 11.1 在 `PopupsCfg` 增加 `notification_duration_s`，按秒保存，限制在有效范围内再换算为毫秒。只对 `PopupKind::Notification` 应用，使用新通知入队时的设置，已显示的通知不突然缩短。
+- [ ] 11.2 复用滑块、单键写入、热更新与翻译机制。用 1、5、15 秒和越界配置测试，重启、导出和恢复后仍显示选择的秒数。
+- [ ] 11.3 用模拟时钟验收。设为 5 秒，第 0 秒收到 A、第 2 秒收到 B，B 到第 7 秒结束。若前面有 1.5 秒音量弹窗，通知从显示时开始计满 5 秒。排队期间开启勿扰，出队时跳过横幅。联测第 8、10 条，更新说明。
+
+### 12. 待办自动识别日期和时间
+
+原需求「应用的待办自动识别时间，应该在设置里支持自己打开关闭」。
+
+**预期效果**　建议在 **设置 → 标签页** 的功能选项区增加 **自动识别待办中的日期和时间**，默认开启。
 说明文案建议用「关闭后，日期和时间保留在标题中，新待办不设截止时间。」
 现有「待办」开关只控制标签是否显示。两项独立，隐藏再显示待办时保留识别偏好。
 
 目前没有关闭识别的选项。即使用户只想记下「明天的会议」，标题也会变成「会议」，并自动设为明早 9 点到期。
-下表以简体中文界面为例，前三行的时间识别结果见 `src/calendar/words.rs:391–435`。
+下表以简体中文界面为例，前三行的时间识别结果见 [中文时间测试](../src/calendar/words.rs#L391)。
 
 | 输入 | 开启（沿用现状） | 关闭（预期） |
 | --- | --- | --- |
@@ -357,26 +229,26 @@ Asked: "应用的待办自动识别时间，应该在设置里支持自己打开
 切换时保留草稿，设置生效后按新状态预览和保存，无需重启。关闭不会清除旧日期，重新开启也不会
 给已保存的纯文本补日期。排序规则和逾期标色保持原样。待办的截止时间不会创建日历提醒。
 
-#### 实施计划与验收（尚未开发）
+**实施计划与验收**
 
 - [ ] 12.0 核对上述设置位置、文案与关闭时的行为。推荐放在「每天换新壁纸」附近，
       保持首张卡片的标签显示开关连续，避免与日历的订阅和提醒设置混淆。
 - [ ] 12.1 让输入预览和回车新增使用同一设置，在一次提交中更新解析函数、调用点和测试。
   - 在 `src/config/mod.rs` 仿照 `CalendarCfg` 新增 `TodoCfg`，使用 `#[serde(default, deny_unknown_fields)]`。
     将 `[todo]` 下的 `auto_time` 显式默认为 `true`，兼容缺段或缺键的旧配置。
-  - 给 `src/todo/mod.rs:25–35` 的 `parse` 增加布尔参数，保留去首尾空白和拒绝空输入的规则。
+  - 给[待办解析函数](../src/todo/mod.rs#L25)增加布尔参数，保留去首尾空白和拒绝空输入的规则。
     关闭时直接返回正文和 `due = None`，跳过 `words::read`。保留现有多语言解析及日历调用。
-  - `src/todo/panel.rs:123` 负责预览，`:87` 负责新增。绘制时拿不到配置上下文，
-    由面板在 `on_open` 和 `ConfigChanged` 时同步开关，复用 `src/app.rs:2092–2105` 的事件与重绘。
+  - [输入预览](../src/todo/panel.rs#L123)和[回车新增](../src/todo/panel.rs#L87)分别调用解析函数。绘制时拿不到配置上下文，
+    由面板在 `on_open` 和 `ConfigChanged` 时同步开关，复用 [配置变更事件与重绘](../src/app.rs#L2092)。
     用固定时间测试表中用例、相对时间、明确已过期的时间和空白输入。
-- [ ] 12.2 补齐设置和输入提示。在 `src/settings/model.rs:555–606` 增加独立的
+- [ ] 12.2 补齐设置和输入提示。在[标签页设置](../src/settings/model.rs#L555)增加独立的
       `toggle("todo", "auto_time", …)`，复用单键保存与失败提示。按开关切换输入框示例。
       为标题、说明和占位文案补齐英文原文及 13 份译文，运行 `NP_WRITE_KEYS=1 cargo test keys_txt`。
       测试显式写入 `false` 再读回，确认标签显隐、其他配置和注释不变。
 - [ ] 12.3 整体验收并更新 `README.md` 和 `CLAUDE.md`。用虚构数据输入同一句话，
-      未提交时从开切到关，确认草稿仍在、提示消失，回车后重读 `todos.json` 核对正文和空截止时间。
+      未提交时关闭开关，确认草稿仍在、提示消失，回车后重读 `todos.json` 核对正文和空截止时间。
       再开启并新增同一句，只有新条目带日期。检查旧待办和日历提醒，验证关闭状态经重启和
-      备份恢复仍保留（`src/backup.rs:124–152,229–235` 已包含配置，无需改格式）。
+      备份恢复仍保留（[备份](../src/backup.rs#L124)已包含配置，无需改格式）。
       在常规宽度和 520 DIP 下检查输入框，运行普通版及 Store 版全量测试。
 
 ## Other user-facing issues found (read-only review; not scheduled yet)
