@@ -10,6 +10,7 @@ mod autostart;
 mod backup;
 mod calendar;
 mod clipboard;
+mod closed;
 mod controls;
 mod notes;
 mod notifications;

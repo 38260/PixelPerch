@@ -89,6 +89,19 @@ pub enum Idle {
     Hidden,
 }
 
+/// How unread notifications show on the closed island.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum UnreadDisplay {
+    /// A message icon with the count, capped at `9+`.
+    #[default]
+    IconCount,
+    /// Only the message icon.
+    Icon,
+    /// No notification indicator. Unread state and hover routing stay active.
+    Off,
+}
+
 /// What stands beside the time on the closed island's clock (#163).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -185,6 +198,10 @@ pub struct IslandCfg {
     pub dodge: Dodge,
     pub idle: Idle,
     pub clock_date: ClockDate,
+    /// A running timer takes the date's place while nothing plays.
+    pub countdown_replaces_date: bool,
+    /// How unread notifications show while the island is closed.
+    pub unread_display: UnreadDisplay,
     pub slim_w: f32,
     pub slim_h: f32,
     /// The closed island in its theme's colour, solid: what is behind it
@@ -193,6 +210,9 @@ pub struct IslandCfg {
     /// How solid the island and the dock are, in percent, whatever the theme
     /// says (#150). Not there: as the theme has it.
     pub opacity: Option<f32>,
+    /// Closed-pill opacity override. None follows the theme, and solid closed
+    /// islands keep their chosen solid colour instead.
+    pub closed_opacity: Option<f32>,
     /// The closed island stays a thin line while music plays too.
     pub music_line: bool,
     /// While music plays, the closed island is wider and shows the song's
@@ -241,10 +261,13 @@ impl Default for IslandCfg {
             dodge: Dodge::Slim,
             idle: Idle::Clock,
             clock_date: ClockDate::Day,
+            countdown_replaces_date: true,
+            unread_display: UnreadDisplay::IconCount,
             slim_w: 120.0,
             slim_h: 6.0,
             solid: false,
             opacity: None,
+            closed_opacity: None,
             music_line: false,
             music_title: false,
             reserve: false,
@@ -420,7 +443,7 @@ impl Default for PopupsCfg {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize, Default)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MusicCfg {
     /// Synced lyrics from LRCLIB. The only network feature; off by default.
@@ -439,6 +462,23 @@ pub struct MusicCfg {
     pub icons_only: bool,
     /// The time between the cover and the bars on the closed island (#57).
     pub clock: bool,
+    /// Show the album picture on the closed island while music plays.
+    pub show_cover: bool,
+}
+
+impl Default for MusicCfg {
+    fn default() -> Self {
+        Self {
+            lyrics: false,
+            closed_lyrics: false,
+            pin_closed_lyrics: false,
+            tint: false,
+            player: String::new(),
+            icons_only: false,
+            clock: false,
+            show_cover: true,
+        }
+    }
 }
 
 /// The AI tab (#27): which of the well-known assistants it shows, and the
@@ -1358,6 +1398,29 @@ mod tests {
         assert!(parse("[music]
 clock = true
 ").unwrap().music.clock);
+    }
+
+    #[test]
+    fn closed_state_options_keep_the_old_look_by_default() {
+        let old = parse("").unwrap();
+        assert!(old.island.countdown_replaces_date);
+        assert_eq!(old.island.unread_display, UnreadDisplay::IconCount);
+        assert_eq!(old.island.closed_opacity, None);
+        assert!(old.music.show_cover);
+
+        let chosen = parse("[island]
+countdown_replaces_date = false
+unread_display = \"icon\"
+closed_opacity = 60
+[music]
+show_cover = false
+").unwrap();
+        assert!(!chosen.island.countdown_replaces_date);
+        assert_eq!(chosen.island.unread_display, UnreadDisplay::Icon);
+        assert_eq!(chosen.island.closed_opacity, Some(60.0));
+        assert!(!chosen.music.show_cover);
+        assert_eq!(parse("[island]\nunread_display = \"off\"").unwrap().island.unread_display, UnreadDisplay::Off);
+        assert!(parse("[island]\nunread_display = \"many\"").is_err());
     }
 
     #[test]
