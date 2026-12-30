@@ -332,43 +332,53 @@ Steps:
 Acceptance: a user-set notification time is saved in `config.toml`, survives
 a restart/backup, and changing it changes how long a new notification stays
 in the island without changing other popups.
+
 ### 12. Todo: turn automatic time recognition on/off in Settings (new ask)
 
 Asked: "应用的待办自动识别时间，应该在设置里支持自己打开关闭".
 
-Current state:
-- Adding a task always runs `todo::parse`, which calls `words::read` and
-  turns "pay rent friday", "明天下午3点开会" etc. into a due date
-  (`src/todo/mod.rs:25`, `src/todo/panel.rs:123`). There is no `[todo]`
-  config section and no Settings switch for it.
-- Existing tasks with dates and reminders keep their dates; the parser is
-  only used when adding/previewing a task.
+#### 评审结论与预期效果
 
-Plan (recommended):
-- Add a new `[todo] auto_time` (bool, default true) section (`TodoCfg` with
-  `serde(default)` so old configs read the default and the key round-trips
-  through backups).
-- When off: adding a task keeps the typed text as-is without a due date, and
-  the little date preview above the field is hidden. When on: unchanged
-  current behaviour (also Chinese/Japanese/Korean/Turkish rules).
-- Gate `todo::parse` (pure `auto_time: bool` argument) and cover callers and
-  tests: off = due None for time-like words, on = existing tests stay.
-- Settings: add one switch, recommended in Tabs near other tab options (or
-  Calendar): "Recognise times in tasks" / "Type 'pay rent friday' and the task
-  gets that day. Off: the words stay plain." Add all 14 language files and
-  regenerate `keys.txt`.
-- Docs: README Todo section and CLAUDE (note the switch can turn it off).
+建议在 **设置 → 标签页** 的功能选项区增加 **自动识别待办中的日期和时间**，默认开启。
+说明文案建议用「关闭后，日期和时间保留在标题中，新待办不设截止时间。」
+现有「待办」开关只控制标签是否显示。两项独立，隐藏再显示待办时保留识别偏好。
 
-Steps:
-- [ ] 12.0 Confirm the Settings page (Tabs recommended vs Calendar) and row
-      wording; confirm off means no date extraction and plain text.
-- [ ] 12.1 Add `[todo] auto_time`, pure parse gating and unit tests.
-- [ ] 12.2 Panel preview/add path + Settings switch + 14-language strings.
-- [ ] 12.3 Verify on/off with dates, old config round-trip, docs.
+目前没有关闭识别的选项。即使用户只想记下「明天的会议」，标题也会变成「会议」，并自动设为明早 9 点到期。
+下表以简体中文界面为例，前三行的时间识别结果见 `src/calendar/words.rs:391–435`。
 
-Acceptance: with the switch off a typed task with time words is stored with
-its text and no due date (and no date hint); with it on the old automatic
-dates return; the choice persists across restart and backup.
+| 输入 | 开启（沿用现状） | 关闭（预期） |
+| --- | --- | --- |
+| 明天下午3点开会 | 开会，明天 15:00 到期 | 明天下午3点开会，无截止时间 |
+| 明天的会议 | 会议，明天 09:00 到期 | 明天的会议，无截止时间 |
+| 明天下午3点 | 提醒，明天 15:00 到期 | 明天下午3点，无截止时间 |
+| 买牛奶 | 买牛奶，无截止时间 | 买牛奶，无截止时间 |
+
+关闭后，空输入框显示「添加待办」，输入时右侧的「时间 · Enter」提示消失，文字可用空间随之增加。
+切换时保留草稿，设置生效后按新状态预览和保存，无需重启。关闭不会清除旧日期，重新开启也不会
+给已保存的纯文本补日期。排序规则和逾期标色保持原样。待办的截止时间不会创建日历提醒。
+
+#### 实施计划与验收（尚未开发）
+
+- [ ] 12.0 核对上述设置位置、文案与关闭时的行为。推荐放在「每天换新壁纸」附近，
+      保持首张卡片的标签显示开关连续，避免与日历的订阅和提醒设置混淆。
+- [ ] 12.1 让输入预览和回车新增使用同一设置，在一次提交中更新解析函数、调用点和测试。
+  - 在 `src/config/mod.rs` 仿照 `CalendarCfg` 新增 `TodoCfg`，使用 `#[serde(default, deny_unknown_fields)]`。
+    将 `[todo]` 下的 `auto_time` 显式默认为 `true`，兼容缺段或缺键的旧配置。
+  - 给 `src/todo/mod.rs:25–35` 的 `parse` 增加布尔参数，保留去首尾空白和拒绝空输入的规则。
+    关闭时直接返回正文和 `due = None`，跳过 `words::read`。保留现有多语言解析及日历调用。
+  - `src/todo/panel.rs:123` 负责预览，`:87` 负责新增。绘制时拿不到配置上下文，
+    由面板在 `on_open` 和 `ConfigChanged` 时同步开关，复用 `src/app.rs:2092–2105` 的事件与重绘。
+    用固定时间测试表中用例、相对时间、明确已过期的时间和空白输入。
+- [ ] 12.2 补齐设置和输入提示。在 `src/settings/model.rs:555–606` 增加独立的
+      `toggle("todo", "auto_time", …)`，复用单键保存与失败提示。按开关切换输入框示例。
+      为标题、说明和占位文案补齐英文原文及 13 份译文，运行 `NP_WRITE_KEYS=1 cargo test keys_txt`。
+      测试显式写入 `false` 再读回，确认标签显隐、其他配置和注释不变。
+- [ ] 12.3 整体验收并更新 `README.md` 和 `CLAUDE.md`。用虚构数据输入同一句话，
+      未提交时从开切到关，确认草稿仍在、提示消失，回车后重读 `todos.json` 核对正文和空截止时间。
+      再开启并新增同一句，只有新条目带日期。检查旧待办和日历提醒，验证关闭状态经重启和
+      备份恢复仍保留（`src/backup.rs:124–152,229–235` 已包含配置，无需改格式）。
+      在常规宽度和 520 DIP 下检查输入框，运行普通版及 Store 版全量测试。
+
 ## Other user-facing issues found (read-only review; not scheduled yet)
 
 - [ ] Settings sidebar clipping at minimum height (covered by 1.5 once task 1
