@@ -857,3 +857,4 @@ Couldn't save the task	कार्य सहेजा नहीं जा स�
 Title	शीर्षक
 Save	सहेजें
 Edit the task	कार्य संपादित करें
+The AI tab is full. Hide or remove another assistant first.	AI टैब भर गया है। पहले किसी अन्य सहायक को छिपाएँ या हटाएँ।

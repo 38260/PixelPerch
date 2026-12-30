@@ -60,10 +60,31 @@ pub(super) fn note(p: &mut Painter, r: RectF, y: f32, words: &str) {
 // --- Which assistants the AI tab shows ---------------------------------
 
 pub fn assistants_height(cfg: &Config, w: f32) -> f32 {
-    TOP + grid_h(LINKS.len() + cfg.ai.apps.len(), w) + BOTTOM
+    TOP + grid_h(LINKS.len() + cfg.ai.apps.len(), w) + if full_note(cfg) { 10.0 + LINE_H } else { 0.0 } + BOTTOM
 }
 
-/// The built-in ones lit when shown, then the user's own with ×.
+fn full_note(cfg: &Config) -> bool {
+    ai::tiles(&cfg.ai).len() >= ai::MAX_TILES && LINKS.iter().any(|link| ai::is_hidden(&cfg.ai, link.id))
+}
+
+/// An explicit checkbox makes it clear whether a built-in assistant is shown.
+fn assistant_chip(p: &mut Painter, ptr: &Pointer, r: RectF, name: &str, shown: bool) {
+    let look = ptr.look(r);
+    let accent = p.theme.accent;
+    if shown {
+        p.round_rect(r, widgets::R_CONTROL, crate::config::Rgba(accent.0, accent.1, accent.2, if look == widgets::Look::Pressed { 0x20 } else { 0x2C }));
+        p.round_rect_stroke(r, widgets::R_CONTROL, 1.5, accent);
+    } else {
+        p.round_rect(r, widgets::R_CONTROL, widgets::lit(0x0B, look));
+        p.round_rect_stroke(r, widgets::R_CONTROL, 1.0, faint(if look == widgets::Look::Idle { 0x10 } else { 0x20 }));
+    }
+    let tick = RectF { x: r.x + 12.0, w: 18.0, ..r };
+    p.icon(if shown { '\u{E73A}' } else { '\u{E739}' }, tick, 14.0, if shown { accent } else { faint(0xD0) });
+    let st = TextStyle { size: 12.5, weight: if shown { 600 } else { 400 }, color: if shown { widgets::ink() } else { faint(0xD8) }, ..TextStyle::default() };
+    p.text(name, RectF { x: r.x + 38.0, w: r.w - 50.0, ..r }, &st);
+}
+
+/// The built-in ones with checkboxes, then the user's own with ×.
 pub fn draw_assistants(p: &mut Painter, ptr: &Pointer, r: RectF, cfg: &Config, hits: &mut Vec<(RectF, AppsHit)>) {
     let top = r.y + TOP;
     for (i, entry) in ai::ordered_entries(&cfg.ai).into_iter().enumerate() {
@@ -71,7 +92,7 @@ pub fn draw_assistants(p: &mut Painter, ptr: &Pointer, r: RectF, cfg: &Config, h
         match entry {
             ai::Entry::BuiltIn(link) => {
                 let shown = !ai::is_hidden(&cfg.ai, link.id);
-                widgets::chip(p, ptr, chip, link.name, None, shown);
+                assistant_chip(p, ptr, chip, link.name, shown);
                 hits.push((chip, AppsHit::Show(link.id, !shown)));
             }
             ai::Entry::Own(j, app) => {
@@ -83,16 +104,26 @@ pub fn draw_assistants(p: &mut Painter, ptr: &Pointer, r: RectF, cfg: &Config, h
             }
         }
     }
+    if full_note(cfg) {
+        let y = top + grid_h(LINKS.len() + cfg.ai.apps.len(), r.w) + 10.0;
+        note(p, r, y, tr("The AI tab is full. Hide or remove another assistant first."));
+    }
 }
 
 /// `ai.hidden` after showing or hiding `id`; the last tile shown stays.
 pub fn hidden_after(cfg: &Config, id: &str, show: bool) -> Option<Vec<String>> {
+    let was_hidden = ai::is_hidden(&cfg.ai, id);
+    if show && was_hidden && !ai::has_room(&cfg.ai) {
+        return None;
+    }
     let list: Vec<String> = if show {
         cfg.ai.hidden.iter().filter(|h| *h != id).cloned().collect()
+    } else if was_hidden {
+        cfg.ai.hidden.clone()
     } else {
         cfg.ai.hidden.iter().cloned().chain([id.to_string()]).collect()
     };
-    let left = crate::config::AiCfg { hidden: list.clone(), apps: cfg.ai.apps.clone(), ..Default::default() };
+    let left = crate::config::AiCfg { hidden: list.clone(), apps: cfg.ai.apps.clone(), order: cfg.ai.order.clone() };
     (show || !ai::tiles(&left).is_empty()).then_some(list)
 }
 
@@ -264,6 +295,19 @@ mod tests {
     }
 
     #[test]
+    fn showing_at_capacity_does_not_displace_a_visible_tile() {
+        let mut cfg = Config::default();
+        cfg.ai.apps = (0..8).map(|i| AiApp { name: format!("S{i}"), target: format!("https://s{i}.example.com/") }).collect();
+        cfg.ai.hidden = vec!["poe".into()];
+        let before: Vec<String> = ai::tiles(&cfg.ai).into_iter().map(|tile| tile.key).collect();
+        assert_eq!(before.len(), ai::MAX_TILES);
+        assert_eq!(hidden_after(&cfg, "poe", true), None);
+        let after: Vec<String> = ai::tiles(&cfg.ai).into_iter().map(|tile| tile.key).collect();
+        assert_eq!(after, before);
+        assert_eq!(hidden_after(&cfg, "poe", false), Some(vec!["poe".into()]));
+    }
+
+    #[test]
     fn an_assistant_is_added_once_and_only_while_there_is_room() {
         let mut cfg = Config::default();
         let jan = AiApp { name: "Jan".into(), target: r"shell:AppsFolder\Jan.ai!App".into() };
@@ -297,5 +341,8 @@ mod tests {
         let before = assistants_height(&cfg, r.w);
         cfg.ai.apps = (0..4).map(|i| AiApp { name: format!("S{i}"), target: format!("https://s{i}.example.com/") }).collect();
         assert!(assistants_height(&cfg, r.w) > before);
+        cfg.ai.apps = (0..8).map(|i| AiApp { name: format!("S{i}"), target: format!("https://s{i}.example.com/") }).collect();
+        cfg.ai.hidden = vec!["poe".into()];
+        assert_eq!(assistants_height(&cfg, r.w), TOP + grid_h(LINKS.len() + cfg.ai.apps.len(), r.w) + 10.0 + LINE_H + BOTTOM);
     }
 }

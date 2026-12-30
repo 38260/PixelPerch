@@ -857,3 +857,4 @@ Couldn't save the task	無法儲存待辦
 Title	標題
 Save	儲存
 Edit the task	編輯待辦
+The AI tab is full. Hide or remove another assistant first.	AI 索引標籤已滿，請先隱藏或移除另一個助手。

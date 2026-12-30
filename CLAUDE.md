@@ -675,7 +675,12 @@ New in 1.4.0 (2026-12-22):
   their app. Windows' own tools (`search/pages.rs`, #288) and pasted paths (#283).
   Ctrl+Backspace deletes a word in every one-line field (`ui/field.rs`, #306), by
   the same rule as in Notes (`word_start` in `ui/edit.rs`).
-- **AI tab:** tiles dragged into another order (`[ai] order`, #266).
+- **AI tab:** tiles dragged into another order (`[ai] order`, #266). Settings
+  shows an explicit checkbox for every built-in assistant; `[ai] hidden` keeps
+  the unchecked ones there without using a tile. An open tab follows config
+  changes unless a tile is being dragged, and waits until the drag ends. The
+  last visible assistant cannot be hidden and showing another at the 21-tile
+  limit is refused instead of displacing a visible tile.
 - **Calendar and weather:** a calendar that failed is tried again after one
   minute, then ever later up to the usual half hour (`RETRY` in
   `calendar/feeds.rs`), and the weather asks which place of a name is meant (#294).

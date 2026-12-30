@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use super::{Face, Tile, reordered, tiles};
-use crate::config::{Rgba, Theme};
+use crate::config::{AiCfg, Rgba, Theme};
 use crate::controls::system;
 use crate::events::AppEvent;
 use crate::layout::RectF;
@@ -107,6 +107,7 @@ pub struct AiPanel {
     motion: HashMap<String, Motion>,
     last_step: Option<Instant>,
     animating: bool,
+    refresh_pending: bool,
 }
 
 impl Default for AiPanel {
@@ -120,6 +121,7 @@ impl Default for AiPanel {
             motion: HashMap::new(),
             last_step: None,
             animating: false,
+            refresh_pending: false,
         }
     }
 }
@@ -198,6 +200,34 @@ impl AiPanel {
             && drag.active
         {
             self.restore_order(&drag.before);
+        }
+    }
+
+    fn refresh_tiles(&mut self, cfg: &AiCfg) -> bool {
+        let next = tiles(cfg);
+        if next == self.tiles {
+            return false;
+        }
+        self.drag = None;
+        self.reset_motion();
+        self.tiles = next;
+        true
+    }
+
+    fn apply_config(&mut self, cfg: &AiCfg) -> bool {
+        if self.drag.as_ref().is_some_and(|drag| drag.active) {
+            self.refresh_pending = true;
+            return false;
+        }
+        self.refresh_tiles(cfg)
+    }
+
+    fn finish_refresh(&mut self, ctx: &Ctx) {
+        if !std::mem::take(&mut self.refresh_pending) {
+            return;
+        }
+        if self.refresh_tiles(&ctx.cfg.ai) && self.tiles.iter().any(|item| matches!(item.face, Face::App(_))) {
+            crate::ui::app_icons::start(ctx.tx.clone());
         }
     }
 
@@ -302,6 +332,7 @@ impl Panel for AiPanel {
     fn on_open(&mut self, ctx: &mut Ctx) {
         self.tiles = tiles(&ctx.cfg.ai);
         self.drag = None;
+        self.refresh_pending = false;
         self.reset_motion();
         if self.tiles.iter().any(|item| matches!(item.face, Face::App(_))) {
             crate::ui::app_icons::start(ctx.tx.clone());
@@ -310,6 +341,7 @@ impl Panel for AiPanel {
 
     fn on_close(&mut self, _ctx: &mut Ctx) {
         self.cancel_drag();
+        self.refresh_pending = false;
         self.reset_motion();
     }
 
@@ -364,6 +396,7 @@ impl Panel for AiPanel {
             {
                 self.open_tile(drag.index, ctx);
             }
+            self.finish_refresh(ctx);
             return false;
         }
         let animate = crate::ui::hover::animations_on();
@@ -376,6 +409,7 @@ impl Panel for AiPanel {
         self.animating = animate;
         if !let_go {
             self.restore_order(&drag.before);
+            self.finish_refresh(ctx);
             return true;
         }
         let shown: Vec<String> = self.tiles.iter().map(|item| item.key.clone()).collect();
@@ -390,6 +424,7 @@ impl Panel for AiPanel {
                 Err(err) => crate::log::debug(&err.to_string()),
             }
         }
+        self.finish_refresh(ctx);
         true
     }
 
@@ -452,8 +487,15 @@ impl Panel for AiPanel {
         false
     }
 
-    fn on_event(&mut self, _event: &AppEvent, _ctx: &mut Ctx) -> bool {
-        false
+    fn on_event(&mut self, event: &AppEvent, ctx: &mut Ctx) -> bool {
+        if !matches!(event, AppEvent::ConfigChanged) {
+            return false;
+        }
+        let changed = self.apply_config(&ctx.cfg.ai);
+        if changed && self.tiles.iter().any(|item| matches!(item.face, Face::App(_))) {
+            crate::ui::app_icons::start(ctx.tx.clone());
+        }
+        changed
     }
 }
 
@@ -565,6 +607,42 @@ mod tests {
         assert_eq!(panel.tiles[1].key, before[0]);
         panel.cancel_drag();
         assert_eq!(panel.tiles.iter().map(|item| item.key.clone()).collect::<Vec<_>>(), before);
+    }
+
+    #[test]
+    fn config_changes_refresh_visible_tiles_and_keep_the_rest_in_order() {
+        let mut panel = AiPanel::default();
+        let before: Vec<String> = panel.tiles.iter().map(|item| item.key.clone()).collect();
+        let mut cfg = AiCfg::default();
+        cfg.hidden = vec!["poe".into()];
+        assert!(panel.apply_config(&cfg));
+        let hidden: Vec<String> = panel.tiles.iter().map(|item| item.key.clone()).collect();
+        assert_eq!(hidden, before.iter().filter(|key| key.as_str() != "poe").cloned().collect::<Vec<_>>());
+
+        cfg.hidden.clear();
+        assert!(panel.apply_config(&cfg));
+        assert_eq!(panel.tiles.iter().map(|item| item.key.clone()).collect::<Vec<_>>(), before);
+    }
+
+    #[test]
+    fn config_changes_wait_while_a_tile_is_being_dragged() {
+        let mut panel = AiPanel::default();
+        let before = panel.tiles.clone();
+        let first = tile(0, before.len(), AREA);
+        panel.drag = Some(Drag {
+            key: before[0].key.clone(),
+            index: 0,
+            before: before.iter().map(|item| item.key.clone()).collect(),
+            origin: (first.x + first.w / 2.0, first.y + first.h / 2.0),
+            grab: (first.w / 2.0, first.h / 2.0),
+            pointer: (first.x + first.w / 2.0, first.y + first.h / 2.0),
+            active: true,
+        });
+        let mut cfg = AiCfg::default();
+        cfg.hidden = vec!["poe".into()];
+        assert!(!panel.apply_config(&cfg));
+        assert_eq!(panel.tiles, before);
+        assert!(panel.refresh_pending);
     }
 
     #[test]

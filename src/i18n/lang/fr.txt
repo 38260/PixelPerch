@@ -857,3 +857,4 @@ Couldn't save the task	Impossible d'enregistrer la tâche
 Title	Titre
 Save	Enregistrer
 Edit the task	Modifier la tâche
+The AI tab is full. Hide or remove another assistant first.	L’onglet IA est plein. Masquez ou retirez d’abord un autre assistant.

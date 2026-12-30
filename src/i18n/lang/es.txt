@@ -857,3 +857,4 @@ Couldn't save the task	No se pudo guardar la tarea
 Title	Título
 Save	Guardar
 Edit the task	Editar la tarea
+The AI tab is full. Hide or remove another assistant first.	La pestaña IA está llena. Oculta o quita primero otro asistente.

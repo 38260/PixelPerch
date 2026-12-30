@@ -857,3 +857,4 @@ Couldn't save the task	Không thể lưu công việc
 Title	Tiêu đề
 Save	Lưu
 Edit the task	Chỉnh sửa công việc
+The AI tab is full. Hide or remove another assistant first.	Tab AI đã đầy. Hãy ẩn hoặc xóa một trợ lý khác trước.

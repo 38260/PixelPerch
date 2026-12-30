@@ -857,3 +857,4 @@ Couldn't save the task	タスクを保存できませんでした
 Title	タイトル
 Save	保存
 Edit the task	タスクを編集
+The AI tab is full. Hide or remove another assistant first.	AI タブがいっぱいです。先に別のアシスタントを非表示にするか削除してください。
