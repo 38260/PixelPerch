@@ -206,6 +206,7 @@ Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	
 Hold it down and drag	Зажмите и перетащите
 How fast the dock moves	Как быстро движется док
 How large the app icons are	Размер значков приложений
+How long a new notification stays in the island	Сколько новое уведомление остаётся на острове
 How long the pointer rests before it opens	Сколько держать указатель до открытия
 How long volume, caps lock… popups stay	Сколько видны окна громкости, Caps Lock…
 How quickly the island opens and closes	Как быстро остров открывается и закрывается
@@ -340,6 +341,7 @@ Nothing counted here yet	Экранное время ещё не записан�
 Nothing on this day	В этот день ничего нет
 Nothing playing	Ничего не воспроизводится
 Notification access is off	Доступ к уведомлениям выключен
+Notification popup time	Время показа уведомлений
 Notifications	Уведомления
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	Уведомления не настроены: {}. Это можно сделать позже на вкладке «Уведомления».
 Notifications couldn't be set up: {}	Не удалось настроить уведомления: {}

@@ -45,13 +45,15 @@ const REMINDER_MS: u64 = 12_000;
 const LONG_MS: u64 = 3000;
 
 impl PopupKind {
-    /// How long this kind shows; `configured` is `popups.duration_ms`.
-    fn duration(&self, configured: u64) -> u64 {
+    /// How long this kind shows; `configured` is `popups.duration_ms`, and
+    /// `notification` is the notification popup's own time.
+    fn duration(&self, configured: u64, notification: u64) -> u64 {
         match self {
             PopupKind::Error(_) => ERROR_MS,
             PopupKind::Timer { .. } => TIMER_MS,
             PopupKind::Reminder { .. } | PopupKind::Rate => REMINDER_MS,
-            PopupKind::Bluetooth { .. } | PopupKind::BluetoothGone { .. } | PopupKind::Wifi { .. } | PopupKind::Notification { .. } | PopupKind::Note { .. } => LONG_MS,
+            PopupKind::Notification { .. } => notification,
+            PopupKind::Bluetooth { .. } | PopupKind::BluetoothGone { .. } | PopupKind::Wifi { .. } | PopupKind::Note { .. } => LONG_MS,
             _ => configured,
         }
     }
@@ -92,8 +94,8 @@ pub struct PopupQueue {
 }
 
 impl PopupQueue {
-    pub fn push(&mut self, k: PopupKind, now_ms: u64, duration_ms: u64) {
-        let dur = k.duration(duration_ms);
+    pub fn push(&mut self, k: PopupKind, now_ms: u64, duration_ms: u64, notification_duration_ms: u64) {
+        let dur = k.duration(duration_ms, notification_duration_ms);
         if let Some((cur, deadline)) = &mut self.showing {
             if cur.same_variant(&k) {
                 *cur = k;
@@ -331,8 +333,8 @@ mod tests {
     #[test]
     fn same_kind_replaces_and_extends() {
         let mut q = PopupQueue::default();
-        q.push(PopupKind::Volume { level: 0.2, muted: false }, 0, 1500);
-        q.push(PopupKind::Volume { level: 0.4, muted: false }, 1000, 1500);
+        q.push(PopupKind::Volume { level: 0.2, muted: false }, 0, 1500, 5000);
+        q.push(PopupKind::Volume { level: 0.4, muted: false }, 1000, 1500, 5000);
         assert_eq!(q.current(2400), Some(&PopupKind::Volume { level: 0.4, muted: false }));
         assert_eq!(q.current(2600), None);
     }
@@ -340,8 +342,8 @@ mod tests {
     #[test]
     fn different_kind_queues_fifo() {
         let mut q = PopupQueue::default();
-        q.push(PopupKind::Caps(true), 0, 1500);
-        q.push(PopupKind::Mic(true), 100, 1500);
+        q.push(PopupKind::Caps(true), 0, 1500, 5000);
+        q.push(PopupKind::Mic(true), 100, 1500, 5000);
         assert_eq!(q.current(200), Some(&PopupKind::Caps(true)));
         assert_eq!(q.current(1600), Some(&PopupKind::Mic(true)));
         assert_eq!(q.current(3200), None);
@@ -351,9 +353,9 @@ mod tests {
     fn two_reminders_for_the_same_time_both_show() {
         let r = |what: &str| PopupKind::Reminder { what: what.into(), when: "Today, 18:00".into() };
         let mut q = PopupQueue::default();
-        q.push(r("a"), 0, 1000);
-        q.push(r("b"), 0, 1000);
-        q.push(r("c"), 0, 1000);
+        q.push(r("a"), 0, 1000, 5000);
+        q.push(r("b"), 0, 1000, 5000);
+        q.push(r("c"), 0, 1000, 5000);
         assert_eq!(q.current(REMINDER_MS - 1), Some(&r("a")));
         assert_eq!(q.current(REMINDER_MS + 1), Some(&r("b")));
         assert_eq!(q.current(2 * REMINDER_MS + 1), Some(&r("c")));
@@ -363,9 +365,9 @@ mod tests {
     fn opening_the_island_keeps_the_reminders_not_shown_yet() {
         let r = |what: &str| PopupKind::Reminder { what: what.into(), when: "Today, 18:00".into() };
         let mut q = PopupQueue::default();
-        q.push(r("seen"), 0, 1000);
-        q.push(PopupKind::Timer { minutes: 5 }, 0, 1000);
-        q.push(r("next"), 0, 1000);
+        q.push(r("seen"), 0, 1000, 5000);
+        q.push(PopupKind::Timer { minutes: 5 }, 0, 1000, 5000);
+        q.push(r("next"), 0, 1000, 5000);
         assert_eq!(q.clear(), [r("next")]);
         assert_eq!(q.current(0), None);
     }
@@ -373,10 +375,10 @@ mod tests {
     #[test]
     fn the_rating_question_waits_until_it_can_be_seen_and_stays_long_enough_to_click() {
         let mut q = PopupQueue::default();
-        q.push(PopupKind::Caps(true), 0, 1000);
-        q.push(PopupKind::Rate, 0, 1000);
+        q.push(PopupKind::Caps(true), 0, 1000, 5000);
+        q.push(PopupKind::Rate, 0, 1000, 5000);
         assert_eq!(q.clear(), [PopupKind::Rate]);
-        q.push(PopupKind::Rate, 0, 1000);
+        q.push(PopupKind::Rate, 0, 1000, 5000);
         assert_eq!(q.current(REMINDER_MS - 1), Some(&PopupKind::Rate));
         assert_eq!(q.current(REMINDER_MS + 1), None);
         assert_eq!(PopupKind::Rate.size(), SizeClass::Popup);
@@ -403,8 +405,8 @@ mod tests {
     #[test]
     fn expired_popup_advances() {
         let mut q = PopupQueue::default();
-        q.push(PopupKind::Brightness(50), 0, 1000);
-        q.push(PopupKind::Caps(false), 0, 1000);
+        q.push(PopupKind::Brightness(50), 0, 1000, 5000);
+        q.push(PopupKind::Caps(false), 0, 1000, 5000);
         assert_eq!(q.current(1001), Some(&PopupKind::Caps(false)));
         assert!(q.deadline().is_some());
     }
@@ -412,25 +414,55 @@ mod tests {
     #[test]
     fn error_uses_5000ms() {
         let mut q = PopupQueue::default();
-        q.push(PopupKind::Error("bad".into()), 0, 1500);
+        q.push(PopupKind::Error("bad".into()), 0, 1500, 5000);
         assert!(q.current(4999).is_some());
         assert!(q.current(5001).is_none());
     }
 
     #[test]
-    fn bluetooth_and_notification_use_3000ms() {
+    fn bluetooth_keeps_its_3000ms() {
         let mut q = PopupQueue::default();
-        q.push(PopupKind::Bluetooth { name: "Buds".into(), battery: Some(80) }, 0, 1500);
+        q.push(PopupKind::Bluetooth { name: "Buds".into(), battery: Some(80) }, 0, 1500, 5000);
         assert!(q.current(2999).is_some());
         assert!(q.current(3001).is_none());
     }
 
     #[test]
+    fn notification_uses_its_own_time_and_a_replacement_restarts_it() {
+        let notice = |title: &str| PopupKind::Notification { app: "Mail".into(), title: title.into(), body: String::new(), aumid: "a.b".into() };
+        let mut q = PopupQueue::default();
+        q.push(notice("first"), 0, 1500, 5000);
+        assert_eq!(q.current(4999), Some(&notice("first")));
+        q.push(notice("second"), 2000, 1500, 5000);
+        assert_eq!(q.current(6999), Some(&notice("second")));
+        assert_eq!(q.current(7000), None);
+
+        q.push(notice("short"), 10_000, 1500, 1000);
+        assert_eq!(q.current(10_999), Some(&notice("short")));
+        assert_eq!(q.current(11_000), None);
+        q.push(notice("long"), 20_000, 1500, 15_000);
+        assert_eq!(q.current(34_999), Some(&notice("long")));
+        assert_eq!(q.current(35_000), None);
+    }
+
+    #[test]
+    fn queued_notification_starts_its_own_time_when_the_previous_popup_ends() {
+        let notice = PopupKind::Notification { app: "Mail".into(), title: "Hello".into(), body: String::new(), aumid: "a.b".into() };
+        let mut q = PopupQueue::default();
+        q.push(PopupKind::Volume { level: 0.5, muted: false }, 0, 1500, 5000);
+        q.push(notice.clone(), 100, 1500, 5000);
+        assert_eq!(q.current(1500), Some(&notice));
+        assert_eq!(q.deadline(), Some(6500));
+        assert_eq!(q.current(6499), Some(&notice));
+        assert_eq!(q.current(6500), None);
+    }
+
+    #[test]
     fn same_kind_waiting_in_queue_is_updated_in_place() {
         let mut q = PopupQueue::default();
-        q.push(PopupKind::Caps(true), 0, 1000);
-        q.push(PopupKind::Volume { level: 0.1, muted: false }, 0, 1000);
-        q.push(PopupKind::Volume { level: 0.9, muted: false }, 10, 1000);
+        q.push(PopupKind::Caps(true), 0, 1000, 5000);
+        q.push(PopupKind::Volume { level: 0.1, muted: false }, 0, 1000, 5000);
+        q.push(PopupKind::Volume { level: 0.9, muted: false }, 10, 1000, 5000);
         assert_eq!(q.current(1001), Some(&PopupKind::Volume { level: 0.9, muted: false }));
     }
 
@@ -439,9 +471,9 @@ mod tests {
         let notice = PopupKind::Notification { app: "Mail".into(), title: "Private".into(), body: "Body".into(), aumid: "a.b".into() };
         let reminder = PopupKind::Reminder { what: "Stand up".into(), when: "10:00".into() };
         let mut q = PopupQueue::default();
-        q.push(PopupKind::Volume { level: 0.5, muted: false }, 0, 1000);
-        q.push(notice, 100, 1000);
-        q.push(reminder.clone(), 200, 1000);
+        q.push(PopupKind::Volume { level: 0.5, muted: false }, 0, 1000, 5000);
+        q.push(notice, 100, 1000, 5000);
+        q.push(reminder.clone(), 200, 1000, 5000);
 
         let no_notices = |k: &PopupKind| !matches!(k, PopupKind::Notification { .. });
         // Still showing volume: no check yet.
@@ -456,15 +488,15 @@ mod tests {
     fn waiting_notification_shows_when_dnd_stays_off_and_does_not_recheck_every_frame() {
         let notice = PopupKind::Notification { app: "Mail".into(), title: "Hello".into(), body: String::new(), aumid: "a.b".into() };
         let mut q = PopupQueue::default();
-        q.push(PopupKind::Caps(true), 0, 1000);
-        q.push(notice.clone(), 100, 1000);
+        q.push(PopupKind::Caps(true), 0, 1000, 5000);
+        q.push(notice.clone(), 100, 1000, 5000);
 
         let mut checks = 0;
         assert_eq!(q.current_allowed(1000, |_| { checks += 1; true }), Some(&notice));
         assert_eq!(checks, 1);
-        assert_eq!(q.deadline(), Some(1000 + LONG_MS));
+        assert_eq!(q.deadline(), Some(1000 + 5000));
         // Redraw frames while showing must not re-query Windows.
-        for t in [1016, 1500, 1000 + LONG_MS - 1] {
+        for t in [1016, 1500, 1000 + 5000 - 1] {
             assert_eq!(q.current_allowed(t, |_| { checks += 1; false }), Some(&notice));
         }
         assert_eq!(checks, 1);
@@ -474,8 +506,8 @@ mod tests {
     fn waiting_notification_alone_leaves_queue_empty_when_suppressed() {
         let notice = PopupKind::Notification { app: "Mail".into(), title: "Private".into(), body: String::new(), aumid: "a.b".into() };
         let mut q = PopupQueue::default();
-        q.push(PopupKind::Caps(true), 0, 1000);
-        q.push(notice, 100, 1000);
+        q.push(PopupKind::Caps(true), 0, 1000, 5000);
+        q.push(notice, 100, 1000, 5000);
         assert_eq!(q.current_allowed(1000, |k| !matches!(k, PopupKind::Notification { .. })), None);
         assert_eq!(q.deadline(), None);
     }

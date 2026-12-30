@@ -206,6 +206,7 @@ Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	
 Hold it down and drag	Mantén pulsado y arrastra
 How fast the dock moves	Lo rápido que se mueve el dock
 How large the app icons are	El tamaño de los iconos de las aplicaciones
+How long a new notification stays in the island	Cuánto tiempo permanece una notificación nueva en la isla
 How long the pointer rests before it opens	Cuánto tiempo descansa el puntero antes de abrirse
 How long volume, caps lock… popups stay	Cuánto duran los avisos de volumen, Bloq Mayús…
 How quickly the island opens and closes	Lo rápido que se abre y se cierra la isla
@@ -340,6 +341,7 @@ Nothing counted here yet	Aún no se ha registrado tiempo de pantalla
 Nothing on this day	Nada este día
 Nothing playing	No suena nada
 Notification access is off	El acceso a notificaciones está desactivado
+Notification popup time	Duración del aviso de notificación
 Notifications	Notificaciones
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	Las notificaciones no están configuradas: {}. Puedes hacerlo más tarde en la pestaña Notificaciones.
 Notifications couldn't be set up: {}	No se pudieron configurar las notificaciones: {}

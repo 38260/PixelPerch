@@ -206,6 +206,7 @@ Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	
 Hold it down and drag	누른 채로 끌어 놓으세요
 How fast the dock moves	독이 움직이는 속도
 How large the app icons are	앱 아이콘 크기
+How long a new notification stays in the island	새 알림이 아일랜드에 표시되는 시간
 How long the pointer rests before it opens	열리기 전 포인터를 올려 둘 시간
 How long volume, caps lock… popups stay	볼륨, Caps Lock… 팝업이 표시되는 시간
 How quickly the island opens and closes	아일랜드가 열리고 닫히는 속도
@@ -340,6 +341,7 @@ Nothing counted here yet	아직 기록된 화면 사용 시간이 없습니다
 Nothing on this day	이날 일정 없음
 Nothing playing	재생 중인 항목 없음
 Notification access is off	알림 액세스가 꺼져 있음
+Notification popup time	알림 팝업 표시 시간
 Notifications	알림
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	알림이 설정되지 않았습니다: {}. 나중에 알림 탭에서 설정할 수 있습니다.
 Notifications couldn't be set up: {}	알림을 설정할 수 없습니다: {}

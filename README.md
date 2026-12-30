@@ -168,7 +168,9 @@ Windows, or pick one in **Settings, General**.
 **Popups**: volume, brightness, microphone, Caps Lock, Bluetooth devices,
 reminders and new notifications show in the island for a moment. A Wi-Fi
 network joined or left, and a Bluetooth device going away, can too: both are
-off at first, in **Settings, Popups**.
+off at first, in **Settings, Popups**. New notification popups stay for five
+seconds at first; their time can be set from 1 to 15 seconds in **Settings,
+Popups** without changing the other popups.
 
 **Colours**: in **Settings, Appearance** there are several sets. "Wallpaper"
 takes its colour from your desktop picture and changes with it. **Windows accent

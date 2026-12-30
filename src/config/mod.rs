@@ -388,11 +388,34 @@ pub struct PopupsCfg {
     /// leaves and joins it again.
     pub wifi: bool,
     pub duration_ms: u32,
+    /// How long a new notification popup stays on screen, in seconds.
+    pub notification_duration_s: u32,
+}
+
+pub const NOTIFICATION_MIN_S: u32 = 1;
+pub const NOTIFICATION_MAX_S: u32 = 15;
+pub const NOTIFICATION_DEFAULT_S: u32 = 5;
+
+impl PopupsCfg {
+    pub fn notification_duration_ms(&self) -> u64 {
+        u64::from(self.notification_duration_s.clamp(NOTIFICATION_MIN_S, NOTIFICATION_MAX_S)) * 1000
+    }
 }
 
 impl Default for PopupsCfg {
     fn default() -> Self {
-        Self { volume: true, mic: true, caps_lock: true, brightness: true, bluetooth: true, bluetooth_gone: false, notifications: true, wifi: false, duration_ms: 1500 }
+        Self {
+            volume: true,
+            mic: true,
+            caps_lock: true,
+            brightness: true,
+            bluetooth: true,
+            bluetooth_gone: false,
+            notifications: true,
+            wifi: false,
+            duration_ms: 1500,
+            notification_duration_s: NOTIFICATION_DEFAULT_S,
+        }
     }
 }
 
@@ -1288,6 +1311,20 @@ mod tests {
         assert!(PopupsCfg::default().bluetooth);
         // A device going away is new (#74): asked for, not given to everyone.
         assert!(!PopupsCfg::default().bluetooth_gone);
+    }
+
+    #[test]
+    fn notification_popup_time_defaults_to_five_seconds_and_stays_within_range() {
+        let old = parse("[popups]\nduration_ms = 2200\n").unwrap();
+        assert_eq!(old.popups.duration_ms, 2200);
+        assert_eq!(old.popups.notification_duration_s, 5);
+        assert_eq!(old.popups.notification_duration_ms(), 5000);
+
+        let chosen = parse("[popups]\nnotification_duration_s = 8\n").unwrap();
+        assert_eq!(chosen.popups.notification_duration_s, 8);
+        assert_eq!(chosen.popups.notification_duration_ms(), 8000);
+        assert_eq!(parse("[popups]\nnotification_duration_s = 0\n").unwrap().popups.notification_duration_ms(), 1000);
+        assert_eq!(parse("[popups]\nnotification_duration_s = 30\n").unwrap().popups.notification_duration_ms(), 15000);
     }
 
     #[test]

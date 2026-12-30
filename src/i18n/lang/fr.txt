@@ -206,6 +206,7 @@ Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	
 Hold it down and drag	Maintenez enfoncé et faites glisser
 How fast the dock moves	Vitesse de déplacement du dock
 How large the app icons are	Taille des icônes d'application
+How long a new notification stays in the island	Durée d’affichage d’une nouvelle notification dans l’îlot
 How long the pointer rests before it opens	Durée de survol avant l'ouverture
 How long volume, caps lock… popups stay	Durée d'affichage des popups (volume, Verr. Maj…)
 How quickly the island opens and closes	Vitesse d'ouverture et de fermeture de l'îlot
@@ -340,6 +341,7 @@ Nothing counted here yet	Aucun temps d’écran enregistré
 Nothing on this day	Rien ce jour-là
 Nothing playing	Aucune lecture
 Notification access is off	L'accès aux notifications est désactivé
+Notification popup time	Durée des popups de notification
 Notifications	Notifications
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	Notifications non configurées : {}. Vous pourrez le faire plus tard dans l'onglet Notifications.
 Notifications couldn't be set up: {}	Impossible de configurer les notifications : {}

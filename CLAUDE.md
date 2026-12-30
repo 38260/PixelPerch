@@ -543,6 +543,9 @@ When trying things in the running app on somebody's PC:
   write code with backslashes through the editor, not `cat <<EOF` or `python -c`.
 - A popup pushed while the island is open, hidden or paused is dropped. One that
   must be seen says so in `PopupKind::can_wait` and is shown afterwards.
+- Notification popups use `[popups] notification_duration_s` (default 5,
+  clamped to 1..=15 seconds). Other long popups remain fixed at 3 seconds;
+  `duration_ms` still controls volume, brightness, microphone and Caps Lock.
 - A character outside the basic plane (an emoji) comes as two `WM_CHAR`s;
   `app.rs` joins them.
 - Explorer moves dragged files itself and then reports that nothing was done. It

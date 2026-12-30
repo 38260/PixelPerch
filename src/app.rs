@@ -1032,11 +1032,12 @@ impl App {
             }
             return;
         }
-        let dur = self.cfg.current.popups.duration_ms as u64;
+        let p = &self.cfg.current.popups;
+        let dur = p.duration_ms as u64;
         if k.doubles_windows() {
             popup::osd::keep_away(dur.max(OSD_AWAY_MS));
         }
-        self.popups.push(k, Self::now_ms(), dur);
+        self.popups.push(k, Self::now_ms(), dur, p.notification_duration_ms());
         self.show_current_popup();
     }
 
@@ -3337,7 +3338,7 @@ mod tests {
         cfg.general.updates = false;
         cfg.general.show_tray_icon = false;
         cfg.popups = crate::config::PopupsCfg {
-            volume: false, mic: false, caps_lock: false, brightness: false, bluetooth: false, bluetooth_gone: false, notifications: false, wifi: false, duration_ms: 1500,
+            volume: false, mic: false, caps_lock: false, brightness: false, bluetooth: false, bluetooth_gone: false, notifications: false, wifi: false, duration_ms: 1500, notification_duration_s: 5,
         };
         println!("at first: {}", memory());
         let _queue = crate::ui_thread().unwrap();

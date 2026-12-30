@@ -206,6 +206,7 @@ Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	
 Hold it down and drag	押したままドラッグ
 How fast the dock moves	ドックが動く速さ
 How large the app icons are	アプリ アイコンの大きさ
+How long a new notification stays in the island	新しい通知がアイランドに表示される時間
 How long the pointer rests before it opens	開くまでポインターを置いておく時間
 How long volume, caps lock… popups stay	音量や Caps Lock などのポップアップの表示時間
 How quickly the island opens and closes	アイランドが開閉する速さ
@@ -340,6 +341,7 @@ Nothing counted here yet	スクリーン タイムはまだ記録されていま
 Nothing on this day	この日の予定はありません
 Nothing playing	再生していません
 Notification access is off	通知へのアクセスはオフです
+Notification popup time	通知ポップアップの表示時間
 Notifications	通知
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	通知は設定されていません：{}。後で通知タブから設定できます。
 Notifications couldn't be set up: {}	通知を設定できませんでした：{}

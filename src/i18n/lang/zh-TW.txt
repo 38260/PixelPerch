@@ -206,6 +206,7 @@ Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	
 Hold it down and drag	按住並拖曳
 How fast the dock moves	工作列的移動速度
 How large the app icons are	應用程式圖示的大小
+How long a new notification stays in the island	新通知在靈動島中停留的時間
 How long the pointer rests before it opens	指標停留多久後開啟
 How long volume, caps lock… popups stay	音量、大寫鎖定等快顯視窗的顯示時長
 How quickly the island opens and closes	靈動島開啟和關閉的速度
@@ -340,6 +341,7 @@ Nothing counted here yet	尚未記錄螢幕使用時間
 Nothing on this day	這一天沒有活動
 Nothing playing	未在播放
 Notification access is off	通知存取權限已關閉
+Notification popup time	通知快顯視窗時長
 Notifications	通知
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	通知未設定：{}。你可以稍後在“通知”索引標籤中設定。
 Notifications couldn't be set up: {}	無法設定通知：{}

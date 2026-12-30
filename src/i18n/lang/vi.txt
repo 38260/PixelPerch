@@ -207,6 +207,7 @@ Hides Windows' taskbar while on. Right-click the dock for Show Windows taskbar.	
 Hold it down and drag	Giữ và kéo
 How fast the dock moves	Tốc độ di chuyển của dock
 How large the app icons are	Kích thước biểu tượng ứng dụng
+How long a new notification stays in the island	Thời gian thông báo mới hiển thị trên island
 How long the pointer rests before it opens	Thời gian con trỏ dừng trước khi mở
 How long volume, caps lock… popups stay	Thời gian hiện các popup âm lượng, caps lock…
 How quickly the island opens and closes	Tốc độ island mở và đóng
@@ -342,6 +343,7 @@ Nothing counted here yet	Chưa ghi nhận thời gian sử dụng
 Nothing on this day	Không có gì trong ngày này
 Nothing playing	Không có gì đang phát
 Notification access is off	Quyền truy cập thông báo đang tắt
+Notification popup time	Thời gian hiện popup thông báo
 Notifications	Thông báo
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	Thông báo chưa được thiết lập: {}. Bạn có thể làm sau trong tab Thông báo.
 Notifications couldn't be set up: {}	Không thể thiết lập thông báo: {}

@@ -217,6 +217,7 @@ Hold it down and drag	החזק לחוץ וגרור
 Hover	ריחוף
 How fast the dock moves	באיזו מהירות תחנת העגינה זזה
 How large the app icons are	גודל סמלי היישומים
+How long a new notification stays in the island	כמה זמן התראה חדשה נשארת באי
 How long the pointer rests before it opens	כמה זמן המצביע צריך להישאר לפני שהאי נפתח
 How long volume, caps lock… popups stay	כמה זמן נשארים חלונות כמו עוצמת קול ו-Caps Lock
 How quickly the island opens and closes	באיזו מהירות האי נפתח ונסגר
@@ -376,6 +377,7 @@ Nothing on this day	אין דבר ביום זה
 Nothing playing	שום דבר לא מתנגן
 Nothing to do	אין מה לעשות
 Notification access is off	הגישה להודעות כבויה
+Notification popup time	משך תצוגת התראה
 Notifications	הודעות
 Notifications aren't set up: {}. You can do it later in the Notifications tab.	ההודעות לא הוגדרו: {}. אפשר לעשות זאת מאוחר יותר בכרטיסיית ההודעות.
 Notifications couldn't be set up: {}	לא ניתן היה להגדיר הודעות: {}
