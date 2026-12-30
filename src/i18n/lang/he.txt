@@ -859,3 +859,5 @@ Title	כותרת
 Save	שמור
 Edit the task	ערוך את המשימה
 The AI tab is full. Hide or remove another assistant first.	כרטיסיית ה-AI מלאה. הסתר או הסר קודם עוזר אחר.
+Search settings	חיפוש בהגדרות
+No matching settings	אין הגדרות תואמות

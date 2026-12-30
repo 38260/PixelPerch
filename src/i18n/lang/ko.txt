@@ -858,3 +858,5 @@ Title	제목
 Save	저장
 Edit the task	할 일 편집
 The AI tab is full. Hide or remove another assistant first.	AI 탭이 가득 찼습니다. 먼저 다른 도우미를 숨기거나 제거하세요.
+Search settings	설정 검색
+No matching settings	일치하는 설정 없음

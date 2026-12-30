@@ -858,3 +858,5 @@ Title	Название
 Save	Сохранить
 Edit the task	Редактировать задачу
 The AI tab is full. Hide or remove another assistant first.	Вкладка ИИ заполнена. Сначала скройте или удалите другого помощника.
+Search settings	Поиск по настройкам
+No matching settings	Подходящих настроек нет

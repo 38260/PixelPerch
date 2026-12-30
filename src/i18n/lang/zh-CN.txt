@@ -858,3 +858,5 @@ Title	标题
 Save	保存
 Edit the task	编辑待办
 The AI tab is full. Hide or remove another assistant first.	AI 标签页已满，请先隐藏或移除另一个助手。
+Search settings	搜索设置
+No matching settings	没有匹配的设置

@@ -12,24 +12,27 @@ use std::time::{Duration, Instant};
 use windows::Foundation::Numerics::Vector2;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::{CompositionDrawingSurface, CompositionStretch, SpriteVisual};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWMSBT_MAINWINDOW, DWMWA_CAPTION_COLOR, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
     DwmExtendFrameIntoClientArea,
     DwmSetWindowAttribute,
 };
+use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows::Win32::UI::Input::Ime::{GCS_COMPSTR, GCS_RESULTSTR, ISC_SHOWUICOMPOSITIONWINDOW};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, KillTimer, SetTimer, WM_TIMER, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetClientRect,
     GetSystemMetrics, GetWindowLongPtrW, HICON, IDC_ARROW, PostMessageW, IMAGE_ICON, IsIconic, LR_DEFAULTCOLOR, LoadCursorW, LoadIconW, LoadImageW, MINMAXINFO,
     SM_CXSMICON, SM_CYSMICON, RegisterClassExW, SW_RESTORE, SW_SHOWNORMAL,
     SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, WM_ACTIVATE, WM_CAPTURECHANGED,
-    WM_APP, WM_CLOSE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY,
+    WM_APP, WM_CHAR, WM_CLOSE, WM_DPICHANGED, WM_GETMINMAXINFO, WM_IME_COMPOSITION, WM_IME_ENDCOMPOSITION, WM_IME_REQUEST, WM_IME_SETCONTEXT,
+    WM_IME_STARTCOMPOSITION, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCDESTROY,
     WM_SIZE, WNDCLASSEXW, WS_EX_NOREDIRECTIONBITMAP, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
@@ -41,7 +44,7 @@ use crate::calendar::feeds::{self, Check};
 use super::notes::{self, Release};
 use super::notes_view::{self, NotesHit};
 use super::tray::{self, TrayApp, TrayHit};
-use super::model::{Control, Page, Row, cards, chosen_language, languages, needs, pages, slider_toml, slider_value, toggle_panel};
+use super::model::{Control, Page, Row, SearchHit, cards, chosen_language, languages, needs, pages, search_pages, slider_toml, slider_value, toggle_panel};
 use super::widgets::{self, INSET, Look, Pointer, R_CARD, R_CONTROL, WHITE, faint, ink, lit};
 use crate::backup;
 use crate::config::{self, Config, Rgba, Theme};
@@ -51,6 +54,8 @@ use crate::log;
 use crate::render::device::RenderDevice;
 use crate::update::Status;
 use crate::ui::painter::{Align, Painter, TextCache, TextStyle, draw_on};
+use crate::ui::field::Field;
+use crate::ui::ime::Cursor;
 use crate::ui::touch;
 
 const CLASS: PCWSTR = w!("PixelPerchSettings");
@@ -75,9 +80,14 @@ const CARD_GAP: f32 = 18.0;
 const BOTTOM_ROOM: f32 = 28.0;
 const WHEEL_STEP: f32 = 60.0;
 /// The sidebar's pages: where the first is, how far apart, how tall.
-const NAV_TOP: f32 = 82.0;
-const NAV_STEP: f32 = 40.0;
+const SEARCH_Y: f32 = 64.0;
+const SEARCH_H: f32 = 32.0;
+const GLYPH_SEARCH: char = '\u{E721}';
+/// The scrolling pages start below the fixed search field.
+const NAV_TOP: f32 = 104.0;
+const NAV_STEP: f32 = 39.0;
 const NAV_H: f32 = 36.0;
+const NAV_BOTTOM: f32 = 8.0;
 /// From the window's side to a sidebar line.
 const NAV_X: f32 = 8.0;
 /// A sidebar line's icon, and the accent bar of the chosen one.
@@ -93,6 +103,12 @@ const PREVIEW_H: f32 = 122.0;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 /// Set in a mouse message's wparam while the left button is down.
 const MK_LBUTTON: usize = 0x0001;
+/// A clicked search result lights its row for this long.
+const HIGHLIGHT_MS: u64 = 1600;
+const SEARCH_HEAD_H: f32 = 30.0;
+const SEARCH_CARD_H: f32 = 62.0;
+const SEARCH_GAP: f32 = 8.0;
+const SEARCH_GROUP_GAP: f32 = 18.0;
 
 thread_local! {
     /// The open window, so the tray brings it forward instead of opening a second.
@@ -118,6 +134,8 @@ const MAX_LATER: usize = 64;
 
 #[derive(Clone, Debug)]
 enum Hit {
+    Search,
+    SearchResult(SearchHit),
     Nav(usize),
     Toggle(&'static str, &'static str, bool),
     Choice(&'static str, &'static str, &'static str),
@@ -160,6 +178,7 @@ const CHECK_MS: u32 = 250;
 const TIMER_SLIDE: usize = 3;
 /// Looks again while Windows' dialog for a backup is up.
 const TIMER_BACKUP: usize = 4;
+const TIMER_HIGHLIGHT: usize = 5;
 const SLIDE_FRAME_MS: u32 = 15;
 
 struct Win {
@@ -178,6 +197,9 @@ struct Win {
     scale: f32,
     /// The title bar and Mica are light.
     light: bool,
+    text_cursor: Cursor,
+    ime_typed: String,
+    half_char: Option<u16>,
 }
 
 /// What the window shows, and everything needed to draw it.
@@ -208,6 +230,12 @@ struct View {
     notes_h: Cell<f32>,
     /// The icons by the clock, as last looked at.
     tray: Vec<TrayApp>,
+    /// The fixed search field, its return point and the sidebar's own scroll.
+    search: Field,
+    search_return: Option<(usize, f32)>,
+    nav_scroll: f32,
+    /// A search result's row, until the light fades.
+    highlight: Option<(usize, usize, Instant)>,
 }
 
 /// Opens the Settings window, or brings it forward if it is already open.
@@ -433,12 +461,15 @@ impl Win {
             content,
             surface,
             text: TextCache::default(),
-            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new() },
+            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None },
             hits: Vec::new(),
             finger: None,
             tracking: false,
             scale,
             light: false,
+            text_cursor: Cursor::default(),
+            ime_typed: String::new(),
+            half_char: None,
         })
     }
 
@@ -454,6 +485,10 @@ impl Win {
                 self.layout();
             }
             WM_ACTIVATE => {
+                if wparam.0 == 0 {
+                    self.view.search.let_go();
+                    self.text_cursor.lost_keyboard(self.hwnd);
+                }
                 // Pick up edits made in the file or the island meanwhile.
                 self.view.cfg = read_config();
                 self.redraw();
@@ -481,7 +516,11 @@ impl Win {
                     *moved = *moved || touch::is_drag(x - *sx, y - *sy);
                     if *moved {
                         // The page follows the finger, and nothing stays pressed.
-                        self.view.scroll -= y - *last;
+                        if *sx < SIDEBAR_W && *sy >= NAV_TOP {
+                            self.view.nav_scroll -= y - *last;
+                        } else {
+                            self.view.scroll -= y - *last;
+                        }
                         *last = y;
                         self.view.ptr = Pointer::default();
                         self.redraw();
@@ -520,8 +559,74 @@ impl Win {
             WM_MOUSELEAVE => self.on_leave(),
             WM_MOUSEWHEEL => {
                 let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as f32;
-                self.view.scroll -= delta / 120.0 * WHEEL_STEP;
+                let mut point = POINT { x: (lparam.0 & 0xFFFF) as i16 as i32, y: ((lparam.0 >> 16) & 0xFFFF) as i16 as i32 };
+                unsafe {
+                    let _ = ScreenToClient(self.hwnd, &mut point);
+                }
+                let mut x = point.x as f32 / self.scale;
+                if crate::i18n::rtl() {
+                    x = self.view.size.0 - x;
+                }
+                if x < SIDEBAR_W {
+                    self.view.nav_scroll -= delta / 120.0 * WHEEL_STEP;
+                } else {
+                    self.view.scroll -= delta / 120.0 * WHEEL_STEP;
+                }
                 self.redraw();
+            }
+            WM_CHAR => {
+                if !self.view.search.active() {
+                    return Some(LRESULT(0));
+                }
+                let Some(c) = crate::app::joined(&mut self.half_char, wparam.0 as u16) else { return Some(LRESULT(0)) };
+                if c == '\u{1b}' {
+                    if self.view.search.text.is_empty() {
+                        self.view.search.release();
+                    } else {
+                        self.view.search.text.clear();
+                        self.view.search_changed();
+                    }
+                } else {
+                    self.view.search.on_char(c, self.hwnd);
+                    self.view.search_changed();
+                }
+                self.redraw();
+                return Some(LRESULT(0));
+            }
+            WM_IME_SETCONTEXT => {
+                let lp = LPARAM(lparam.0 & !(ISC_SHOWUICOMPOSITIONWINDOW as isize));
+                return Some(unsafe { DefWindowProcW(self.hwnd, msg, wparam, lp) });
+            }
+            WM_IME_STARTCOMPOSITION if self.view.search.active() => {
+                self.ime_typed.clear();
+                self.text_cursor.composing(self.hwnd, true);
+                return Some(LRESULT(0));
+            }
+            WM_IME_COMPOSITION if self.view.search.active() => {
+                let flags = lparam.0 as u32;
+                if flags & GCS_RESULTSTR.0 != 0 {
+                    let done = crate::app::ime_string(self.hwnd, GCS_RESULTSTR);
+                    self.ime_retype(&done);
+                    self.ime_typed.clear();
+                    self.text_cursor.composing(self.hwnd, false);
+                    self.text_cursor.composing(self.hwnd, true);
+                }
+                if flags & GCS_COMPSTR.0 != 0 || flags & GCS_RESULTSTR.0 == 0 {
+                    let now = if flags & GCS_COMPSTR.0 != 0 { crate::app::ime_string(self.hwnd, GCS_COMPSTR) } else { String::new() };
+                    self.ime_retype(&now);
+                }
+                return Some(LRESULT(0));
+            }
+            WM_IME_ENDCOMPOSITION if self.view.search.active() => {
+                self.ime_retype("");
+                self.text_cursor.composing(self.hwnd, false);
+                return Some(LRESULT(0));
+            }
+            WM_IME_REQUEST if self.text_cursor.answer(self.hwnd, wparam.0, lparam) => return Some(LRESULT(1)),
+            WM_KILLFOCUS => {
+                self.view.search.let_go();
+                self.text_cursor.lost_keyboard(self.hwnd);
+                return None;
             }
             WM_TIMER if wparam.0 == TIMER_APPS => {
                 if !apps::looking() {
@@ -557,6 +662,16 @@ impl Win {
                 }
                 self.redraw();
             }
+            WM_TIMER if wparam.0 == TIMER_HIGHLIGHT => {
+                let done = self.view.highlight.is_none_or(|(.., at)| at.elapsed() >= Duration::from_millis(HIGHLIGHT_MS));
+                if done {
+                    self.view.highlight = None;
+                    unsafe {
+                        let _ = KillTimer(Some(self.hwnd), TIMER_HIGHLIGHT);
+                    }
+                }
+                self.redraw();
+            }
             WM_REDRAW_NOW => self.redraw(),
             WM_TRAY_NOW => {
                 if self.look_at_tray() {
@@ -580,6 +695,19 @@ impl Win {
         let x = x / self.scale;
         // Mirrored as the drawing is.
         (if crate::i18n::rtl() { self.view.size.0 - x } else { x }, y / self.scale)
+    }
+
+    fn ime_retype(&mut self, want: &str) {
+        let (back, add) = crate::app::ime_steps(&self.ime_typed, want);
+        for _ in 0..back {
+            self.view.search.on_char('\u{8}', self.hwnd);
+        }
+        for c in add.chars() {
+            self.view.search.on_char(c, self.hwnd);
+        }
+        self.ime_typed = want.to_string();
+        self.view.search_changed();
+        self.redraw();
     }
 
     /// The mouse moved: redraws only when it is over something else now.
@@ -663,12 +791,19 @@ impl Win {
         let surface = self.surface.clone();
         let dwrite = self.dev.dwrite.clone();
         self.view.clamp_scroll();
+        self.view.clamp_nav(self.view.size.1);
         let blur = crate::render::blur_behind();
         let view = &self.view;
-        let res = draw_on(&surface, &dwrite, &self.text, &theme, self.scale, |p| view.draw(p, !blur, &mut hits));
+        let mut cursor = None;
+        let res = draw_on(&surface, &dwrite, &self.text, &theme, self.scale, |p| {
+            view.draw(p, !blur, &mut hits);
+            cursor = p.take_cursor();
+        });
         if let Err(e) = res {
             log::debug(&format!("settings draw failed: {e}"));
         }
+        let at = cursor.map(|r| crate::ui::ime::in_window(r, self.scale, (0, 0)));
+        self.text_cursor.drawn(self.hwnd, at);
         // The setup's window shares the controls and is always dark.
         widgets::set_light(false);
         self.hits = hits;
@@ -683,8 +818,27 @@ impl Win {
         let Some(hit) = self.hit_at((x, y)) else {
             return;
         };
+        if !matches!(hit, Hit::Search) {
+            self.view.search.let_go();
+        }
         match hit {
+            Hit::Search => {
+                self.view.search.focus(self.hwnd);
+                self.redraw();
+                return;
+            }
+            Hit::SearchResult(hit) => {
+                self.view.open_search_hit(hit);
+                if hit.row.is_some() {
+                    unsafe {
+                        SetTimer(Some(self.hwnd), TIMER_HIGHLIGHT, 100, None);
+                    }
+                }
+                self.redraw();
+                return;
+            }
             Hit::Nav(i) => {
+                self.view.leave_search();
                 self.view.close_notes();
                 self.view.page = i;
                 self.view.scroll = 0.0;
@@ -891,6 +1045,47 @@ impl Win {
     }
 }
 
+#[derive(Clone, Copy)]
+enum SearchSlotKind {
+    Heading(usize),
+    Page(SearchHit),
+    Row(SearchHit),
+}
+
+#[derive(Clone, Copy)]
+struct SearchSlot {
+    rect: RectF,
+    kind: SearchSlotKind,
+}
+
+fn search_slots(hits: &[SearchHit], top: f32, x: f32, w: f32) -> (Vec<SearchSlot>, f32) {
+    let mut out = Vec::new();
+    let mut y = top;
+    let mut i = 0;
+    while i < hits.len() {
+        let page = hits[i].page;
+        let mut end = i + 1;
+        while end < hits.len() && hits[end].page == page {
+            end += 1;
+        }
+        let group = &hits[i..end];
+        if group.len() == 1 && group[0].row.is_none() {
+            out.push(SearchSlot { rect: RectF { x, y, w, h: SEARCH_CARD_H }, kind: SearchSlotKind::Page(group[0]) });
+            y += SEARCH_CARD_H + SEARCH_GROUP_GAP;
+        } else {
+            out.push(SearchSlot { rect: RectF { x, y, w, h: SEARCH_HEAD_H }, kind: SearchSlotKind::Heading(page) });
+            y += SEARCH_HEAD_H;
+            for hit in group {
+                out.push(SearchSlot { rect: RectF { x, y, w, h: SEARCH_CARD_H }, kind: SearchSlotKind::Row(*hit) });
+                y += SEARCH_CARD_H + SEARCH_GAP;
+            }
+            y += SEARCH_GROUP_GAP - SEARCH_GAP;
+        }
+        i = end;
+    }
+    (out, (y - top - SEARCH_GROUP_GAP).max(0.0))
+}
+
 impl View {
     /// The whole window; `backdrop` when Windows paints no glass behind it.
     fn draw(&self, p: &mut Painter, backdrop: bool, hits: &mut Vec<(RectF, Hit)>) {
@@ -903,9 +1098,13 @@ impl View {
         }
         self.draw_sidebar(p, h, hits);
         let area = RectF { x: SIDEBAR_W, y: 0.0, w: w - SIDEBAR_W, h };
-        match self.notes {
-            Some(shown) => self.draw_notes(p, area, shown, hits),
-            None => self.draw_page(p, area, hits),
+        if self.search_active() {
+            self.draw_search(p, area, hits);
+        } else {
+            match self.notes {
+                Some(shown) => self.draw_notes(p, area, shown, hits),
+                None => self.draw_page(p, area, hits),
+            }
         }
     }
 
@@ -940,12 +1139,93 @@ impl View {
         self.scroll = 0.0;
     }
 
+    fn search_active(&self) -> bool {
+        !self.search.text.trim().is_empty()
+    }
+
+    fn search_hits(&self) -> Vec<SearchHit> {
+        search_pages(&self.pages, &self.search.text)
+    }
+
+    fn search_changed(&mut self) {
+        if self.search_active() {
+            if self.search_return.is_none() {
+                self.search_return = Some((self.page, self.scroll));
+                self.notes = None;
+                self.releases.clear();
+                self.notes_h.set(0.0);
+            }
+            self.scroll = 0.0;
+            self.highlight = None;
+        } else if let Some((page, scroll)) = self.search_return.take() {
+            self.page = page;
+            self.scroll = scroll;
+            self.highlight = None;
+        }
+    }
+
+    fn leave_search(&mut self) {
+        self.search.text.clear();
+        self.search.let_go();
+        self.search_return = None;
+        self.highlight = None;
+    }
+
+    fn open_search_hit(&mut self, hit: SearchHit) {
+        self.search.text.clear();
+        self.search.let_go();
+        self.search_return = None;
+        self.notes = None;
+        self.page = hit.page;
+        self.scroll = 0.0;
+        if let Some(row) = hit.row {
+            let heights = self.row_heights();
+            let (ys, _) = stack(&heights, &cards(&self.pages[self.page].rows));
+            let y = Self::preview_room(&self.pages[self.page]) + ys[row];
+            let h = heights[row];
+            let view_h = (self.size.1 - TOP).max(1.0);
+            self.scroll = (y + h + BOTTOM_ROOM / 2.0 - view_h).max(0.0).min(y);
+            self.highlight = Some((self.page, row, Instant::now()));
+        }
+        self.clamp_scroll();
+    }
+
+    fn nav_max_scroll(&self, h: f32) -> f32 {
+        let content = self.pages.len() as f32 * NAV_STEP - NAV_STEP + NAV_H;
+        (content - (h - NAV_TOP - NAV_BOTTOM).max(0.0)).max(0.0)
+    }
+
+    fn clamp_nav(&mut self, h: f32) {
+        self.nav_scroll = self.nav_scroll.clamp(0.0, self.nav_max_scroll(h));
+    }
+
     fn draw_sidebar(&self, p: &mut Painter, h: f32, hits: &mut Vec<(RectF, Hit)>) {
         draw_brand(p);
+        let search = RectF { x: NAV_X, y: SEARCH_Y, w: SIDEBAR_W - 2.0 * NAV_X, h: SEARCH_H };
+        p.round_rect(search, search.h / 2.0, faint(if self.search.active() { 0x1C } else { 0x0E }));
+        p.icon(GLYPH_SEARCH, RectF { x: search.x + 10.0, w: 16.0, ..search }, 11.0, faint(0xA8));
+        self.search.draw(p, RectF { x: search.x + 32.0, w: search.w - 42.0, ..search }, tr("Search settings"), 12.5);
+        hits.push((search, Hit::Search));
+
+        let nav_view = RectF { x: 0.0, y: NAV_TOP, w: SIDEBAR_W, h: (h - NAV_TOP - NAV_BOTTOM).max(0.0) };
+        p.push_clip(nav_view);
         for (i, page) in self.pages.iter().enumerate() {
-            let r = RectF { x: NAV_X, y: NAV_TOP + i as f32 * NAV_STEP, w: SIDEBAR_W - 2.0 * NAV_X, h: NAV_H };
+            let r = RectF { x: NAV_X, y: NAV_TOP + i as f32 * NAV_STEP - self.nav_scroll, w: SIDEBAR_W - 2.0 * NAV_X, h: NAV_H };
+            let top = r.y.max(nav_view.y);
+            let bottom = (r.y + r.h).min(nav_view.y + nav_view.h);
+            if bottom <= top {
+                continue;
+            }
             self.draw_nav(p, r, page, i == self.page);
-            hits.push((r, Hit::Nav(i)));
+            hits.push((RectF { y: top, h: bottom - top, ..r }, Hit::Nav(i)));
+        }
+        p.pop_clip();
+        let max_scroll = self.nav_max_scroll(h);
+        if max_scroll > 0.0 {
+            let content = self.pages.len() as f32 * NAV_STEP - NAV_STEP + NAV_H;
+            let thumb_h = (nav_view.h * nav_view.h / content).max(24.0);
+            let thumb_y = nav_view.y + (nav_view.h - thumb_h) * (self.nav_scroll / max_scroll).clamp(0.0, 1.0);
+            p.round_rect(RectF { x: SIDEBAR_W - 6.0, y: thumb_y, w: 3.0, h: thumb_h }, 1.5, faint(0x38));
         }
         if let Some(r) = support_spot(h, self.pages.len()) {
             self.draw_support(p, r);
@@ -990,6 +1270,11 @@ impl View {
     /// Keeps the page's scroll within its content.
     fn clamp_scroll(&mut self) {
         let view_h = self.size.1 - TOP;
+        if self.search_active() {
+            let (_, total) = search_slots(&self.search_hits(), TOP, 0.0, self.content_w());
+            self.scroll = self.scroll.clamp(0.0, (total - view_h + BOTTOM_ROOM).max(0.0));
+            return;
+        }
         if self.notes.is_some() {
             self.scroll = self.scroll.clamp(0.0, (self.notes_h.get() - view_h + BOTTOM_ROOM).max(0.0));
             return;
@@ -1029,6 +1314,12 @@ impl View {
                 // Each setting on a card of its own, a little apart.
                 let c = row_card(r, i == g.start, i == last);
                 widgets::card(p, c);
+                let lit_result = self.highlight.is_some_and(|(page, row, at)| page == self.page && row == i && at.elapsed() < Duration::from_millis(HIGHLIGHT_MS));
+                if lit_result {
+                    let accent = p.theme.accent;
+                    p.round_rect(c, R_CARD, Rgba(accent.0, accent.1, accent.2, 0x2E));
+                    p.round_rect_stroke(c, R_CARD, 1.5, accent);
+                }
                 if page.rows[i].control.flips() {
                     widgets::card_lit(p, c, self.ptr.look(r));
                 }
@@ -1036,7 +1327,54 @@ impl View {
             }
         }
         p.pop_clip();
-        hits.retain(|(r, h)| matches!(h, Hit::Nav(_)) || shows(*r));
+        hits.retain(|(r, h)| matches!(h, Hit::Nav(_) | Hit::Search) || shows(*r));
+    }
+
+    fn draw_search(&self, p: &mut Painter, area: RectF, hits: &mut Vec<(RectF, Hit)>) {
+        let (x, w) = (area.x + PAD, self.content_w());
+        let title = TextStyle { size: 28.0, weight: 600, color: ink(), ..TextStyle::default() };
+        p.text(tr("Search settings"), RectF { x, y: TITLE_Y, w, h: 38.0 }, &title);
+        let sub = TextStyle { size: 13.0, color: faint(0xA8), ..TextStyle::default() };
+        p.text(&format!("“{}”", self.search.text.trim()), RectF { x, y: SUBTITLE_Y, w, h: 20.0 }, &sub);
+
+        let found = self.search_hits();
+        if found.is_empty() {
+            let empty = TextStyle { size: 14.0, color: faint(0xA8), align: Align::Center, ..TextStyle::default() };
+            p.text(tr("No matching settings"), RectF { x, y: TOP + 36.0, w, h: 24.0 }, &empty);
+            return;
+        }
+        let view = RectF { x: area.x, y: TOP, w: area.w, h: area.h - TOP };
+        let (slots, _) = search_slots(&found, TOP - self.scroll, x, w);
+        p.push_clip(view);
+        for slot in slots {
+            if slot.rect.y + slot.rect.h <= view.y || slot.rect.y >= view.y + view.h {
+                continue;
+            }
+            match slot.kind {
+                SearchSlotKind::Heading(page) => {
+                    let page = &self.pages[page];
+                    p.icon(page.glyph, RectF { x: slot.rect.x, y: slot.rect.y + 2.0, w: 18.0, h: 18.0 }, 13.0, page.colour);
+                    let st = TextStyle { size: 14.0, weight: 600, color: ink(), ..TextStyle::default() };
+                    p.text(tr(page.title), RectF { x: slot.rect.x + 28.0, y: slot.rect.y + 1.0, w: slot.rect.w - 28.0, h: 22.0 }, &st);
+                }
+                SearchSlotKind::Page(hit) | SearchSlotKind::Row(hit) => {
+                    let page = &self.pages[hit.page];
+                    let row = hit.row.map(|row| &page.rows[row]);
+                    let label = row.map_or(page.title, |row| row.label);
+                    let desc = row.map_or(page.subtitle, |row| if row.desc.is_empty() { page.title } else { row.desc });
+                    widgets::card(p, slot.rect);
+                    widgets::card_lit(p, slot.rect, self.ptr.look(slot.rect));
+                    let title_st = TextStyle { size: 14.0, weight: 600, color: ink(), ..TextStyle::default() };
+                    p.text(tr(label), RectF { x: slot.rect.x + INSET, y: slot.rect.y + 10.0, w: slot.rect.w - 2.0 * INSET, h: 20.0 }, &title_st);
+                    let desc_st = TextStyle { size: 12.0, color: faint(0xA8), ..TextStyle::default() };
+                    p.text(tr(desc), RectF { x: slot.rect.x + INSET, y: slot.rect.y + 31.0, w: slot.rect.w - 2.0 * INSET, h: 18.0 }, &desc_st);
+                    let top = slot.rect.y.max(view.y);
+                    let bottom = (slot.rect.y + slot.rect.h).min(view.y + view.h);
+                    hits.push((RectF { y: top, h: bottom - top, ..slot.rect }, Hit::SearchResult(hit)));
+                }
+            }
+        }
+        p.pop_clip();
     }
 
     /// The island as it will look: closed and open, in the current theme.
@@ -1577,7 +1915,7 @@ mod tests {
     fn view(title: &str, ptr: Pointer) -> View {
         let pages = pages();
         let page = pages.iter().position(|p| p.title == title).expect("page");
-        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr, size: (W, H), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new() };
+        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr, size: (W, H), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None };
         v.clamp_scroll();
         v
     }
@@ -1595,6 +1933,81 @@ mod tests {
         assert!(r.y >= NAV_TOP + n as f32 * NAV_STEP, "under the last page");
         assert!(r.y + r.h <= H, "inside the window");
         assert_eq!(support_spot(NAV_TOP + n as f32 * NAV_STEP, n), None, "no room, no link");
+    }
+
+    #[test]
+    fn the_sidebar_scrolls_independently_to_every_page_at_minimum_height() {
+        let mut v = view("General", Pointer::default());
+        v.size = (MIN_W, MIN_H);
+        let draw = |v: &View| {
+            let mut hits = Vec::new();
+            crate::ui::painter::shot::take("settings-sidebar-min", MIN_W as u32, MIN_H as u32, |p| v.draw(p, true, &mut hits));
+            hits
+        };
+        let first = draw(&v);
+        let last = pages().len() - 1;
+        assert!(first.iter().any(|(_, h)| matches!(h, Hit::Search)));
+        assert!(!first.iter().any(|(_, h)| matches!(h, Hit::Nav(i) if *i == last)), "last page starts below the viewport");
+        v.nav_scroll = v.nav_max_scroll(MIN_H);
+        v.clamp_nav(MIN_H);
+        assert!(v.nav_scroll > 0.0);
+        let scrolled = draw(&v);
+        let (r, _) = scrolled.iter().find(|(_, h)| matches!(h, Hit::Nav(i) if *i == last)).expect("last page after scrolling");
+        assert!(r.y >= NAV_TOP && r.y + r.h <= MIN_H - NAV_BOTTOM + 0.01);
+        assert_eq!(v.scroll, 0.0, "the page kept its own scroll");
+    }
+
+    #[test]
+    fn search_restores_the_page_and_scroll_until_a_result_is_opened() {
+        crate::i18n::set(crate::i18n::Lang::En);
+        let mut v = view("Appearance", Pointer::default());
+        v.scroll = 123.0;
+        v.search.text = "Task Manager order".into();
+        v.search_changed();
+        assert_eq!(v.search_return, Some((1, 123.0)));
+        assert_eq!(v.scroll, 0.0);
+        let hits = drawn("settings-search-results", &v);
+        let hit = hits.iter().find_map(|(_, h)| match h {
+            Hit::SearchResult(hit) => Some(*hit),
+            _ => None,
+        }).expect("search result");
+        assert_eq!(v.pages[hit.page].title, "Tabs");
+        v.search.text.clear();
+        v.search_changed();
+        assert_eq!((v.page, v.scroll), (1, 123.0));
+
+        v.search.text = "Task Manager order".into();
+        v.search_changed();
+        v.open_search_hit(hit);
+        assert_eq!(v.page, hit.page);
+        assert!(v.search.text.is_empty());
+        assert!(v.highlight.is_some());
+        assert!(v.scroll > 0.0, "the matched row was below the first screen");
+        let shown = drawn("settings-search-hit", &v);
+        assert!(shown.iter().any(|(_, h)| matches!(h, Hit::Search)));
+    }
+
+    #[test]
+    fn page_only_search_opens_the_page_and_no_match_stays_on_results() {
+        crate::i18n::set(crate::i18n::Lang::En);
+        let mut v = view("General", Pointer::default());
+        v.search.text = "APPEARANCE".into();
+        v.search_changed();
+        let hits = drawn("settings-search-page", &v);
+        let hit = hits.iter().find_map(|(_, h)| match h {
+            Hit::SearchResult(hit) => Some(*hit),
+            _ => None,
+        }).expect("page result");
+        assert_eq!((hit.page, hit.row), (1, None));
+        v.open_search_hit(hit);
+        assert_eq!(v.page, 1);
+        assert!(v.highlight.is_none());
+
+        v.search.text = "no-such-setting-xyz".into();
+        v.search_changed();
+        let hits = drawn("settings-search-empty", &v);
+        assert!(hits.iter().any(|(_, h)| matches!(h, Hit::Search)));
+        assert!(!hits.iter().any(|(_, h)| matches!(h, Hit::SearchResult(_))));
     }
 
     #[test]
@@ -1733,6 +2146,21 @@ mod tests {
             }
         }
         widgets::set_light(false);
+        set(Lang::En);
+    }
+
+    /// Run alone with NP_SHOTS set: it changes the app's language.
+    #[test]
+    #[ignore = "pictures to look at"]
+    fn picture_settings_search() {
+        use crate::i18n::{Lang, set};
+        for (lang, name) in [(Lang::En, "en"), (Lang::ZhCn, "zh"), (Lang::He, "he")] {
+            set(lang);
+            let mut v = view("General", Pointer::default());
+            v.search.text = "Bluetooth".into();
+            v.search_changed();
+            drawn(&format!("settings-search-{name}"), &v);
+        }
         set(Lang::En);
     }
 

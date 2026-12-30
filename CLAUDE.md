@@ -124,6 +124,11 @@ Settings window only changes single keys in the text (`settings/edit.rs`), so
 comments and order stay. While the file can't be read, the last good settings stay.
 Todo time recognition is `[todo] auto_time`, on by default. It gates both the
 new-task preview and saving; existing due dates stay as stored.
+Settings search uses `search_pages` in `settings/model.rs` against translated
+labels, descriptions and their English keys. The fixed `Field` sits above the
+sidebar's own `nav_scroll`; result scrolling shares the body's `scroll` and
+keeps the previous page and scroll to restore when cleared. A clicked result
+uses the page's dynamic row heights and briefly highlights the target row.
 Clicking a Todo title edits it in the top `TextBox`; the checkbox only toggles
 done. Editing a title never parses a date. The separate due editor accepts
 `YYYY-MM-DD HH:MM` (including past dates) or the calendar's upcoming-time

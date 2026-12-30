@@ -858,3 +858,5 @@ Title	Titre
 Save	Enregistrer
 Edit the task	Modifier la tâche
 The AI tab is full. Hide or remove another assistant first.	L’onglet IA est plein. Masquez ou retirez d’abord un autre assistant.
+Search settings	Rechercher dans les paramètres
+No matching settings	Aucun paramètre correspondant

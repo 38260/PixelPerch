@@ -858,3 +858,5 @@ Title	Título
 Save	Salvar
 Edit the task	Editar a tarefa
 The AI tab is full. Hide or remove another assistant first.	A guia IA está cheia. Oculte ou remova outro assistente primeiro.
+Search settings	Pesquisar configurações
+No matching settings	Nenhuma configuração correspondente

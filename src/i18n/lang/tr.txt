@@ -858,3 +858,5 @@ Title	Başlık
 Save	Kaydet
 Edit the task	Görevi düzenle
 The AI tab is full. Hide or remove another assistant first.	Yapay zekâ sekmesi dolu. Önce başka bir asistanı gizleyin veya kaldırın.
+Search settings	Ayarlarda ara
+No matching settings	Eşleşen ayar yok

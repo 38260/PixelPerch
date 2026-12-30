@@ -858,3 +858,5 @@ Title	Titel
 Save	Speichern
 Edit the task	Aufgabe bearbeiten
 The AI tab is full. Hide or remove another assistant first.	Der KI-Tab ist voll. Blende zuerst einen anderen Assistenten aus oder entferne einen.
+Search settings	Einstellungen durchsuchen
+No matching settings	Keine passenden Einstellungen

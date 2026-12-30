@@ -858,3 +858,5 @@ Title	Tiêu đề
 Save	Lưu
 Edit the task	Chỉnh sửa công việc
 The AI tab is full. Hide or remove another assistant first.	Tab AI đã đầy. Hãy ẩn hoặc xóa một trợ lý khác trước.
+Search settings	Tìm cài đặt
+No matching settings	Không có cài đặt phù hợp

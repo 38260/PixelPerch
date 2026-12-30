@@ -378,6 +378,7 @@ No app is playing sound
 No app matches
 No lyrics for this track
 No matches
+No matching settings
 No more fit
 No networks found
 No output device
@@ -555,6 +556,7 @@ Search
 Search key
 Search on the dock
 Search opens
+Search settings
 Search the web for “{}”
 Second screen only
 Secured

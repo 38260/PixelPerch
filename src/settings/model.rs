@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use crate::config::{Backdrop, Rgba, BarApps, BatteryOpens, QuickButton, StartLogo, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, BarWidth, ClockDate, Config, Dodge, FollowMode, Idle, OpenOn, Opens, PANELS, Shape, SortBy, VerticalAlign, NOTIFICATION_MAX_S, NOTIFICATION_MIN_S, with_panel};
-use crate::i18n::Lang;
+use crate::i18n::{Lang, fold, tr};
 use crate::layout::{OPEN_WIDTH_MIN, SLIM_H_MAX, SLIM_H_MIN};
 use crate::panels::PanelId;
 use crate::window::hotkeys::Hotkey;
@@ -107,6 +107,41 @@ pub struct Page {
     /// Behind the page's icon in the sidebar.
     pub colour: Rgba,
     pub rows: Vec<Row>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SearchHit {
+    pub page: usize,
+    pub row: Option<usize>,
+}
+
+fn search_matches(query: &str, key: &str) -> bool {
+    let needle = fold(query.trim());
+    !needle.is_empty() && (fold(key).contains(&needle) || fold(tr(key)).contains(&needle))
+}
+
+/// Pages and rows matching their translated words or English keys. A page
+/// whose title matches and whose rows do not gets one page-level hit.
+pub fn search_pages(pages: &[Page], query: &str) -> Vec<SearchHit> {
+    let mut out = Vec::new();
+    if query.trim().is_empty() {
+        return out;
+    }
+    for (page_index, page) in pages.iter().enumerate() {
+        let title = search_matches(query, page.title);
+        let mut rows = Vec::new();
+        for (row_index, row) in page.rows.iter().enumerate() {
+            if search_matches(query, row.label) || (!row.desc.is_empty() && search_matches(query, row.desc)) {
+                rows.push(SearchHit { page: page_index, row: Some(row_index) });
+            }
+        }
+        if rows.is_empty() && title {
+            out.push(SearchHit { page: page_index, row: None });
+        } else {
+            out.extend(rows);
+        }
+    }
+    out
 }
 
 /// Whose Start or Search the dock opens.
@@ -847,6 +882,35 @@ mod tests {
             let all: Vec<usize> = cards(&page.rows).into_iter().flatten().collect();
             assert_eq!(all, (0..page.rows.len()).collect::<Vec<_>>(), "{}", page.title);
         }
+    }
+
+    #[test]
+    fn search_finds_translated_and_english_settings_without_user_content() {
+        crate::i18n::set(Lang::ZhCn);
+        let all = pages();
+        let hits = search_pages(&all, "  蓝牙 ");
+        let popups = all.iter().position(|page| page.title == "Popups").unwrap();
+        let labels: Vec<&str> = hits
+            .iter()
+            .map(|hit| {
+                assert_eq!(hit.page, popups);
+                all[hit.page].rows[hit.row.unwrap()].label
+            })
+            .collect();
+        assert_eq!(labels, ["Bluetooth devices", "Bluetooth devices disconnecting"]);
+        assert!(hits.windows(2).all(|pair| pair[0].page <= pair[1].page));
+
+        let description = search_pages(&all, "secret link");
+        assert_eq!(description.len(), 1);
+        assert_eq!(all[description[0].page].rows[description[0].row.unwrap()].label, "Your calendars");
+
+        let page_only = search_pages(&all, "  APPEARANCE ");
+        assert_eq!(page_only.len(), 1);
+        assert_eq!(all[page_only[0].page].title, "Appearance");
+        assert_eq!(page_only[0].row, None);
+        assert!(search_pages(&all, "  ").is_empty());
+        assert!(search_pages(&all, "phind").is_empty());
+        crate::i18n::set(Lang::En);
     }
 
     #[test]
