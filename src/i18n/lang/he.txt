@@ -851,3 +851,10 @@ With Auto-hide on: keep the dock out while an app has an unread notification or 
 Add a task	הוסף משימה
 Off: keep the words as typed and add no due time	כבוי: הטקסט נשמר כפי שהוקלד והמשימה החדשה אינה מקבלת מועד
 Recognise dates and times in tasks	זיהוי תאריכים ושעות במשימות
+A task needs some words	משימה צריכה כמה מילים
+Keep the task to 64 characters	הגבל את המשימה ל-64 תווים
+Use a date and time, such as 2026-12-31 15:00	הזן תאריך ושעה, למשל 2026-12-31 15:00
+Couldn't save the task	לא ניתן היה לשמור את המשימה
+Title	כותרת
+Save	שמור
+Edit the task	ערוך את המשימה

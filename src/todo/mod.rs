@@ -38,6 +38,55 @@ pub fn parse(text: &str, now: i64, auto_time: bool) -> Option<(String, Option<i6
     })
 }
 
+/// A due time typed on its own. Empty clears it; `YYYY-MM-DD HH:MM` works
+/// for any valid date, and the calendar's phrases work for upcoming times.
+pub fn parse_due(text: &str, now: i64) -> Result<Option<i64>, ()> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    if text.get(..5).is_some_and(|start| start.as_bytes()[4] == b'-' && start.as_bytes()[..4].iter().all(u8::is_ascii_digit)) {
+        return explicit_due(text).map(Some).ok_or(());
+    }
+    let today = Day::from_number(now.div_euclid(DAY_MIN));
+    words::read(text, today, now).map(|(_, at)| Some(at)).map_err(|_| ())
+}
+
+fn explicit_due(text: &str) -> Option<i64> {
+    let mut pieces = text.split_whitespace();
+    let (date, time) = (pieces.next()?, pieces.next()?);
+    if pieces.next().is_some() {
+        return None;
+    }
+    let date: Vec<&str> = date.split('-').collect();
+    let time: Vec<&str> = time.split(':').collect();
+    if date.len() != 3 || time.len() != 2 || date[0].len() != 4 || date[1].len() != 2 || date[2].len() != 2 || time[0].is_empty() || time[0].len() > 2 || time[1].len() != 2 || !date.iter().chain(&time).all(|part| part.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    let (year, month, day): (i32, u8, u8) = (date[0].parse().ok()?, date[1].parse().ok()?, date[2].parse().ok()?);
+    let (hour, minute): (u16, u16) = (time[0].parse().ok()?, time[1].parse().ok()?);
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return None,
+    };
+    if !(1700..=2500).contains(&year) || day == 0 || day > days || hour >= 24 || minute >= 60 {
+        return None;
+    }
+    let date = Day { year, month, day };
+    Some(date.number() * DAY_MIN + i64::from(hour) * 60 + i64::from(minute))
+}
+
+/// The stable form used when a due time is opened for editing.
+pub fn format_due(at: i64) -> String {
+    let day = Day::from_number(at.div_euclid(DAY_MIN));
+    let minute = at.rem_euclid(DAY_MIN);
+    format!("{:04}-{:02}-{:02} {:02}:{:02}", day.year, day.month, day.day, minute / 60, minute % 60)
+}
+
 /// Open tasks first: those with a day by their time, then the newest. Done
 /// ones after, the newest first.
 pub fn ordered(list: &[Todo]) -> Vec<Todo> {
@@ -96,6 +145,20 @@ mod tests {
         let (what, due) = parse("pay rent friday", now(), true).unwrap();
         assert_eq!(what, "Pay rent");
         assert!(due.is_some());
+    }
+
+    #[test]
+    fn a_due_time_can_be_typed_cleared_or_left_invalid() {
+        let at = Day { year: 2026, month: 12, day: 31 }.number() * DAY_MIN + 15 * 60;
+        assert_eq!(format_due(at), "2026-12-31 15:00");
+        assert_eq!(parse_due(" 2026-12-31 15:00 ", now()), Ok(Some(at)));
+        assert_eq!(parse_due("  ", now()), Ok(None));
+        assert_eq!(parse_due("2026-02-30 15:00", now()), Err(()));
+        assert_eq!(parse_due("2026-12-31 25:00", now()), Err(()));
+
+        crate::i18n::set(crate::i18n::Lang::En);
+        assert_eq!(parse_due("tomorrow 15:00", now()), Ok(Some((TODAY.number() + 1) * DAY_MIN + 15 * 60)));
+        assert_eq!(parse_due("not a time", now()), Err(()));
     }
 
     #[test]

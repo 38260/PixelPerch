@@ -850,3 +850,10 @@ Stay visible on notifications	有通知时保持显示
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	开启自动隐藏时：只要应用有未读通知或正在闪烁，就保持程序坞可见
 Off: keep the words as typed and add no due time	关闭后，保留输入的文字，新待办不设截止时间
 Recognise dates and times in tasks	自动识别待办中的日期和时间
+A task needs some words	待办内容不能为空
+Keep the task to 64 characters	待办最多 64 个字符
+Use a date and time, such as 2026-12-31 15:00	请输入日期和时间，例如 2026-12-31 15:00
+Couldn't save the task	无法保存待办
+Title	标题
+Save	保存
+Edit the task	编辑待办

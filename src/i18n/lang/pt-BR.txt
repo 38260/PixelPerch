@@ -850,3 +850,10 @@ With Auto-hide on: keep the dock out while an app has an unread notification or 
 Add a task	Adicionar uma tarefa
 Off: keep the words as typed and add no due time	Desativado: mantém as palavras como digitadas e não adiciona prazo
 Recognise dates and times in tasks	Reconhecer datas e horas nas tarefas
+A task needs some words	Uma tarefa precisa de algum texto
+Keep the task to 64 characters	Limite a tarefa a 64 caracteres
+Use a date and time, such as 2026-12-31 15:00	Use uma data e hora, ex.: 2026-12-31 15:00
+Couldn't save the task	Não foi possível salvar a tarefa
+Title	Título
+Save	Salvar
+Edit the task	Editar a tarefa

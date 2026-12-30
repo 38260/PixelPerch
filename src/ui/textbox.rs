@@ -39,6 +39,7 @@ pub struct Clicked {
 
 #[derive(Default)]
 pub struct TextBox {
+    single_line: bool,
     /// Drawn mirrored the last time.
     mirrored: bool,
     text: Text,
@@ -69,10 +70,22 @@ impl TextBox {
 
     /// Another text, with the caret at its end.
     pub fn set(&mut self, text: &str) {
-        self.text = Text::new(text);
+        let text = if self.single_line { one_line(text) } else { text.into() };
+        self.text = Text::new(&text);
         self.lines = None;
         self.scroll = 0.0;
         self.moved();
+    }
+
+    /// Keep pasted and typed text on one line.
+    pub fn single_line(&mut self) {
+        if !self.single_line {
+            self.single_line = true;
+            let text = one_line(self.text());
+            if text != self.text() {
+                self.set(&text);
+            }
+        }
     }
 
     fn moved(&mut self) {
@@ -191,6 +204,7 @@ impl TextBox {
     /// A typed character, or Ctrl and a letter.
     pub fn on_char(&mut self, c: char, hwnd: HWND) {
         match c {
+            '\r' | '\n' if self.single_line => {}
             '\r' | '\n' => self.text.type_char('\n'),
             '\u{8}' => self.text.backspace(false),
             CTRL_BACKSPACE => self.text.backspace(true),
@@ -204,12 +218,14 @@ impl TextBox {
             }
             CTRL_V => {
                 if let Some(t) = watch::read_text(hwnd) {
+                    let t = if self.single_line { one_line(&t) } else { t };
                     self.text.insert(&t);
                 }
             }
             CTRL_Z => {
                 self.text.undo();
             }
+            '\t' if self.single_line => {}
             '\t' => self.text.type_char('\t'),
             c if c.is_control() => return,
             c => self.text.type_char(c),
@@ -279,6 +295,15 @@ impl TextBox {
         let _ = unsafe { lines.HitTestTextRange(from, to - from, x, y, Some(&mut found), &mut n) };
         found.iter().take((n as usize).min(MAX_LINES)).map(|m| RectF { x: m.left, y: m.top, w: m.width.max(3.0), h: m.height }).collect()
     }
+}
+
+fn one_line(text: &str) -> String {
+    text.replace("\r\n", " ")
+        .chars()
+        .map(|c| if matches!(c, '\r' | '\n' | '\t') { ' ' } else { c })
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 #[cfg(test)]
@@ -374,5 +399,16 @@ mod tests {
     fn long_texts_scroll_to_where_one_writes() {
         let b = with(&"line\n".repeat(40));
         assert!(b.scroll > 400.0);
+    }
+
+    #[test]
+    fn a_single_line_box_keeps_text_on_one_line() {
+        let mut b = TextBox::default();
+        b.single_line();
+        b.set("first  second\nthird\r\nfourth");
+        assert_eq!(b.text(), "first  second third fourth");
+        b.on_char('\n', HWND::default());
+        b.on_char('\t', HWND::default());
+        assert_eq!(b.text(), "first  second third fourth");
     }
 }

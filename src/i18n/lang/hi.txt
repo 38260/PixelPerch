@@ -850,3 +850,10 @@ With Auto-hide on: keep the dock out while an app has an unread notification or 
 Add a task	कार्य जोड़ें
 Off: keep the words as typed and add no due time	बंद: शब्द वैसे ही रहते हैं और नया कार्य बिना नियत समय के जुड़ता है
 Recognise dates and times in tasks	कार्यों में दिनांक और समय पहचानें
+A task needs some words	कार्य में कुछ शब्द होने चाहिए
+Keep the task to 64 characters	कार्य को 64 वर्णों तक रखें
+Use a date and time, such as 2026-12-31 15:00	दिनांक और समय दर्ज करें, जैसे 2026-12-31 15:00
+Couldn't save the task	कार्य सहेजा नहीं जा सका
+Title	शीर्षक
+Save	सहेजें
+Edit the task	कार्य संपादित करें

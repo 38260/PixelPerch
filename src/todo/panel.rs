@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
-use super::{MOST, Todo, ordered, overdue, parse};
+use windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY;
+
+use super::{MOST, Todo, format_due, ordered, overdue, parse, parse_due};
 use crate::calendar::remind::{self, when_text};
 use crate::clipboard::panel::now_unix_ms;
 use crate::config::{Rgba, data_dir};
@@ -13,9 +15,10 @@ use crate::kept;
 use crate::layout::RectF;
 use crate::log;
 use crate::panels::{Ctx, Panel, PanelId};
-use crate::ui::field::Field;
+use crate::ui::field::{Field, MAX_TEXT};
 use crate::ui::hit::{Action, HitRegion};
 use crate::ui::painter::{Align, Painter, TextStyle};
+use crate::ui::textbox::{Clicked, TextBox};
 
 const WRITE_H: f32 = 32.0;
 const GAP: f32 = 8.0;
@@ -33,6 +36,9 @@ const GLYPH_TICKED: char = '\u{E73A}';
 const GLYPH_REMOVE: char = '\u{E711}';
 const GLYPH_FOLDED: char = '\u{E76C}';
 const GLYPH_UNFOLDED: char = '\u{E70D}';
+const GLYPH_EDIT: char = '\u{E70F}';
+const GLYPH_DUE: char = '\u{E787}';
+const TROUBLE_H: f32 = 22.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TodoAction {
@@ -44,6 +50,74 @@ pub enum TodoAction {
     /// Fold or unfold the done ones.
     ShowDone,
     ClearDone,
+    /// Change the words or the due time of an existing task.
+    EditTitle(usize),
+    EditDue(usize),
+    EditTitleMode,
+    EditDueMode,
+    SaveEdit,
+    CancelEdit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum TodoTrouble {
+    EmptyTitle,
+    TooLong,
+    BadDue,
+    SaveFailed,
+}
+
+impl TodoTrouble {
+    fn text(self) -> &'static str {
+        match self {
+            Self::EmptyTitle => k!("A task needs some words"),
+            Self::TooLong => k!("Keep the task to 64 characters"),
+            Self::BadDue => k!("Use a date and time, such as 2026-12-31 15:00"),
+            Self::SaveFailed => k!("Couldn't save the task"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum EditKind {
+    Title,
+    Due,
+}
+
+struct EditState {
+    index: usize,
+    original: Todo,
+    title: String,
+    due: String,
+    input: TextBox,
+    kind: EditKind,
+    due_edited: bool,
+}
+
+impl EditState {
+    fn new(index: usize, original: Todo, kind: EditKind) -> Self {
+        let title = original.text.clone();
+        let due = original.due.map(format_due).unwrap_or_default();
+        let mut input = TextBox::default();
+        input.single_line();
+        input.set(if kind == EditKind::Title { &title } else { &due });
+        Self { index, original, title, due, input, kind, due_edited: kind == EditKind::Due }
+    }
+
+    fn switch(&mut self, kind: EditKind) {
+        if self.kind == kind {
+            return;
+        }
+        match self.kind {
+            EditKind::Title => self.title = self.input.text().to_string(),
+            EditKind::Due => self.due = self.input.text().to_string(),
+        }
+        self.kind = kind;
+        if kind == EditKind::Due {
+            self.due_edited = true;
+        }
+        self.input.set(if kind == EditKind::Title { &self.title } else { &self.due });
+    }
 }
 
 pub struct TodoPanel {
@@ -57,18 +131,29 @@ pub struct TodoPanel {
     /// The list as drawn last, to know what the wheel is over.
     list: RectF,
     over_list: bool,
+    hover: Option<(f32, f32)>,
     /// Read from `[todo] auto_time`, kept for previews drawn without `Ctx`.
     auto_time: bool,
+    edit: Option<EditState>,
+    trouble: Option<TodoTrouble>,
 }
 
 impl Default for TodoPanel {
     fn default() -> Self {
-        Self { items: Vec::new(), file: None, field: Field::default(), show_done: false, scroll: 0.0, list: RectF::default(), over_list: false, auto_time: true }
+        Self { items: Vec::new(), file: None, field: Field::default(), show_done: false, scroll: 0.0, list: RectF::default(), over_list: false, hover: None, auto_time: true, edit: None, trouble: None }
     }
 }
 
 fn faint(c: Rgba, a: u8) -> Rgba {
     Rgba(c.0, c.1, c.2, a)
+}
+
+fn edit_button(p: &mut Painter, r: RectF, label: &str, strong: bool, action: TodoAction, hits: &mut Vec<HitRegion>) {
+    let theme = p.theme.clone();
+    p.round_rect(r, r.h / 2.0, if strong { theme.accent } else { faint(theme.text, 0x1C) });
+    let ink = if strong { Rgba(0x10, 0x10, 0x12, 0xFF) } else { theme.text };
+    p.text(label, r, &TextStyle { size: 11.5, weight: 600, color: ink, align: Align::Center, ..TextStyle::default() });
+    hits.push(HitRegion { rect: r, action: Action::Todo(action), drag: false });
 }
 
 impl TodoPanel {
@@ -118,6 +203,85 @@ impl TodoPanel {
         self.changed();
     }
 
+    fn begin_edit(&mut self, index: usize, kind: EditKind) -> bool {
+        if self.edit.is_some() {
+            return false;
+        }
+        let Some(original) = self.items.get(index).cloned() else { return false };
+        self.field.let_go();
+        self.trouble = None;
+        self.edit = Some(EditState::new(index, original, kind));
+        true
+    }
+
+    fn switch_edit(&mut self, kind: EditKind) {
+        if let Some(edit) = &mut self.edit {
+            edit.switch(kind);
+        }
+    }
+
+    fn cancel_edit(&mut self) -> bool {
+        let Some(mut edit) = self.edit.take() else { return false };
+        edit.input.keys.release();
+        self.trouble = None;
+        true
+    }
+
+    fn save_edit(&mut self) -> bool {
+        let Some(edit) = &self.edit else { return false };
+        let title = if edit.kind == EditKind::Title { edit.input.text().trim() } else { edit.title.trim() }.to_string();
+        if title.is_empty() {
+            self.switch_edit(EditKind::Title);
+            self.trouble = Some(TodoTrouble::EmptyTitle);
+            return false;
+        }
+        if title.chars().count() > MAX_TEXT {
+            self.switch_edit(EditKind::Title);
+            self.trouble = Some(TodoTrouble::TooLong);
+            return false;
+        }
+        let due_text = if edit.kind == EditKind::Due { edit.input.text().trim() } else { edit.due.trim() }.to_string();
+        let (index, original, due_edited) = (edit.index, edit.original.clone(), edit.due_edited);
+        let due = if due_edited {
+            if due_text.chars().count() > MAX_TEXT {
+                self.switch_edit(EditKind::Due);
+                self.trouble = Some(TodoTrouble::BadDue);
+                return false;
+            }
+            match parse_due(&due_text, remind::now()) {
+                Ok(due) => due,
+                Err(()) => {
+                    self.switch_edit(EditKind::Due);
+                    self.trouble = Some(TodoTrouble::BadDue);
+                    return false;
+                }
+            }
+        } else {
+            original.due
+        };
+        let mut items = self.items.clone();
+        let Some(current) = items.get_mut(index).filter(|current| **current == original) else {
+            self.trouble = Some(TodoTrouble::SaveFailed);
+            return false;
+        };
+        current.text = title;
+        current.due = due;
+        let items = ordered(&items);
+        if let Some(file) = &self.file
+            && let Err(e) = kept::save(file, &items)
+        {
+            log::debug(&format!("keeping the edited task failed: {e}"));
+            self.trouble = Some(TodoTrouble::SaveFailed);
+            return false;
+        }
+        self.items = items;
+        if let Some(mut edit) = self.edit.take() {
+            edit.input.keys.release();
+        }
+        self.trouble = None;
+        true
+    }
+
     fn open_count(&self) -> usize {
         self.items.iter().filter(|t| !t.done).count()
     }
@@ -154,6 +318,31 @@ impl TodoPanel {
         hits.push(HitRegion { rect: r, action: Action::Todo(TodoAction::Write), drag: false });
     }
 
+    fn draw_edit(&mut self, p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
+        let kind = self.edit.as_ref().expect("editing").kind;
+        let theme = p.theme.clone();
+        p.round_rect(r, r.h / 2.0, faint(theme.text, 0x2A));
+        p.icon(if kind == EditKind::Title { GLYPH_EDIT } else { GLYPH_DUE }, RectF { x: r.x + 10.0, w: 14.0, ..r }, 10.0, theme.accent);
+
+        let (switch, switch_action) = if kind == EditKind::Title { (k!("Date and time"), TodoAction::EditDueMode) } else { (k!("Title"), TodoAction::EditTitleMode) };
+        let buttons = [(tr(switch), switch_action, false), (tr("Save"), TodoAction::SaveEdit, true), (tr("Cancel"), TodoAction::CancelEdit, false)];
+        let st = TextStyle { size: 11.5, weight: 600, ..TextStyle::default() };
+        let widths: Vec<f32> = buttons.iter().map(|(label, _, _)| p.text_width(label, &st).ceil() + 20.0).collect();
+        let gaps = 2.0 * 5.0;
+        let total = widths.iter().sum::<f32>() + gaps;
+        let field_w = (r.w - 43.0 - total).max(80.0);
+        let input = RectF { x: r.x + 31.0, y: r.y + 7.0, w: field_w, h: 18.0 };
+        let hint = if kind == EditKind::Title { k!("Edit the task") } else { TodoTrouble::BadDue.text() };
+        self.edit.as_mut().expect("editing").input.draw(p, input, tr(hint), 12.5);
+
+        let mut x = input.x + input.w + 6.0;
+        for ((label, action, strong), width) in buttons.into_iter().zip(widths) {
+            let rect = RectF { x, y: r.y + 3.0, w: width, h: r.h - 6.0 };
+            edit_button(p, rect, label, strong, action, hits);
+            x += width + 5.0;
+        }
+    }
+
     fn draw_task(&self, p: &mut Painter, row: RectF, seen: RectF, i: usize, now: i64, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
         let t = &self.items[i];
@@ -164,17 +353,27 @@ impl TodoPanel {
         let late = overdue(t, now);
         let due = t.due.filter(|_| !t.done).map(|at| when_text(at, now));
         let due_st = TextStyle { size: 11.5, color: if late { DANGER } else { theme.subtext }, align: Align::Right, ..TextStyle::default() };
-        let due_w = due.as_ref().map_or(0.0, |d| (p.text_width(d, &due_st).ceil() + 8.0).min(DUE_W));
+        let due_w = due.as_ref().map_or(22.0, |d| (p.text_width(d, &due_st).ceil() + 8.0).min(DUE_W));
+        let due_rect = RectF { x: remove.x - due_w - 4.0, w: due_w, ..row };
         let text_x = row.x + BOX_W + 4.0;
-        let text_w = remove.x - text_x - due_w - 6.0;
+        let title_rect = RectF { x: row.x + BOX_W, w: (due_rect.x - row.x - BOX_W - 4.0).max(0.0), ..row };
+        let hovering = self.hover.is_some_and(|(x, y)| title_rect.contains(x, y));
+        let text_w = (due_rect.x - text_x - 6.0 - if hovering { 20.0 } else { 0.0 }).max(0.0);
         let st = TextStyle { size: 13.0, color: if t.done { theme.subtext } else { theme.text }, ..TextStyle::default() };
         p.text(&t.text, RectF { x: text_x, w: text_w, ..row }, &st);
-        if let Some(d) = &due {
-            p.text(d, RectF { x: remove.x - due_w - 4.0, w: due_w, ..row }, &due_st);
+        if hovering {
+            p.icon(GLYPH_EDIT, RectF { x: due_rect.x - 20.0, w: 16.0, ..row }, 10.0, theme.subtext);
         }
-        // The text and the box both tick; only the parts on view are clickable.
+        if let Some(d) = &due {
+            p.text(d, due_rect, &due_st);
+        } else {
+            p.icon(GLYPH_DUE, RectF { x: due_rect.x + (due_rect.w - 16.0) / 2.0, w: 16.0, ..due_rect }, 11.0, theme.subtext);
+        }
+        // Only the parts on view are clickable.
         let clip = |r: RectF| RectF { y: seen.y, h: seen.h, ..r };
-        hits.push(HitRegion { rect: clip(RectF { w: remove.x - row.x, ..row }), action: Action::Todo(TodoAction::Toggle(i)), drag: false });
+        hits.push(HitRegion { rect: clip(RectF { w: BOX_W, ..row }), action: Action::Todo(TodoAction::Toggle(i)), drag: false });
+        hits.push(HitRegion { rect: clip(title_rect), action: Action::Todo(TodoAction::EditTitle(i)), drag: false });
+        hits.push(HitRegion { rect: clip(due_rect), action: Action::Todo(TodoAction::EditDue(i)), drag: false });
         hits.push(HitRegion { rect: clip(remove), action: Action::Todo(TodoAction::Remove(i)), drag: false });
     }
 
@@ -236,28 +435,71 @@ impl Panel for TodoPanel {
         if self.file.is_none() {
             self.load(data_dir().join("todos.json"));
         }
+        if let Some(edit) = &mut self.edit {
+            edit.input.keys.focus(ctx.hwnd);
+        }
     }
 
     fn on_close(&mut self, _ctx: &mut Ctx) {
         self.field.release();
+        if let Some(edit) = &mut self.edit {
+            edit.input.keys.release();
+        }
         self.scroll = 0.0;
+        self.hover = None;
     }
 
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
         let now = remind::now();
-        self.draw_write(p, RectF { h: WRITE_H, ..area }, now, hits);
-        let list = RectF { y: area.y + WRITE_H + GAP, h: area.h - WRITE_H - GAP, ..area };
+        if self.edit.is_some() {
+            self.draw_edit(p, RectF { h: WRITE_H, ..area }, hits);
+        } else {
+            self.draw_write(p, RectF { h: WRITE_H, ..area }, now, hits);
+        }
+        let trouble_h = if let Some(trouble) = self.trouble {
+            p.text(tr(trouble.text()), RectF { y: area.y + WRITE_H + 2.0, h: 18.0, ..area }, &TextStyle { size: 11.5, color: DANGER, ..TextStyle::default() });
+            TROUBLE_H
+        } else {
+            0.0
+        };
+        let top = WRITE_H + GAP + trouble_h;
+        let list = RectF { y: area.y + top, h: area.h - top, ..area };
         self.draw_list(p, list, now, hits);
     }
 
     fn on_action(&mut self, a: &Action, ctx: &mut Ctx) -> bool {
         let Action::Todo(a) = a else { return false };
         match a {
-            TodoAction::Write => self.field.focus(ctx.hwnd),
-            TodoAction::Toggle(i) => self.toggle(*i),
-            TodoAction::Remove(i) => self.remove(*i),
-            TodoAction::ShowDone => self.show_done = !self.show_done,
-            TodoAction::ClearDone => self.clear_done(),
+            TodoAction::Write if self.edit.is_none() => self.field.focus(ctx.hwnd),
+            TodoAction::Toggle(i) if self.edit.is_none() => self.toggle(*i),
+            TodoAction::Remove(i) if self.edit.is_none() => self.remove(*i),
+            TodoAction::ShowDone if self.edit.is_none() => self.show_done = !self.show_done,
+            TodoAction::ClearDone if self.edit.is_none() => self.clear_done(),
+            TodoAction::EditTitle(i) => {
+                if self.begin_edit(*i, EditKind::Title) {
+                    self.edit.as_mut().expect("editing").input.keys.focus(ctx.hwnd);
+                }
+            }
+            TodoAction::EditDue(i) => {
+                if self.begin_edit(*i, EditKind::Due) {
+                    self.edit.as_mut().expect("editing").input.keys.focus(ctx.hwnd);
+                }
+            }
+            TodoAction::EditTitleMode | TodoAction::EditDueMode => {
+                let kind = if matches!(a, TodoAction::EditTitleMode) { EditKind::Title } else { EditKind::Due };
+                self.switch_edit(kind);
+                self.trouble = None;
+                if let Some(edit) = &mut self.edit {
+                    edit.input.keys.focus(ctx.hwnd);
+                }
+            }
+            TodoAction::SaveEdit => {
+                self.save_edit();
+            }
+            TodoAction::CancelEdit => {
+                self.cancel_edit();
+            }
+            _ => {}
         }
         true
     }
@@ -270,10 +512,30 @@ impl Panel for TodoPanel {
     }
 
     fn field(&mut self) -> Option<&mut Field> {
-        Some(&mut self.field)
+        self.edit.is_none().then_some(&mut self.field)
     }
 
     fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
+        if self.edit.is_some() {
+            if !self.edit.as_ref().is_some_and(|edit| edit.input.keys.active()) {
+                return false;
+            }
+            match c {
+                '\r' | '\n' => {
+                    self.save_edit();
+                }
+                '\u{1b}' => {
+                    self.cancel_edit();
+                }
+                _ => {
+                    if let Some(edit) = &mut self.edit {
+                        edit.input.on_char(c, ctx.hwnd);
+                    }
+                    self.trouble = None;
+                }
+            }
+            return true;
+        }
         if !self.field.active() {
             return false;
         }
@@ -290,12 +552,45 @@ impl Panel for TodoPanel {
         true
     }
 
+    fn on_key(&mut self, key: VIRTUAL_KEY, _ctx: &mut Ctx) -> bool {
+        let Some(edit) = &mut self.edit else { return false };
+        let meant = edit.input.keys.active() && edit.input.on_key(key);
+        if meant {
+            self.trouble = None;
+        }
+        meant
+    }
+
+    fn on_press(&mut self, x: f32, y: f32, ctx: &mut Ctx) -> bool {
+        let Some(edit) = &mut self.edit else { return false };
+        if !edit.input.press(x, y) {
+            return false;
+        }
+        edit.input.keys.focus(ctx.hwnd);
+        self.trouble = None;
+        true
+    }
+
+    fn on_right_click(&mut self, x: f32, y: f32, ctx: &mut Ctx) -> Option<Clicked> {
+        let edit = self.edit.as_mut()?;
+        let on = edit.input.right_click(x, y)?;
+        edit.input.keys.focus(ctx.hwnd);
+        Some(on)
+    }
+
+    fn on_press_move(&mut self, x: f32, y: f32) {
+        if let Some(edit) = &mut self.edit {
+            edit.input.drag(x, y);
+        }
+    }
+
     fn on_hover(&mut self, x: f32, y: f32) {
         self.over_list = self.list.contains(x, y);
+        self.hover = self.over_list.then_some((x, y));
     }
 
     fn holds_open(&self) -> bool {
-        self.field.has_keyboard()
+        self.field.has_keyboard() || self.edit.as_ref().is_some_and(|edit| edit.input.keys.has_keyboard())
     }
 
     fn smooth_wheel(&self) -> bool {
@@ -308,7 +603,7 @@ impl Panel for TodoPanel {
 
     fn on_wheel(&mut self, delta: i32) -> bool {
         if !self.over_list {
-            return false;
+            return self.edit.is_some();
         }
         self.scroll -= delta as f32 / 120.0 * WHEEL_STEP;
         true
@@ -380,6 +675,129 @@ mod tests {
     }
 
     #[test]
+    fn editing_a_title_keeps_its_time_completion_and_identity() {
+        let due = 20_796 * DAY_MIN + 10 * 60;
+        let original = Todo { text: "pay rent friday".into(), due: Some(due), done: true, added_ms: 42 };
+        let mut t = panel("todo-edit-title");
+        t.items = vec![original];
+        assert!(t.begin_edit(0, EditKind::Title));
+        t.edit.as_mut().unwrap().input.set("tomorrow meeting");
+        assert!(t.save_edit());
+        assert_eq!(t.items, [Todo { text: "tomorrow meeting".into(), due: Some(due), done: true, added_ms: 42 }]);
+        drop(t);
+        assert_eq!(panel("todo-edit-title").items, [Todo { text: "tomorrow meeting".into(), due: Some(due), done: true, added_ms: 42 }]);
+        std::fs::remove_file(kept::test_file("todo-edit-title")).unwrap();
+    }
+
+    #[test]
+    fn switching_edit_fields_keeps_both_drafts_and_saves_a_manual_due_time() {
+        let original = Todo { text: "report".into(), due: Some(20_796 * DAY_MIN + 10 * 60), done: false, added_ms: 1 };
+        let mut t = panel("todo-edit-due");
+        t.items = vec![original.clone()];
+        assert!(t.begin_edit(0, EditKind::Title));
+        t.edit.as_mut().unwrap().input.set("final report");
+        t.switch_edit(EditKind::Due);
+        assert_eq!(t.edit.as_ref().unwrap().input.text(), "2026-12-09 10:00");
+        t.edit.as_mut().unwrap().input.set("2026-12-08 09:30");
+        t.switch_edit(EditKind::Title);
+        assert_eq!(t.edit.as_ref().unwrap().input.text(), "final report");
+        assert!(t.save_edit());
+        assert_eq!(t.items[0].text, "final report");
+        assert_eq!(t.items[0].due, Some(20_795 * DAY_MIN + 9 * 60 + 30));
+        assert_eq!((t.items[0].done, t.items[0].added_ms), (false, 1));
+
+        assert!(t.begin_edit(0, EditKind::Due));
+        t.edit.as_mut().unwrap().input.set("  ");
+        assert!(t.save_edit());
+        assert_eq!(t.items[0].due, None);
+        std::fs::remove_file(kept::test_file("todo-edit-due")).unwrap();
+    }
+
+    #[test]
+    fn changing_a_due_time_resorts_the_task_without_losing_its_identity() {
+        let mut t = panel("todo-edit-order");
+        t.items = vec![
+            Todo { text: "first".into(), due: Some(20_796 * DAY_MIN + 10 * 60), done: false, added_ms: 1 },
+            Todo { text: "second".into(), due: Some(20_798 * DAY_MIN + 10 * 60), done: false, added_ms: 2 },
+        ];
+        assert!(t.begin_edit(0, EditKind::Due));
+        t.edit.as_mut().unwrap().input.set("2026-12-12 10:00");
+        assert!(t.save_edit());
+        assert_eq!(texts(&t), [("second", false), ("first", false)]);
+        assert_eq!(t.items[1].added_ms, 1);
+        std::fs::remove_file(kept::test_file("todo-edit-order")).unwrap();
+    }
+
+    #[test]
+    fn a_full_list_still_allows_editing() {
+        let mut t = panel("todo-edit-full");
+        t.items = (0..MOST).map(|i| Todo { text: format!("task {i}"), due: None, done: false, added_ms: i as u64 }).collect();
+        assert!(t.begin_edit(MOST - 1, EditKind::Title));
+        t.edit.as_mut().unwrap().input.set("last task edited");
+        assert!(t.save_edit());
+        assert_eq!(t.items.len(), MOST);
+        assert!(t.items.iter().any(|item| item.text == "last task edited" && item.added_ms == (MOST - 1) as u64));
+        std::fs::remove_file(kept::test_file("todo-edit-full")).unwrap();
+    }
+
+    #[test]
+    fn invalid_edits_keep_the_draft_until_it_is_fixed() {
+        let original = Todo { text: "report".into(), due: None, done: false, added_ms: 1 };
+        let mut t = panel("todo-edit-invalid");
+        t.items = vec![original.clone()];
+        assert!(t.begin_edit(0, EditKind::Title));
+        t.edit.as_mut().unwrap().input.set("  ");
+        assert!(!t.save_edit());
+        assert_eq!(t.trouble, Some(TodoTrouble::EmptyTitle));
+        assert_eq!(t.items, [original.clone()]);
+
+        t.edit.as_mut().unwrap().input.set(&"x".repeat(MAX_TEXT + 1));
+        assert!(!t.save_edit());
+        assert_eq!(t.trouble, Some(TodoTrouble::TooLong));
+
+        t.edit.as_mut().unwrap().input.set("report");
+        t.switch_edit(EditKind::Due);
+        t.edit.as_mut().unwrap().input.set("2026-02-30 10:00");
+        assert!(!t.save_edit());
+        assert_eq!(t.trouble, Some(TodoTrouble::BadDue));
+        assert_eq!(t.edit.as_ref().unwrap().input.text(), "2026-02-30 10:00");
+        assert_eq!(t.items, [original]);
+
+        t.edit.as_mut().unwrap().input.set("2026-12-10 10:00");
+        assert!(t.save_edit());
+        assert_eq!(t.trouble, None);
+        std::fs::remove_file(kept::test_file("todo-edit-invalid")).unwrap();
+    }
+
+    #[test]
+    fn cancelling_edit_keeps_the_original_and_the_new_task_draft() {
+        let original = Todo { text: "report".into(), due: None, done: false, added_ms: 1 };
+        let mut t = TodoPanel::new();
+        t.field = Field::typed("new draft");
+        t.items = vec![original.clone()];
+        assert!(t.begin_edit(0, EditKind::Title));
+        t.edit.as_mut().unwrap().input.set("changed");
+        assert!(t.cancel_edit());
+        assert_eq!(t.items, [original]);
+        assert_eq!(t.field.text, "new draft");
+        assert!(t.edit.is_none());
+    }
+
+    #[test]
+    fn a_failed_save_keeps_the_task_and_the_edited_draft() {
+        let original = Todo { text: "report".into(), due: None, done: false, added_ms: 1 };
+        let mut t = TodoPanel::new();
+        t.file = Some(kept::test_file("todo-edit-fail").with_extension("missing").join("todos.json"));
+        t.items = vec![original.clone()];
+        assert!(t.begin_edit(0, EditKind::Title));
+        t.edit.as_mut().unwrap().input.set("changed report");
+        assert!(!t.save_edit());
+        assert_eq!(t.trouble, Some(TodoTrouble::SaveFailed));
+        assert_eq!(t.items, [original]);
+        assert_eq!(t.edit.as_ref().unwrap().input.text(), "changed report");
+    }
+
+    #[test]
     fn ticking_moves_a_task_to_done_and_back() {
         let mut t = panel("todo-tick");
         t.add("a", NOW);
@@ -431,5 +849,24 @@ mod tests {
             Todo { text: "Send the report".into(), due: None, done: true, added_ms: ms },
         ]);
         crate::ui::painter::shot::tab(PanelId::Todo, |p, area, hits| t.draw(p, area, hits));
+    }
+
+    #[test]
+    #[ignore = "pictures to check editing"]
+    fn picture_todo_editing() {
+        let now = remind::now();
+        let item = Todo { text: "Submit the report".into(), due: Some(now + DAY_MIN), done: false, added_ms: 1 };
+        let mut title = TodoPanel::new();
+        title.items = vec![item.clone()];
+        title.edit = Some(EditState::new(0, item.clone(), EditKind::Title));
+        crate::ui::painter::shot::tab_as("todo-editing-title", PanelId::Todo, |p, area, hits| title.draw(p, area, hits));
+
+        let mut due = TodoPanel::new();
+        due.items = vec![item.clone()];
+        let mut edit = EditState::new(0, item, EditKind::Due);
+        edit.input.set("2026-02-30 10:00");
+        due.edit = Some(edit);
+        due.trouble = Some(TodoTrouble::BadDue);
+        crate::ui::painter::shot::tab_as("todo-editing-due", PanelId::Todo, |p, area, hits| due.draw(p, area, hits));
     }
 }

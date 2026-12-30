@@ -8,6 +8,7 @@
 3 months
 7 days
 A note before events
+A task needs some words
 A thin strip at the end of the dock
 AI
 AI apps on this PC, a website, or any program
@@ -129,6 +130,7 @@ Couldn't be opened
 Couldn't keep a copy of your own wallpaper, so nothing was changed
 Couldn't save the picture
 Couldn't save the picture: {}
+Couldn't save the task
 Counts an app's new notifications on its icon
 Ctrl+Print Screen
 Ctrl+Shift+S
@@ -164,6 +166,7 @@ Drop files here
 Drop pictures, videos or documents here
 Duplicate
 Dynamic Island and dock
+Edit the task
 Empty Recycle Bin
 Empty pill
 End
@@ -278,6 +281,7 @@ Keep password copies
 Keep pill
 Keep room for the island
 Keep screen time
+Keep the task to 64 characters
 Keep what you copy
 Keeps the clock pill visible even when a fullscreen app is open
 Kept in the Tools tab
@@ -533,6 +537,7 @@ Rose
 Run as administrator
 Same as Windows
 Same as before
+Save
 Saved as {}
 Saved just now
 Saved {} ago
@@ -681,6 +686,7 @@ Thunderstorm
 Ticked ones stay on the dock, the others go under ^
 Time's up
 Timer
+Title
 To drag out again anywhere
 To {}  ·  {}%
 Today
@@ -720,6 +726,7 @@ Updated
 Updates
 Updates come from the Microsoft Store
 Use PixelPerch's taskbar
+Use a date and time, such as 2026-12-31 15:00
 VPN
 Version {}
 View account

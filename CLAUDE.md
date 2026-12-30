@@ -124,6 +124,11 @@ Settings window only changes single keys in the text (`settings/edit.rs`), so
 comments and order stay. While the file can't be read, the last good settings stay.
 Todo time recognition is `[todo] auto_time`, on by default. It gates both the
 new-task preview and saving; existing due dates stay as stored.
+Clicking a Todo title edits it in the top `TextBox`; the checkbox only toggles
+done. Editing a title never parses a date. The separate due editor accepts
+`YYYY-MM-DD HH:MM` (including past dates) or the calendar's upcoming-time
+phrases, and an empty value clears it. An unsaved edit and the new-task draft
+both survive tab switches; a failed save changes neither the task nor the draft.
 
 | Folder | What is in it |
 |---|---|

@@ -850,3 +850,10 @@ With Auto-hide on: keep the dock out while an app has an unread notification or 
 Add a task	Görev ekle
 Off: keep the words as typed and add no due time	Kapalı: yazılan sözcükler korunur, yeni görevlere son tarih eklenmez
 Recognise dates and times in tasks	Görevlerdeki tarih ve saatleri tanı
+A task needs some words	Bir görevde birkaç sözcük olmalı
+Keep the task to 64 characters	Görevi 64 karakterle sınırlayın
+Use a date and time, such as 2026-12-31 15:00	Bir tarih ve saat girin, ör. 2026-12-31 15:00
+Couldn't save the task	Görev kaydedilemedi
+Title	Başlık
+Save	Kaydet
+Edit the task	Görevi düzenle

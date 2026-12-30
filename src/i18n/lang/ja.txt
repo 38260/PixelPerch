@@ -850,3 +850,10 @@ With Auto-hide on: keep the dock out while an app has an unread notification or 
 Add a task	タスクを追加
 Off: keep the words as typed and add no due time	オフ: 入力した言葉をそのまま残し、期限を設定しません
 Recognise dates and times in tasks	タスク内の日付と時刻を認識
+A task needs some words	タスクには何か言葉が必要です
+Keep the task to 64 characters	タスクは64文字以内にしてください
+Use a date and time, such as 2026-12-31 15:00	日付と時刻を入力してください（例: 2026-12-31 15:00）
+Couldn't save the task	タスクを保存できませんでした
+Title	タイトル
+Save	保存
+Edit the task	タスクを編集

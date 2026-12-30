@@ -850,3 +850,10 @@ With Auto-hide on: keep the dock out while an app has an unread notification or 
 Add a task	Thêm việc
 Off: keep the words as typed and add no due time	Tắt: giữ nguyên nội dung đã nhập và không đặt thời hạn
 Recognise dates and times in tasks	Nhận diện ngày và giờ trong công việc
+A task needs some words	Công việc cần có nội dung
+Keep the task to 64 characters	Giữ công việc trong 64 ký tự
+Use a date and time, such as 2026-12-31 15:00	Nhập ngày và giờ, ví dụ 2026-12-31 15:00
+Couldn't save the task	Không thể lưu công việc
+Title	Tiêu đề
+Save	Lưu
+Edit the task	Chỉnh sửa công việc

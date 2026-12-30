@@ -850,3 +850,10 @@ With Auto-hide on: keep the dock out while an app has an unread notification or 
 Add a task	Ajouter une tâche
 Off: keep the words as typed and add no due time	Désactivé : conserve le texte tel quel et n’ajoute pas d’échéance
 Recognise dates and times in tasks	Reconnaître les dates et heures dans les tâches
+A task needs some words	Une tâche doit contenir du texte
+Keep the task to 64 characters	Limitez la tâche à 64 caractères
+Use a date and time, such as 2026-12-31 15:00	Saisissez une date et une heure, ex. 2026-12-31 15:00
+Couldn't save the task	Impossible d'enregistrer la tâche
+Title	Titre
+Save	Enregistrer
+Edit the task	Modifier la tâche

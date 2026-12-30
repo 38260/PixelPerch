@@ -850,3 +850,10 @@ With Auto-hide on: keep the dock out while an app has an unread notification or 
 Add a task	Добавить задачу
 Off: keep the words as typed and add no due time	Выкл.: текст остаётся как введён, без срока выполнения
 Recognise dates and times in tasks	Распознавать даты и время в задачах
+A task needs some words	Задача должна содержать текст
+Keep the task to 64 characters	Ограничьте задачу 64 символами
+Use a date and time, such as 2026-12-31 15:00	Укажите дату и время, например 2026-12-31 15:00
+Couldn't save the task	Не удалось сохранить задачу
+Title	Название
+Save	Сохранить
+Edit the task	Редактировать задачу
