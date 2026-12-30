@@ -332,6 +332,43 @@ Steps:
 Acceptance: a user-set notification time is saved in `config.toml`, survives
 a restart/backup, and changing it changes how long a new notification stays
 in the island without changing other popups.
+### 12. Todo: turn automatic time recognition on/off in Settings (new ask)
+
+Asked: "应用的待办自动识别时间，应该在设置里支持自己打开关闭".
+
+Current state:
+- Adding a task always runs `todo::parse`, which calls `words::read` and
+  turns "pay rent friday", "明天下午3点开会" etc. into a due date
+  (`src/todo/mod.rs:25`, `src/todo/panel.rs:123`). There is no `[todo]`
+  config section and no Settings switch for it.
+- Existing tasks with dates and reminders keep their dates; the parser is
+  only used when adding/previewing a task.
+
+Plan (recommended):
+- Add a new `[todo] auto_time` (bool, default true) section (`TodoCfg` with
+  `serde(default)` so old configs read the default and the key round-trips
+  through backups).
+- When off: adding a task keeps the typed text as-is without a due date, and
+  the little date preview above the field is hidden. When on: unchanged
+  current behaviour (also Chinese/Japanese/Korean/Turkish rules).
+- Gate `todo::parse` (pure `auto_time: bool` argument) and cover callers and
+  tests: off = due None for time-like words, on = existing tests stay.
+- Settings: add one switch, recommended in Tabs near other tab options (or
+  Calendar): "Recognise times in tasks" / "Type 'pay rent friday' and the task
+  gets that day. Off: the words stay plain." Add all 14 language files and
+  regenerate `keys.txt`.
+- Docs: README Todo section and CLAUDE (note the switch can turn it off).
+
+Steps:
+- [ ] 12.0 Confirm the Settings page (Tabs recommended vs Calendar) and row
+      wording; confirm off means no date extraction and plain text.
+- [ ] 12.1 Add `[todo] auto_time`, pure parse gating and unit tests.
+- [ ] 12.2 Panel preview/add path + Settings switch + 14-language strings.
+- [ ] 12.3 Verify on/off with dates, old config round-trip, docs.
+
+Acceptance: with the switch off a typed task with time words is stored with
+its text and no due date (and no date hint); with it on the old automatic
+dates return; the choice persists across restart and backup.
 ## Other user-facing issues found (read-only review; not scheduled yet)
 
 - [ ] Settings sidebar clipping at minimum height (covered by 1.5 once task 1
