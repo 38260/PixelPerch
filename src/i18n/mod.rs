@@ -281,7 +281,12 @@ fn table(lang: Lang) -> &'static HashMap<&'static str, &'static str> {
 
 /// `key` in the current language; `key` itself when there is no translation.
 pub fn tr(key: &str) -> &str {
-    match current() {
+    tr_in(current(), key)
+}
+
+/// `key` in `lang`; `key` itself when there is no translation.
+pub(crate) fn tr_in<'a>(lang: Lang, key: &'a str) -> &'a str {
+    match lang {
         Lang::En => key,
         lang => table(lang).get(key).copied().unwrap_or(key),
     }

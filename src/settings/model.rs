@@ -116,23 +116,32 @@ pub struct SearchHit {
     pub row: Option<usize>,
 }
 
-fn search_matches(query: &str, key: &str) -> bool {
+fn search_matches(query: &str, key: &str, translated: &str) -> bool {
     let needle = fold(query.trim());
-    !needle.is_empty() && (fold(key).contains(&needle) || fold(tr(key)).contains(&needle))
+    !needle.is_empty() && (fold(key).contains(&needle) || fold(translated).contains(&needle))
 }
 
 /// Pages and rows matching their translated words or English keys. A page
 /// whose title matches and whose rows do not gets one page-level hit.
 pub fn search_pages(pages: &[Page], query: &str) -> Vec<SearchHit> {
+    search_pages_with(pages, query, tr)
+}
+
+fn search_pages_with<F>(pages: &[Page], query: &str, translate: F) -> Vec<SearchHit>
+where
+    F: Fn(&str) -> &str,
+{
     let mut out = Vec::new();
     if query.trim().is_empty() {
         return out;
     }
     for (page_index, page) in pages.iter().enumerate() {
-        let title = search_matches(query, page.title);
+        let title = search_matches(query, page.title, translate(page.title));
         let mut rows = Vec::new();
         for (row_index, row) in page.rows.iter().enumerate() {
-            if search_matches(query, row.label) || (!row.desc.is_empty() && search_matches(query, row.desc)) {
+            if search_matches(query, row.label, translate(row.label))
+                || (!row.desc.is_empty() && search_matches(query, row.desc, translate(row.desc)))
+            {
                 rows.push(SearchHit { page: page_index, row: Some(row_index) });
             }
         }
@@ -887,9 +896,11 @@ mod tests {
 
     #[test]
     fn search_finds_translated_and_english_settings_without_user_content() {
-        crate::i18n::set(Lang::ZhCn);
+        fn zh(key: &str) -> &str {
+            crate::i18n::tr_in(Lang::ZhCn, key)
+        }
         let all = pages();
-        let hits = search_pages(&all, "  蓝牙 ");
+        let hits = search_pages_with(&all, "  蓝牙 ", zh);
         let popups = all.iter().position(|page| page.title == "Popups").unwrap();
         let labels: Vec<&str> = hits
             .iter()
@@ -911,7 +922,6 @@ mod tests {
         assert_eq!(page_only[0].row, None);
         assert!(search_pages(&all, "  ").is_empty());
         assert!(search_pages(&all, "phind").is_empty());
-        crate::i18n::set(Lang::En);
     }
 
     #[test]
