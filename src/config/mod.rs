@@ -208,6 +208,7 @@ pub struct IslandCfg {
 /// Bounds for `[island] clock_size` (percent).
 pub const CLOCK_SIZE_MIN: f32 = 100.0;
 pub const CLOCK_SIZE_MAX: f32 = 150.0;
+pub const TOP_OFFSET_DEFAULT: f32 = 8.0;
 
 impl IslandCfg {
     /// Scale factor for the closed idle clock pill (`1.0..=1.5`).
@@ -230,7 +231,7 @@ impl Default for IslandCfg {
             expanded_h: 260.0,
             radius_collapsed: 17.0,
             radius_expanded: 28.0,
-            top_offset: 8.0,
+            top_offset: TOP_OFFSET_DEFAULT,
             collapse_delay_ms: 350,
             open_on: OpenOn::Hover,
             key: Hotkey::default(),

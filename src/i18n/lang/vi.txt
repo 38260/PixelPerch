@@ -860,3 +860,5 @@ Edit the task	Chỉnh sửa công việc
 The AI tab is full. Hide or remove another assistant first.	Tab AI đã đầy. Hãy ẩn hoặc xóa một trợ lý khác trước.
 Search settings	Tìm cài đặt
 No matching settings	Không có cài đặt phù hợp
+Default	Mặc định
+Enter a number of 0 or more	Nhập số từ 0 trở lên

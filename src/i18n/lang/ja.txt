@@ -860,3 +860,5 @@ Edit the task	タスクを編集
 The AI tab is full. Hide or remove another assistant first.	AI タブがいっぱいです。先に別のアシスタントを非表示にするか削除してください。
 Search settings	設定を検索
 No matching settings	一致する設定はありません
+Default	既定
+Enter a number of 0 or more	0 以上の数値を入力してください

@@ -20,6 +20,7 @@ fn panel_words(id: PanelId) -> &'static str {
 const SEARCH_KEYS: &[(&str, &str)] = &[("alt+space", k!("Alt+Space")), ("ctrl+space", k!("Ctrl+Space")), ("off", k!("Off"))];
 const SHOT_KEYS: &[(&str, &str)] = &[("ctrl+printscreen", k!("Ctrl+Print Screen")), ("ctrl+shift+s", k!("Ctrl+Shift+S")), ("off", k!("Off"))];
 const ISLAND_KEYS: &[(&str, &str)] = &[("alt+`", k!("Alt+`")), ("ctrl+shift+space", k!("Ctrl+Shift+Space")), ("off", k!("Off"))];
+const TOP_OFFSET_WIDE_MAX: f32 = 10_000.0;
 
 /// Which of `options` is in use; none when config.toml has other keys.
 fn chosen_key(options: &'static [(&'static str, &'static str)], key: Hotkey) -> &'static str {
@@ -318,7 +319,7 @@ pub fn pages() -> Vec<Page> {
                 row(k!("Open height"), "", slider("island", "expanded_h", 200.0, 400.0, 10.0, "", |c| c.island.expanded_h)),
                 row(k!("Closed corners"), "", slider("island", "radius_collapsed", 4.0, 22.0, 1.0, "", |c| c.island.radius_collapsed)).apart(),
                 row(k!("Open corners"), "", slider("island", "radius_expanded", 12.0, 40.0, 1.0, "", |c| c.island.radius_expanded)),
-                row(k!("Gap from top"), k!("Floating shape only"), slider("island", "top_offset", 0.0, 24.0, 1.0, "", |c| c.island.top_offset)),
+                row(k!("Gap from top"), k!("Floating shape only"), slider("island", "top_offset", 0.0, TOP_OFFSET_WIDE_MAX, 1.0, " DIP", |c| c.island.top_offset)),
             ],
         },
         Page {

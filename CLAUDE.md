@@ -129,6 +129,13 @@ labels, descriptions and their English keys. The fixed `Field` sits above the
 sidebar's own `nav_scroll`; result scrolling shares the body's `scroll` and
 keeps the previous page and scroll to restore when cleared. A clicked result
 uses the page's dynamic row heights and briefly highlights the target row.
+`[island] top_offset` keeps the user's finite non-negative preference. Each
+placement computes `effective_top_offset` for the selected monitor's usable
+height and tallest state, then uses that copy for placement, frame, reserved
+strip and hit zones. The saved value is not overwritten when a smaller screen
+clamps it. Settings exposes the dynamic maximum on its slider, a typed value
+and a Default button; floating hover zones start at the island's target top,
+not at the screen top.
 Clicking a Todo title edits it in the top `TextBox`; the checkbox only toggles
 done. Editing a title never parses a date. The separate due editor accepts
 `YYYY-MM-DD HH:MM` (including past dates) or the calendar's upcoming-time

@@ -139,6 +139,25 @@ pub fn island_rect(monitor: RectI, scale: f32, cfg: &IslandCfg, size: SizeClass)
     RectI { left, top, right: left + w, bottom: top + h }
 }
 
+/// The bottom edge still available to the island after any external taskbar.
+pub fn usable_bottom(screen: RectI, work: Option<RectI>) -> i32 {
+    work.map_or(screen.bottom, |work| work.bottom.min(screen.bottom))
+}
+
+/// The largest top gap that leaves every island state inside `top..bottom`.
+pub fn max_top_offset(cfg: &IslandCfg, scale: f32, top: i32, bottom: i32) -> f32 {
+    let tallest = SizeClass::ALL.iter().map(|size| island_size_dip(cfg, *size).1).fold(0.0, f32::max);
+    let room_px = (bottom - top) as f32 - (tallest * scale).ceil();
+    (room_px / scale).max(0.0)
+}
+
+/// The preferred gap, ignoring negative or non-finite values and narrowing it
+/// to the current screen without changing the saved preference.
+pub fn effective_top_offset(cfg: &IslandCfg, scale: f32, top: i32, bottom: i32) -> f32 {
+    let preferred = if cfg.top_offset.is_finite() { cfg.top_offset.max(0.0) } else { 0.0 };
+    preferred.min(max_top_offset(cfg, scale, top, bottom))
+}
+
 /// Where the island may sit on `screen`: below a bar along the top (Windows'
 /// taskbar moved there, or our dock), which `work` (the screen's work area)
 /// leaves out, and `clear` px more, so a dock growing under the pointer
@@ -348,6 +367,29 @@ mod tests {
         let r = island_rect(m, 1.5, &cfg, SizeClass::Collapsed);
         assert_eq!((r.width(), r.height(), r.top), (300, 51, 12));
         assert_eq!(r.left, (2560 - 300) / 2);
+    }
+
+    #[test]
+    fn a_large_top_gap_is_limited_by_the_tallest_state_and_the_current_screen() {
+        let screen = RectI { left: 0, top: 0, right: 1920, bottom: 1080 };
+        let work = RectI { left: 0, top: 0, right: 1920, bottom: 1000 };
+        assert_eq!(usable_bottom(screen, Some(work)), 1000);
+        let cfg = IslandCfg { shape: Shape::Floating, top_offset: 48.0, ..IslandCfg::default() };
+        let max = max_top_offset(&cfg, 1.25, 0, 1000);
+        assert!((max - 540.0).abs() < 0.01, "{max}");
+        assert_eq!(effective_top_offset(&cfg, 1.25, 0, 1000), 48.0);
+
+        let huge = IslandCfg { top_offset: 10_000.0, ..cfg.clone() };
+        let effective = effective_top_offset(&huge, 1.25, 0, 1000);
+        assert_eq!(effective, max);
+        assert_eq!(huge.top_offset, 10_000.0, "the saved preference is untouched");
+        let placed = IslandCfg { top_offset: effective, ..huge.clone() };
+        for size in SizeClass::ALL {
+            let r = island_rect(screen, 1.25, &placed, size);
+            assert!(r.bottom <= 1000, "{size:?}: {r:?}");
+        }
+        assert_eq!(effective_top_offset(&IslandCfg { top_offset: -5.0, ..cfg.clone() }, 1.25, 0, 1000), 0.0);
+        assert_eq!(effective_top_offset(&IslandCfg { top_offset: f32::NAN, ..cfg }, 1.25, 0, 1000), 0.0);
     }
 
     #[test]

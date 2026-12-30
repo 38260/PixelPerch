@@ -25,12 +25,12 @@ use windows::core::{HSTRING, Result, w};
 
 use crate::calendar::dates::Day;
 use crate::i18n::{tr, trf};
-use crate::config::{self, ClockDate, Config, ConfigHolder, Dodge, FollowMode};
+use crate::config::{self, ClockDate, Config, ConfigHolder, Dodge, FollowMode, Shape};
 use crate::events::{
     AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_EVENT, WM_APP_FOREGROUND, WM_APP_FRAME, WM_APP_FRONT, WM_APP_GPU_LOST, WM_APP_PICKER, WM_APP_PREVIEW, WM_APP_QUIT, WM_APP_SHOW, WM_APP_TRAY,
 };
 use crate::ui::painter::mirror_x;
-use crate::layout::{RectF, RectI, SizeClass, corner_radius, frame_rect, island_rect, island_size_dip};
+use crate::layout::{RectF, RectI, SizeClass, corner_radius, effective_top_offset, frame_rect, island_rect, island_size_dip, usable_bottom};
 use crate::log;
 use crate::monitors::{self, MonitorInfo};
 
@@ -118,7 +118,7 @@ const BAR_WAKE_MS: u64 = 500;
 const AREA_AGAIN_MS: u32 = 400;
 /// Room between a bar along the top and the island below it (DIP): more
 /// than a dock grows under the pointer.
-const BAR_CLEAR_DIP: f32 = 6.0;
+pub(crate) const BAR_CLEAR_DIP: f32 = 6.0;
 /// How far below such a bar the closed island catches the pointer (DIP).
 const BAR_CATCH_DIP: f32 = 30.0;
 /// How near the top edge the pointer makes a hidden island look again (DIP).
@@ -1174,14 +1174,14 @@ impl App {
     /// the island springs to its new size and place inside it. The window
     /// moves only for another monitor or island settings.
     pub fn place(&mut self, size: SizeClass, animate: bool) -> Result<()> {
-        let island = &self.cfg.current.island;
         let scale = self.monitor.scale;
         let area = self.island_area();
-        let target = island_rect(area, scale, island, size);
-        let (radius, hang, shoulder) = shape_of(island, size, scale);
+        let island = self.effective_island(&area);
+        let target = island_rect(area, scale, &island, size);
+        let (radius, hang, shoulder) = shape_of(&island, size, scale);
         let seen = !unseen(size, self.is_live(), island.idle);
         let tsize = Vector2 { x: target.width() as f32, y: target.height() as f32 };
-        let frame = frame_rect(area, scale, island);
+        let frame = frame_rect(area, scale, &island);
         let moved = self.window_rect != frame;
         if moved {
             self.move_window(frame)?;
@@ -1212,13 +1212,23 @@ impl App {
     fn island_area(&self) -> RectI {
         let screen = self.monitor.rect;
         let clear = (BAR_CLEAR_DIP * self.monitor.scale).round() as i32;
-        crate::layout::island_space(screen, crate::monitors::work_area(screen), clear, self.cfg.current.island.reserve)
+        let work = crate::monitors::work_area(screen);
+        let mut area = crate::layout::island_space(screen, work, clear, self.cfg.current.island.reserve);
+        area.bottom = usable_bottom(screen, work);
+        area
+    }
+
+    fn effective_island(&self, area: &RectI) -> crate::config::IslandCfg {
+        let mut island = self.cfg.current.island.clone();
+        island.top_offset = effective_top_offset(&island, self.monitor.scale, area.top, area.bottom);
+        island
     }
 
     /// Has Windows keep the strip above the closed island free, or stop (#28).
     fn keep_room(&mut self) {
-        let island = &self.cfg.current.island;
-        let want = island.reserve.then(|| crate::layout::reserved_strip(self.monitor.rect, self.monitor.scale, island));
+        let area = self.island_area();
+        let island = self.effective_island(&area);
+        let want = island.reserve.then(|| crate::layout::reserved_strip(area, self.monitor.scale, &island));
         self.reserved = taskbar::appbar::apply(self.hwnd(), taskbar::geometry::Side::Top, self.reserved, want);
         if want.is_some() && self.reserved.is_none() {
             log::debug("island: Windows wouldn't keep room for it");
@@ -1227,7 +1237,9 @@ impl App {
 
     /// A bar came, went or moved: the island goes below it, or back up.
     fn follow_work_area(&mut self) {
-        let frame = frame_rect(self.island_area(), self.monitor.scale, &self.cfg.current.island);
+        let area = self.island_area();
+        let island = self.effective_island(&area);
+        let frame = frame_rect(area, self.monitor.scale, &island);
         if frame != self.window_rect
             && let Err(e) = self.place(self.size, false)
         {
@@ -2446,11 +2458,12 @@ impl App {
 
     /// The area that counts as "on the island" right now.
     fn hot_zone(&self) -> RectI {
+        let top = if self.cfg.current.island.shape == Shape::Floating { self.target_rect.top } else { self.area.top };
         if self.size == SizeClass::Expanded {
-            hover_zone(self.target_rect, self.area.top)
+            hover_zone(self.target_rect, top)
         } else {
             let px = |d: f32| (d * self.monitor.scale).round() as i32;
-            catch_zone(self.target_rect, self.area.top, self.monitor.rect.top, px(BAR_CLEAR_DIP), px(BAR_CATCH_DIP))
+            catch_zone(self.target_rect, top, self.monitor.rect.top, px(BAR_CLEAR_DIP), px(BAR_CATCH_DIP))
         }
     }
 
@@ -3134,7 +3147,7 @@ pub(crate) fn joined(half: &mut Option<u16>, unit: u16) -> Option<char> {
     char::decode_utf16(first.into_iter().chain([unit])).last()?.ok()
 }
 
-fn choose_monitor(cfg: &Config) -> Option<MonitorInfo> {
+pub(crate) fn choose_monitor(cfg: &Config) -> Option<MonitorInfo> {
     let list = monitors::enumerate();
     let cursor = monitors::cursor_monitor().map(|m| m.id);
     monitors::pick_monitor(cfg.general.follow, cfg.general.fixed_monitor.as_deref(), cursor.as_deref(), &list).cloned()

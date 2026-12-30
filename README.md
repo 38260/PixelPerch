@@ -185,6 +185,11 @@ screens). That is in **Settings** too.
 the weekday, the date or only the time (**Settings, General**). It can also stay
 while an app is in fullscreen.
 
+The floating island's gap from the top can be dragged or typed directly in
+**Settings, Appearance**; **Default** restores 8 DIP. On a shorter screen the
+shown gap narrows enough to keep every island state visible, while the larger
+saved preference returns on a taller screen.
+
 **Opening it**: point at the island, or click it if you prefer; a key can open
 it from any app too. With two screens it can stay on the main one, on the other
 one, or follow the mouse.

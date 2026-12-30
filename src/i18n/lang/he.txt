@@ -861,3 +861,5 @@ Edit the task	ערוך את המשימה
 The AI tab is full. Hide or remove another assistant first.	כרטיסיית ה-AI מלאה. הסתר או הסר קודם עוזר אחר.
 Search settings	חיפוש בהגדרות
 No matching settings	אין הגדרות תואמות
+Default	ברירת מחדל
+Enter a number of 0 or more	הזן מספר של 0 או יותר

@@ -145,6 +145,7 @@ Data usage
 Date and time
 Date on the island's clock
 Day and month
+Default
 Default apps
 Delete it?
 Delete settings and history too
@@ -172,6 +173,7 @@ Empty pill
 End
 End task
 Energy saver
+Enter a number of 0 or more
 Enter opens  ·  Ctrl+Enter shows the folder  ·  Esc closes
 Environment variables
 Events from the calendars you use

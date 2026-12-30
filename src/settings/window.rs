@@ -109,6 +109,30 @@ const SEARCH_HEAD_H: f32 = 30.0;
 const SEARCH_CARD_H: f32 = 62.0;
 const SEARCH_GAP: f32 = 8.0;
 const SEARCH_GROUP_GAP: f32 = 18.0;
+const VALUE_TEXT_W: f32 = 64.0;
+const TOP_OFFSET_FALLBACK_MAX: f32 = 10_000.0;
+
+fn parse_top_offset(text: &str) -> Option<f32> {
+    let value: f32 = text.trim().parse().ok()?;
+    if !value.is_finite() || value < 0.0 {
+        return None;
+    }
+    Some(if value == 0.0 { 0.0 } else { value })
+}
+
+fn number_text(value: f32) -> String {
+    let value = if value == 0.0 { 0.0 } else { value };
+    format!("{value}")
+}
+
+fn number_action(text: &str, original: &str) -> std::result::Result<Option<f32>, ()> {
+    let text = text.trim();
+    if text == original {
+        Ok(None)
+    } else {
+        parse_top_offset(text).map(Some).ok_or(())
+    }
+}
 
 thread_local! {
     /// The open window, so the tray brings it forward instead of opening a second.
@@ -136,6 +160,8 @@ const MAX_LATER: usize = 64;
 enum Hit {
     Search,
     SearchResult(SearchHit),
+    Number(usize),
+    ResetTopOffset,
     Nav(usize),
     Toggle(&'static str, &'static str, bool),
     Choice(&'static str, &'static str, &'static str),
@@ -236,6 +262,14 @@ struct View {
     nav_scroll: f32,
     /// A search result's row, until the light fades.
     highlight: Option<(usize, usize, Instant)>,
+    /// A typed numeric setting, with the value it started with.
+    number: Option<NumberEdit>,
+}
+
+struct NumberEdit {
+    row: usize,
+    field: Field,
+    original: String,
 }
 
 /// Opens the Settings window, or brings it forward if it is already open.
@@ -461,7 +495,7 @@ impl Win {
             content,
             surface,
             text: TextCache::default(),
-            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None },
+            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None, number: None },
             hits: Vec::new(),
             finger: None,
             tracking: false,
@@ -487,6 +521,9 @@ impl Win {
             WM_ACTIVATE => {
                 if wparam.0 == 0 {
                     self.view.search.let_go();
+                    if let Some(edit) = &mut self.view.number {
+                        edit.field.let_go();
+                    }
                     self.text_cursor.lost_keyboard(self.hwnd);
                 }
                 // Pick up edits made in the file or the island meanwhile.
@@ -575,10 +612,25 @@ impl Win {
                 self.redraw();
             }
             WM_CHAR => {
+                let Some(c) = crate::app::joined(&mut self.half_char, wparam.0 as u16) else { return Some(LRESULT(0)) };
+                if self.view.number.is_some() {
+                    if c == '\r' || c == '\n' {
+                        self.commit_number();
+                    } else if c == '\u{1b}' {
+                        self.view.cancel_number();
+                        self.redraw();
+                    } else {
+                        if let Some(edit) = &mut self.view.number {
+                            edit.field.on_char(c, self.hwnd);
+                        }
+                        self.view.unsaved = None;
+                        self.redraw();
+                    }
+                    return Some(LRESULT(0));
+                }
                 if !self.view.search.active() {
                     return Some(LRESULT(0));
                 }
-                let Some(c) = crate::app::joined(&mut self.half_char, wparam.0 as u16) else { return Some(LRESULT(0)) };
                 if c == '\u{1b}' {
                     if self.view.search.text.is_empty() {
                         self.view.search.release();
@@ -625,6 +677,9 @@ impl Win {
             WM_IME_REQUEST if self.text_cursor.answer(self.hwnd, wparam.0, lparam) => return Some(LRESULT(1)),
             WM_KILLFOCUS => {
                 self.view.search.let_go();
+                if let Some(edit) = &mut self.view.number {
+                    edit.field.let_go();
+                }
                 self.text_cursor.lost_keyboard(self.hwnd);
                 return None;
             }
@@ -708,6 +763,26 @@ impl Win {
         self.ime_typed = want.to_string();
         self.view.search_changed();
         self.redraw();
+    }
+
+    fn commit_number(&mut self) {
+        let Some(edit) = self.view.number.as_ref() else { return };
+        let text = edit.field.text.trim().to_string();
+        match number_action(&text, &edit.original) {
+            Ok(Some(value)) => {
+                self.view.cancel_number();
+                self.write("island", "top_offset", &number_text(value));
+                self.redraw();
+            }
+            Ok(None) => {
+                self.view.cancel_number();
+                self.redraw();
+            }
+            Err(()) => {
+                self.view.unsaved = Some(tr("Enter a number of 0 or more").into());
+                self.redraw();
+            }
+        }
     }
 
     /// The mouse moved: redraws only when it is over something else now.
@@ -821,6 +896,9 @@ impl Win {
         if !matches!(hit, Hit::Search) {
             self.view.search.let_go();
         }
+        if !matches!(hit, Hit::Number(_)) {
+            self.view.cancel_number();
+        }
         match hit {
             Hit::Search => {
                 self.view.search.focus(self.hwnd);
@@ -837,6 +915,13 @@ impl Win {
                 self.redraw();
                 return;
             }
+            Hit::Number(i) => {
+                if self.view.begin_number(i, self.hwnd) {
+                    self.redraw();
+                }
+                return;
+            }
+            Hit::ResetTopOffset => self.write("island", "top_offset", &number_text(config::TOP_OFFSET_DEFAULT)),
             Hit::Nav(i) => {
                 self.view.leave_search();
                 self.view.close_notes();
@@ -1171,6 +1256,52 @@ impl View {
         self.highlight = None;
     }
 
+    fn top_offset_screen(&self) -> Option<(f32, i32, i32)> {
+        let monitor = crate::app::choose_monitor(&self.cfg)?;
+        let screen = monitor.rect;
+        let work = crate::monitors::work_area(screen);
+        let clear = (crate::app::BAR_CLEAR_DIP * monitor.scale).round() as i32;
+        let mut area = crate::layout::island_space(screen, work, clear, self.cfg.island.reserve);
+        area.bottom = crate::layout::usable_bottom(screen, work);
+        Some((monitor.scale, area.top, area.bottom))
+    }
+
+    fn top_offset_max(&self) -> f32 {
+        self.top_offset_screen().map_or(TOP_OFFSET_FALLBACK_MAX, |(scale, top, bottom)| crate::layout::max_top_offset(&self.cfg.island, scale, top, bottom))
+    }
+
+    fn effective_top_offset(&self, raw: f32) -> f32 {
+        let Some((scale, top, bottom)) = self.top_offset_screen() else {
+            return if raw.is_finite() { raw.max(0.0) } else { 0.0 };
+        };
+        let mut island = self.cfg.island.clone();
+        island.top_offset = raw;
+        crate::layout::effective_top_offset(&island, scale, top, bottom)
+    }
+
+    fn begin_number(&mut self, row: usize, hwnd: HWND) -> bool {
+        if self.number.as_ref().is_some_and(|edit| edit.row == row) {
+            self.number.as_mut().expect("editing").field.focus(hwnd);
+            return true;
+        }
+        if self.slider_of(row).is_none_or(|(_, key, ..)| key != "top_offset") {
+            return false;
+        }
+        let text = number_text(self.effective_top_offset(self.cfg.island.top_offset));
+        let mut field = Field::with_room(24);
+        field.text = text.clone();
+        field.focus(hwnd);
+        self.number = Some(NumberEdit { row, field, original: text });
+        self.unsaved = None;
+        true
+    }
+
+    fn cancel_number(&mut self) {
+        if let Some(mut edit) = self.number.take() {
+            edit.field.let_go();
+        }
+    }
+
     fn open_search_hit(&mut self, hit: SearchHit) {
         self.search.text.clear();
         self.search.let_go();
@@ -1404,6 +1535,7 @@ impl View {
                 widgets::SWITCH_W + widgets::SWITCH_WORDS_GAP + words
             }
             Control::Choice { options, .. } => widgets::segments_width(p, &labels(options)),
+            Control::Slider { key: "top_offset", .. } => SLIDER_W + 8.0 + widgets::button_w(p, tr("Default")) + 10.0 + VALUE_TEXT_W,
             Control::Slider { .. } => SLIDER_W + VALUE_W,
             _ => 0.0,
         }
@@ -1500,18 +1632,37 @@ impl View {
     }
 
     fn draw_slider(&self, p: &mut Painter, right: f32, cy: f32, i: usize, row: &Row, hits: &mut Vec<(RectF, Hit)>) {
-        let Control::Slider { min, max, step, unit, get, .. } = &row.control else { return };
+        let Control::Slider { key, unit, get, .. } = &row.control else { return };
+        let Some((_, _, min, max, step)) = self.slider_of(i) else { return };
+        let is_gap = *key == "top_offset";
         let dragged = matches!(self.drag, Some((di, _, _)) if di == i);
         let v = match self.drag {
             Some((di, _, dv)) if di == i => dv,
+            _ if is_gap => self.effective_top_offset(get(&self.cfg)),
             _ => get(&self.cfg),
         };
         let track = RectF { x: right - SLIDER_W, y: cy - 10.0, w: SLIDER_W, h: 20.0 };
         let hit = RectF { x: track.x - 10.0, y: cy - 14.0, w: track.w + 20.0, h: 28.0 };
         let look = if dragged { Look::Pressed } else { self.ptr.look(hit) };
-        widgets::slider(p, track, (v - min) / (max - min), look);
+        widgets::slider(p, track, if max > min { (v - min) / (max - min) } else { 0.0 }, look);
         let st = TextStyle { size: 12.0, color: faint(0xC8), align: Align::Right, mono: true, ..TextStyle::default() };
-        p.text(&format!("{}{unit}", slider_toml(v, *step)), RectF { x: track.x - VALUE_W, y: cy - 9.0, w: VALUE_W - 16.0, h: 18.0 }, &st);
+        if is_gap {
+            let reset_w = widgets::button_w(p, tr("Default"));
+            let reset = RectF { x: track.x - reset_w - 8.0, y: cy - 15.0, w: reset_w, h: 30.0 };
+            let value = RectF { x: reset.x - 10.0 - VALUE_TEXT_W, y: cy - 12.0, w: VALUE_TEXT_W, h: 24.0 };
+            if let Some(edit) = self.number.as_ref().filter(|edit| edit.row == i) {
+                p.round_rect(value, R_CONTROL, faint(0x1C));
+                p.round_rect_stroke(value, R_CONTROL, 1.0, faint(0x38));
+                edit.field.draw(p, RectF { y: cy - 9.0, h: 18.0, ..value }, "", 12.0);
+            } else {
+                p.text(&format!("{}{unit}", number_text(v)), RectF { y: cy - 9.0, h: 18.0, ..value }, &st);
+            }
+            widgets::button(p, &self.ptr, reset.x, reset.y, tr("Default"));
+            hits.push((reset, Hit::ResetTopOffset));
+            hits.push((value, Hit::Number(i)));
+        } else {
+            p.text(&format!("{}{unit}", slider_toml(v, step)), RectF { x: track.x - VALUE_W, y: cy - 9.0, w: VALUE_W - 16.0, h: 18.0 }, &st);
+        }
         hits.push((hit, Hit::Slider(i, track)));
     }
 
@@ -1585,7 +1736,10 @@ impl View {
 
     fn slider_of(&self, i: usize) -> Option<(&'static str, &'static str, f32, f32, f32)> {
         match self.pages[self.page].rows.get(i)?.control {
-            Control::Slider { table, key, min, max, step, .. } => Some((table, key, min, max, step)),
+            Control::Slider { table, key, min, max, step, .. } => {
+                let max = if key == "top_offset" { self.top_offset_max() } else { max };
+                Some((table, key, min, max, step))
+            }
             _ => None,
         }
     }
@@ -1915,7 +2069,7 @@ mod tests {
     fn view(title: &str, ptr: Pointer) -> View {
         let pages = pages();
         let page = pages.iter().position(|p| p.title == title).expect("page");
-        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr, size: (W, H), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None };
+        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr, size: (W, H), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None, number: None };
         v.clamp_scroll();
         v
     }
@@ -2008,6 +2162,40 @@ mod tests {
         let hits = drawn("settings-search-empty", &v);
         assert!(hits.iter().any(|(_, h)| matches!(h, Hit::Search)));
         assert!(!hits.iter().any(|(_, h)| matches!(h, Hit::SearchResult(_))));
+    }
+
+    #[test]
+    fn top_offset_number_accepts_finite_non_negative_values_only() {
+        assert_eq!(parse_top_offset("0"), Some(0.0));
+        assert_eq!(parse_top_offset(" 48 "), Some(48.0));
+        assert_eq!(parse_top_offset("48.5"), Some(48.5));
+        assert_eq!(parse_top_offset("-1"), None);
+        assert_eq!(parse_top_offset("NaN"), None);
+        assert_eq!(parse_top_offset("inf"), None);
+        assert_eq!(parse_top_offset(""), None);
+        assert_eq!(parse_top_offset("forty"), None);
+        assert_eq!(number_action("8", "8"), Ok(None), "an untouched value keeps the saved preference");
+        assert_eq!(number_action("48", "8"), Ok(Some(48.0)));
+        assert_eq!(number_action("-1", "8"), Err(()));
+        assert_eq!(number_text(48.0), "48");
+    }
+
+    #[test]
+    fn the_gap_row_has_a_slider_editable_value_and_default_button() {
+        let mut v = view("Appearance", Pointer::default());
+        let row = v.pages[v.page].rows.iter().position(|row| matches!(row.control, Control::Slider { key: "top_offset", .. })).expect("gap row");
+        v.scroll = 1.0e6;
+        v.clamp_scroll();
+        let hits = drawn("settings-top-gap", &v);
+        assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Slider(i, _) if *i == row)));
+        assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Number(i) if *i == row)));
+        assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::ResetTopOffset)));
+        for (rect, hit) in &hits {
+            assert!(rect.x >= 0.0 && rect.x + rect.w <= W + 0.01, "{hit:?} at {rect:?}");
+        }
+        v.number = Some(NumberEdit { row, field: Field::typed("48"), original: "8".into() });
+        let hits = drawn("settings-top-gap-edit", &v);
+        assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Number(i) if *i == row)));
     }
 
     #[test]

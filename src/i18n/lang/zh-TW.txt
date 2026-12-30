@@ -860,3 +860,5 @@ Edit the task	編輯待辦
 The AI tab is full. Hide or remove another assistant first.	AI 索引標籤已滿，請先隱藏或移除另一個助手。
 Search settings	搜尋設定
 No matching settings	沒有符合的設定
+Default	預設
+Enter a number of 0 or more	請輸入不小於 0 的數字

@@ -860,3 +860,5 @@ Edit the task	कार्य संपादित करें
 The AI tab is full. Hide or remove another assistant first.	AI टैब भर गया है। पहले किसी अन्य सहायक को छिपाएँ या हटाएँ।
 Search settings	सेटिंग्स खोजें
 No matching settings	कोई मिलती सेटिंग नहीं
+Default	डिफ़ॉल्ट
+Enter a number of 0 or more	0 या उससे बड़ी संख्या दर्ज करें
