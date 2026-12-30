@@ -847,3 +847,6 @@ Pin lyrics over maximised windows	Ghim lời bài hát trên cửa sổ phóng t
 Keep closed-island lyrics visible instead of shrinking to a thin line	Đảo khi đóng vẫn hiển thị lời bài hát thay vì thu lại thành một đường mảnh
 Stay visible on notifications	Giữ hiển thị khi có thông báo
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	Khi bật Tự động ẩn: giữ thanh dock hiển thị trong khi một ứng dụng có thông báo chưa đọc hoặc nhấp nháy
+Add a task	Thêm việc
+Off: keep the words as typed and add no due time	Tắt: giữ nguyên nội dung đã nhập và không đặt thời hạn
+Recognise dates and times in tasks	Nhận diện ngày và giờ trong công việc

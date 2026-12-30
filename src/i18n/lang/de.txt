@@ -352,6 +352,7 @@ Notifications: set up	Benachrichtigungen: eingerichtet
 Ocean	Ozean
 Of the words in the island, the dock and Settings	Der Texte in Insel, Dock und Einstellungen
 Off	Aus
+Off: keep the words as typed and add no due time	Aus: Text bleibt unverändert und neue Aufgaben erhalten keine Fälligkeit
 Off: nothing is counted. It never leaves your PC.	Bei ausgeschaltetem Tab wird keine Bildschirmzeit erfasst. Die Daten bleiben auf Ihrem PC.
 Office couldn't be started	Office konnte nicht gestartet werden
 Office couldn't convert that file	Office konnte die Datei nicht konvertieren
@@ -418,6 +419,7 @@ Quit	Beenden
 RAM	RAM
 Rain	Regen
 Recent	Zuletzt verwendet
+Recognise dates and times in tasks	Datum und Uhrzeit in Aufgaben erkennen
 Recovery	Wiederherstellung
 Reminder	Erinnerung
 Remote Desktop	Remotedesktop
@@ -758,6 +760,7 @@ None. Use the button on a clipboard item to skip its app.	Keine. Klicken Sie zum
 Ready to paste; each one is saved in your Screenshots folder too	Bereit zum Einfügen; jeder wird auch in deinem Screenshots-Ordner gespeichert
 Without it, right-click the island for Settings and Quit	Ohne es: Rechtsklick auf die Insel für Einstellungen und Beenden
 AI apps on this PC, a website, or any program	KI-Apps auf diesem PC, eine Website oder ein beliebiges Programm
+Add a task	Aufgabe hinzufügen
 Add a task, e.g. Pay rent friday	Aufgabe hinzufügen, z. B. Miete zahlen 18:00
 Add your own	Eigene hinzufügen
 Apps show up here once they play something.	Apps erscheinen hier, sobald sie etwas abspielen.

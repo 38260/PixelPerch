@@ -847,3 +847,6 @@ Pin lyrics over maximised windows	Şarkı sözlerini ekranı kaplayan pencereler
 Keep closed-island lyrics visible instead of shrinking to a thin line	Kapalı ada ince bir çizgiye dönüşmek yerine şarkı sözlerini göstermeye devam eder
 Stay visible on notifications	Bildirimlerde görünür kal
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	Otomatik gizleme açıkken: bir uygulamanın okunmamış bildirimi varken veya yanıp sönerken görev çubuğunu görünür tutar
+Add a task	Görev ekle
+Off: keep the words as typed and add no due time	Kapalı: yazılan sözcükler korunur, yeni görevlere son tarih eklenmez
+Recognise dates and times in tasks	Görevlerdeki tarih ve saatleri tanı

@@ -847,3 +847,6 @@ Pin lyrics over maximised windows	在最大化的視窗上方固定歌詞
 Keep closed-island lyrics visible instead of shrinking to a thin line	靈動島收起後仍會顯示歌詞，不會縮成一條細線
 Stay visible on notifications	有通知時保持顯示
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	開啟自動隱藏時：只要應用程式有未讀通知或正在閃爍，就保持 Dock 可見
+Add a task	新增待辦
+Off: keep the words as typed and add no due time	關閉後，保留輸入的文字，新待辦不設截止時間
+Recognise dates and times in tasks	自動辨識待辦中的日期和時間

@@ -474,6 +474,20 @@ impl Default for CalendarCfg {
     }
 }
 
+/// The Todo tab.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TodoCfg {
+    /// Turn dates and times in a new task into its due time.
+    pub auto_time: bool,
+}
+
+impl Default for TodoCfg {
+    fn default() -> Self {
+        Self { auto_time: true }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ClipboardCfg {
@@ -1047,6 +1061,7 @@ pub struct Config {
     pub popups: PopupsCfg,
     pub music: MusicCfg,
     pub calendar: CalendarCfg,
+    pub todo: TodoCfg,
     pub clipboard: ClipboardCfg,
     pub notifications: NotificationsCfg,
     pub taskmgr: TaskMgrCfg,
@@ -1072,6 +1087,7 @@ impl Default for Config {
             popups: PopupsCfg::default(),
             music: MusicCfg::default(),
             calendar: CalendarCfg::default(),
+            todo: TodoCfg::default(),
             clipboard: ClipboardCfg::default(),
             notifications: NotificationsCfg::default(),
             taskmgr: TaskMgrCfg::default(),
@@ -1325,6 +1341,14 @@ mod tests {
         assert_eq!(chosen.popups.notification_duration_ms(), 8000);
         assert_eq!(parse("[popups]\nnotification_duration_s = 0\n").unwrap().popups.notification_duration_ms(), 1000);
         assert_eq!(parse("[popups]\nnotification_duration_s = 30\n").unwrap().popups.notification_duration_ms(), 15000);
+    }
+
+    #[test]
+    fn todo_time_recognition_is_optional_and_on_for_old_configs() {
+        assert!(parse("").unwrap().todo.auto_time);
+        assert!(parse("[todo]\n").unwrap().todo.auto_time);
+        assert!(!parse("[todo]\nauto_time = false\n").unwrap().todo.auto_time);
+        assert!(parse("[todo]\nauto_time = true\n").unwrap().todo.auto_time);
     }
 
     #[test]

@@ -46,7 +46,6 @@ pub enum TodoAction {
     ClearDone,
 }
 
-#[derive(Default)]
 pub struct TodoPanel {
     /// Always in the order shown (`ordered`), so a row's number is its place.
     items: Vec<Todo>,
@@ -58,6 +57,14 @@ pub struct TodoPanel {
     /// The list as drawn last, to know what the wheel is over.
     list: RectF,
     over_list: bool,
+    /// Read from `[todo] auto_time`, kept for previews drawn without `Ctx`.
+    auto_time: bool,
+}
+
+impl Default for TodoPanel {
+    fn default() -> Self {
+        Self { items: Vec::new(), file: None, field: Field::default(), show_done: false, scroll: 0.0, list: RectF::default(), over_list: false, auto_time: true }
+    }
 }
 
 fn faint(c: Rgba, a: u8) -> Rgba {
@@ -84,7 +91,7 @@ impl TodoPanel {
 
     /// False when nothing was typed, or no more fit.
     fn add(&mut self, text: &str, now: i64) -> bool {
-        let Some((text, due)) = parse(text, now).filter(|_| self.items.len() < MOST) else { return false };
+        let Some((text, due)) = parse(text, now, self.auto_time).filter(|_| self.items.len() < MOST) else { return false };
         // The newest wins ties, also when added within the same millisecond.
         let added_ms = (now_unix_ms() as u64).max(self.items.iter().map(|t| t.added_ms + 1).max().unwrap_or(0));
         self.items.push(Todo { text, due, done: false, added_ms });
@@ -115,15 +122,32 @@ impl TodoPanel {
         self.items.iter().filter(|t| !t.done).count()
     }
 
+    fn set_auto_time(&mut self, on: bool) -> bool {
+        let changed = self.auto_time != on;
+        self.auto_time = on;
+        changed
+    }
+
+    fn when_hint(&self, now: i64) -> Option<String> {
+        parse(&self.field.text, now, self.auto_time)
+            .and_then(|(_, due)| due)
+            .filter(|_| self.field.active())
+            .map(|at| format!("{}  ·  Enter", when_text(at, now)))
+    }
+
+    fn write_hint(&self) -> &'static str {
+        if self.auto_time { k!("Add a task, e.g. Pay rent friday") } else { k!("Add a task") }
+    }
+
     fn draw_write(&self, p: &mut Painter, r: RectF, now: i64, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
         p.round_rect(r, r.h / 2.0, faint(theme.text, if self.field.active() { 0x2A } else { 0x17 }));
         p.icon(GLYPH_ADD, RectF { x: r.x + 10.0, w: 14.0, ..r }, 10.0, theme.accent);
         // While typing, the day that is understood shows at the end.
-        let when = parse(&self.field.text, now).and_then(|(_, due)| due).filter(|_| self.field.active()).map(|at| format!("{}  ·  Enter", when_text(at, now)));
+        let when = self.when_hint(now);
         let st = TextStyle { size: 11.5, color: theme.subtext, align: Align::Right, ..TextStyle::default() };
         let when_w = when.as_ref().map_or(0.0, |w| p.text_width(w, &st).ceil() + 12.0);
-        self.field.draw(p, RectF { x: r.x + 31.0, w: r.w - 43.0 - when_w, ..r }, tr("Add a task, e.g. Pay rent friday"), 12.5);
+        self.field.draw(p, RectF { x: r.x + 31.0, w: r.w - 43.0 - when_w, ..r }, tr(self.write_hint()), 12.5);
         if let Some(w) = &when {
             p.text(w, RectF { x: r.x + r.w - 14.0 - when_w, w: when_w, ..r }, &st);
         }
@@ -207,7 +231,8 @@ impl Panel for TodoPanel {
         PanelId::Todo
     }
 
-    fn on_open(&mut self, _ctx: &mut Ctx) {
+    fn on_open(&mut self, ctx: &mut Ctx) {
+        self.set_auto_time(ctx.cfg.todo.auto_time);
         if self.file.is_none() {
             self.load(data_dir().join("todos.json"));
         }
@@ -237,8 +262,11 @@ impl Panel for TodoPanel {
         true
     }
 
-    fn on_event(&mut self, _e: &AppEvent, _ctx: &mut Ctx) -> bool {
-        false
+    fn on_event(&mut self, e: &AppEvent, ctx: &mut Ctx) -> bool {
+        if !matches!(e, AppEvent::ConfigChanged) {
+            return false;
+        }
+        self.set_auto_time(ctx.cfg.todo.auto_time)
     }
 
     fn field(&mut self) -> Option<&mut Field> {
@@ -315,6 +343,40 @@ mod tests {
         let t = panel("todo-again");
         assert_eq!(texts(&t), [("Pay rent", false), ("buy milk", false)]);
         std::fs::remove_file(kept::test_file("todo-again")).unwrap();
+    }
+
+    #[test]
+    fn automatic_time_can_be_switched_off_for_new_tasks_only() {
+        let mut t = panel("todo-auto-time");
+        t.set_auto_time(false);
+        assert!(t.add("pay rent friday", NOW));
+        assert_eq!(t.items[0].text, "pay rent friday");
+        assert_eq!(t.items[0].due, None);
+
+        t.set_auto_time(true);
+        assert!(t.add("pay rent friday", NOW));
+        assert_eq!(t.items.len(), 2);
+        assert!(t.items.iter().any(|item| item.text == "Pay rent" && item.due.is_some()));
+        assert!(t.items.iter().any(|item| item.text == "pay rent friday" && item.due.is_none()));
+        std::fs::remove_file(kept::test_file("todo-auto-time")).unwrap();
+    }
+
+    #[test]
+    fn changing_time_recognition_keeps_the_draft_and_updates_the_hint() {
+        let mut t = TodoPanel::new();
+        t.field = Field::typed("pay rent friday");
+        assert_eq!(t.write_hint(), "Add a task, e.g. Pay rent friday");
+        assert!(t.when_hint(NOW).is_some());
+
+        assert!(t.set_auto_time(false));
+        assert_eq!(t.field.text, "pay rent friday");
+        assert_eq!(t.write_hint(), "Add a task");
+        assert_eq!(t.when_hint(NOW), None);
+
+        assert!(t.set_auto_time(true));
+        assert_eq!(t.field.text, "pay rent friday");
+        assert_eq!(t.write_hint(), "Add a task, e.g. Pay rent friday");
+        assert!(t.when_hint(NOW).is_some());
     }
 
     #[test]

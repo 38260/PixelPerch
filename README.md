@@ -161,7 +161,7 @@ Windows, or pick one in **Settings, General**.
 | **Screen time**: how long you used each app, today, in the last 7 days, and by month and year if you keep it longer than 2 weeks.<br>![Screen time](docs/pictures/screentime.png) | **Clipboard**: what you copied, to paste, pin, search or drag out.<br>![Clipboard](docs/pictures/clipboard.png) |
 | **Notifications**: the same ones as in Windows' notification centre. A small count on the closed island says how many are new; click one to open its app, or swipe it aside. A button turns Windows' Do Not Disturb on and off; while it is on, nothing pops up.<br>![Notifications](docs/pictures/notifications.png) | **Quick Controls**: volume, brightness, Wi-Fi, Bluetooth, night light and more.<br>![Quick Controls](docs/pictures/controls.png) |
 
-**Todo**: tasks to tick off. Write "pay rent friday" and it gets that day; overdue ones turn red, and done ones fold away under "3 done".
+**Todo**: tasks to tick off. Write "pay rent friday" and it gets that day; overdue ones turn red, and done ones fold away under "3 done". Turn time recognition off in **Settings, Tabs** to keep the words as typed and add tasks without a due time.
 
 <img src="docs/pictures/todo.png" width="480" alt="Todo">
 

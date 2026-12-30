@@ -17,6 +17,7 @@ Accessibility
 Account settings
 Activation
 Add a reminder, e.g. Meeting 15:30
+Add a task
 Add a task, e.g. Pay rent friday
 Add a time, like 6pm or tomorrow
 Add your own
@@ -418,6 +419,7 @@ Ocean
 Of the words in the island, the dock and Settings
 Off
 Off: it opens a new window, as on Windows' taskbar
+Off: keep the words as typed and add no due time
 Off: nothing is counted. It never leaves your PC.
 Off: the Windows key still opens Start
 Office couldn't be started
@@ -512,6 +514,7 @@ Rain
 Ready to paste; each one is saved in your Screenshots folder too
 Recent
 Recently added
+Recognise dates and times in tasks
 Recovery
 Recycle Bin
 Reminder

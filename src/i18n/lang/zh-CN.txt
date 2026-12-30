@@ -758,6 +758,7 @@ None. Use the button on a clipboard item to skip its app.	暂无。点击剪贴�
 Ready to paste; each one is saved in your Screenshots folder too	可直接粘贴；每张也会保存在“屏幕截图”文件夹中
 Without it, right-click the island for Settings and Quit	关闭后，右键单击岛以打开设置和退出
 AI apps on this PC, a website, or any program	此电脑上的 AI 应用、网站或任何程序
+Add a task	添加待办
 Add a task, e.g. Pay rent friday	添加待办，例如：周五交房租
 Add your own	添加你自己的
 Apps show up here once they play something.	应用播放内容后会显示在这里。
@@ -847,3 +848,5 @@ Pin lyrics over maximised windows	在最大化的窗口上方固定歌词
 Keep closed-island lyrics visible instead of shrinking to a thin line	灵动岛收起后仍显示歌词，不再缩成一条细线
 Stay visible on notifications	有通知时保持显示
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	开启自动隐藏时：只要应用有未读通知或正在闪烁，就保持程序坞可见
+Off: keep the words as typed and add no due time	关闭后，保留输入的文字，新待办不设截止时间
+Recognise dates and times in tasks	自动识别待办中的日期和时间

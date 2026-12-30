@@ -20,12 +20,16 @@ pub struct Todo {
     pub added_ms: u64,
 }
 
-/// What to do and when; `None` when nothing is typed. A time that can't be
-/// read, or is over, leaves the words as they are, without a day.
-pub fn parse(text: &str, now: i64) -> Option<(String, Option<i64>)> {
+/// What to do and when; `None` when nothing is typed. With `auto_time` off,
+/// the trimmed words stay whole and get no due time. A time that can't be
+/// read, or is over, also leaves the words as they are, without a day.
+pub fn parse(text: &str, now: i64, auto_time: bool) -> Option<(String, Option<i64>)> {
     let text = text.trim();
     if text.is_empty() {
         return None;
+    }
+    if !auto_time {
+        return Some((text.into(), None));
     }
     let today = Day::from_number(now.div_euclid(DAY_MIN));
     Some(match words::read(text, today, now) {
@@ -66,22 +70,32 @@ mod tests {
 
     #[test]
     fn a_task_with_a_day_gets_that_day() {
-        let (what, due) = parse("pay rent friday", now()).unwrap();
+        let (what, due) = parse("pay rent friday", now(), true).unwrap();
         assert_eq!(what, "Pay rent");
         assert_eq!(due.map(|d| d.div_euclid(DAY_MIN) - TODAY.number()), Some(4));
     }
 
     #[test]
     fn a_task_without_a_time_has_no_date() {
-        assert_eq!(parse("  buy milk ", now()), Some(("buy milk".into(), None)));
-        assert_eq!(parse("   ", now()), None);
+        assert_eq!(parse("  buy milk ", now(), true), Some(("buy milk".into(), None)));
+        assert_eq!(parse("   ", now(), true), None);
+        assert_eq!(parse("   ", now(), false), None);
     }
 
     #[test]
     fn a_time_that_is_over_keeps_the_words_without_a_date() {
         let text = "report today 9am";
         assert_eq!(words::read(text, TODAY, now()), Err(Why::Past));
-        assert_eq!(parse(text, now()), Some((text.into(), None)));
+        assert_eq!(parse(text, now(), true), Some((text.into(), None)));
+    }
+
+    #[test]
+    fn turning_time_recognition_off_keeps_the_whole_task_without_a_date() {
+        assert_eq!(parse("  pay rent friday ", now(), false), Some(("pay rent friday".into(), None)));
+        assert_eq!(parse("report today 9am", now(), false), Some(("report today 9am".into(), None)));
+        let (what, due) = parse("pay rent friday", now(), true).unwrap();
+        assert_eq!(what, "Pay rent");
+        assert!(due.is_some());
     }
 
     #[test]

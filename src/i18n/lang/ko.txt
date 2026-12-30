@@ -847,3 +847,6 @@ Pin lyrics over maximised windows	최대화된 창 위에 가사 고정
 Keep closed-island lyrics visible instead of shrinking to a thin line	닫힌 아일랜드를 얇은 선으로 줄이지 않고 가사를 계속 표시합니다
 Stay visible on notifications	알림 시 계속 표시
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	자동 숨기기가 켜져 있을 때 읽지 않은 알림이 있거나 깜박이는 앱이 있으면 독을 계속 표시합니다
+Add a task	할 일 추가
+Off: keep the words as typed and add no due time	끔: 입력한 문구를 그대로 두고 새 할 일에 마감 시간을 추가하지 않음
+Recognise dates and times in tasks	할 일의 날짜와 시간 인식

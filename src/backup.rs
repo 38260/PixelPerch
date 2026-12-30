@@ -389,7 +389,8 @@ mod tests {
     #[test]
     fn a_backup_comes_back_on_another_pc_as_it_was() {
         let (old, new) = (folder("old"), folder("new"));
-        fill(&old, "# mine\ntheme = \"black\"\n", "চা");
+        let settings = "# mine\ntheme = \"black\"\n[todo]\nauto_time = false\n";
+        fill(&old, settings, "চা");
         kept::save(&old.join(REMINDERS), &[Reminder { what: "tea".into(), at: 7, said: false, seen: false }]).unwrap();
         let file = serde_json::to_vec_pretty(&collect(&old).unwrap()).unwrap();
         assert!(String::from_utf8_lossy(&file).contains("Anyone who has this file can read"));
@@ -398,7 +399,9 @@ mod tests {
         assert!(!new.join(NOTES).exists(), "nothing changes before the next start");
         assert!(finish_in(&new));
         assert_eq!(collect(&new).unwrap(), collect(&old).unwrap());
-        assert_eq!(std::fs::read_to_string(new.join(SETTINGS)).unwrap(), "# mine\ntheme = \"black\"\n");
+        assert_eq!(std::fs::read_to_string(new.join(SETTINGS)).unwrap(), settings);
+        let restored = crate::config::parse(&std::fs::read_to_string(new.join(SETTINGS)).unwrap()).unwrap();
+        assert!(!restored.todo.auto_time);
         assert!(!finish_in(&new), "only once");
         [old, new].iter().for_each(|d| std::fs::remove_dir_all(d).unwrap());
     }

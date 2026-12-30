@@ -847,3 +847,6 @@ Pin lyrics over maximised windows	最大化したウィンドウの上に歌詞�
 Keep closed-island lyrics visible instead of shrinking to a thin line	閉じたアイランドを細い線に縮めず、歌詞を表示し続けます
 Stay visible on notifications	通知がある間は表示を維持
 With Auto-hide on: keep the dock out while an app has an unread notification or flashes	自動非表示がオンのとき、未読通知または点滅中のアプリがある間はドックを表示したままにします
+Add a task	タスクを追加
+Off: keep the words as typed and add no due time	オフ: 入力した言葉をそのまま残し、期限を設定しません
+Recognise dates and times in tasks	タスク内の日付と時刻を認識
