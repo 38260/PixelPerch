@@ -1411,11 +1411,13 @@ impl App {
         }
     }
 
-    /// The window has room for the open island. Only the pill should catch clicks when closed.
+    /// Limits mouse input to the island itself. The window has room for every
+    /// animated state, but transparent space outside the current pill must let
+    /// clicks and wheel input through to the desktop below.
     fn sync_closed_input(&mut self, allow_region: bool) {
         let hwnd = self.hwnd();
         let through = self.size != SizeClass::Expanded && !(allow_region && self.takes_clicks());
-        let region = (!through && self.size != SizeClass::Expanded).then(|| island_region(self.target_rect, self.window_rect));
+        let region = input_region(self.size, self.target_rect, self.window_rect, through);
         overlay::set_click_through(hwnd, through);
         overlay::set_region(hwnd, region);
     }
@@ -3377,6 +3379,14 @@ fn island_region(target: RectI, window: RectI) -> RectI {
     RectI { left: target.left - window.left, top: target.top - window.top, right: target.right - window.left, bottom: target.bottom - window.top }
 }
 
+fn input_region(size: SizeClass, target: RectI, window: RectI, through: bool) -> Option<RectI> {
+    if size == SizeClass::Expanded || !through {
+        Some(island_region(target, window))
+    } else {
+        None
+    }
+}
+
 /// How long the notch, opened from elsewhere, waits for the pointer.
 const DOCK_HOLD_MS: u64 = 5_000;
 
@@ -3702,6 +3712,17 @@ mod tests {
         assert!(region.contains(180, 8) && region.contains(379, 41));
         assert!(!region.contains(179, 8) && !region.contains(380, 8));
         assert!(!region.contains(180, 7) && !region.contains(180, 42));
+    }
+
+    #[test]
+    fn an_expanded_island_with_a_large_top_gap_leaves_the_transparent_area_click_through() {
+        let frame = RectI { left: 100, top: 0, right: 900, bottom: 420 };
+        let island = RectI { left: 220, top: 96, right: 780, bottom: 356 };
+        let region = input_region(SizeClass::Expanded, island, frame, false).expect("expanded input region");
+        assert_eq!(region, RectI { left: 120, top: 96, right: 680, bottom: 356 });
+        assert!(!region.contains(200, 40), "the gap above the island belongs to the desktop");
+        assert!(region.contains(200, 100));
+        assert_eq!(input_region(SizeClass::Collapsed, island, frame, true), None);
     }
 
     #[test]
