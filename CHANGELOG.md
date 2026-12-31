@@ -2,6 +2,20 @@
 
 What changed in each version of PixelPerch, newest first: the notes of each release on GitHub. The app shows them in Settings, Data & about, What's new.
 
+# 1.5.2 (2026-12-31)
+
+**This update makes the Codex quota clearer and lighter to read, and lets brightness popups show several recent adjustments together.**
+
+## New
+- **Remaining Codex quota**: the Codex tab, its progress bar and the optional closed-island ring now show the remaining percentage instead of the used percentage, so the text and both indicators always agree.
+- **Five-hour quota cache**: a successful Magpie reading is reused for five hours, or until the current window resets if sooner. It survives tab switches and restarts, refreshes automatically at expiry, and manual refresh still works immediately. The small cache contains only the remaining percentage, reset time, read time and cache deadline.
+- **Several brightness adjustments**: brightness popups can keep up to four recent adjustment rows visible together. A continuous change updates the newest row, while a later adjustment adds another row and the island grows to fit.
+
+## Fixes
+- Expired, reset, failed or disabled Codex quota readings are discarded instead of being reused, and the Store copy keeps the cache encrypted for your Windows account.
+- Brightness popups keep their rows inside the dynamic island height and discard the oldest row when a fifth recent adjustment arrives.
+- Manual refresh always bypasses the five-hour cache, and turning off Show Codex quota removes the saved cache file.
+
 # 1.5.1 (2026-12-31)
 
 **This update fixes the local Codex quota reader and adds a configurable quota ring for the closed island.**
