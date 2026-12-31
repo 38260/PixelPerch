@@ -161,6 +161,10 @@ mod tests {
         assert_eq!(parse_due("tomorrow 25:00", now()), Err(()));
         assert_eq!(parse_due("tomorrow buy milk 15:00", now()), Err(()));
         assert_eq!(parse_due("not a time", now()), Err(()));
+        for text in ["24小时后", "in 24 hours", "in 24h"] {
+            assert_eq!(parse_due(text, now()), Ok(Some(now() + DAY_MIN)), "{text}");
+        }
+        assert_eq!(parse_due("in 3 days", now()), Ok(Some((TODAY.number() + 3) * DAY_MIN + 9 * 60)));
     }
 
     #[test]

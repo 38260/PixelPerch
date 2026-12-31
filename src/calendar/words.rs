@@ -138,15 +138,21 @@ fn find_clock(w: &mut Words) -> Option<(usize, Clock)> {
     None
 }
 
-/// "in 10 minutes", "in 2h", "in half an hour", "in 3 days": minutes from now.
-fn find_in(w: &mut Words) -> Option<i64> {
+enum Ahead {
+    Elapsed(i64),
+    Days(i64),
+}
+
+/// "in 10 minutes", "in 2h", "in half an hour", "in 3 days": elapsed time
+/// or a date offset. Hours remain elapsed time even when they add up to a day.
+fn find_in(w: &mut Words) -> Option<Ahead> {
     for i in 0..w.low.len().saturating_sub(1) {
         if w.at(i) != "in" {
             continue;
         }
         if w.at(i + 1) == "half" && w.at(i + 2) == "an" && w.at(i + 3) == "hour" {
             w.take(i, 4);
-            return Some(30);
+            return Some(Ahead::Elapsed(30));
         }
         let (number, unit) = w.at(i + 1).split_at(w.at(i + 1).find(|c: char| !c.is_ascii_digit()).unwrap_or(w.at(i + 1).len()));
         let (n, unit, words) = match (number, unit) {
@@ -155,16 +161,16 @@ fn find_in(w: &mut Words) -> Option<i64> {
             (n, "") => (n.parse().unwrap_or(0), w.at(i + 2), 3),
             (n, unit) => (n.parse().unwrap_or(0), unit, 2),
         };
-        let each = match unit {
-            "m" | "min" | "mins" | "minute" | "minutes" => 1,
-            "h" | "hr" | "hrs" | "hour" | "hours" => 60,
-            "d" | "day" | "days" => DAY_MIN,
-            "week" | "weeks" => 7 * DAY_MIN,
+        let ahead = match unit {
+            "m" | "min" | "mins" | "minute" | "minutes" => Ahead::Elapsed(n),
+            "h" | "hr" | "hrs" | "hour" | "hours" => Ahead::Elapsed(n * 60),
+            "d" | "day" | "days" => Ahead::Days(n * DAY_MIN),
+            "week" | "weeks" => Ahead::Days(n * 7 * DAY_MIN),
             _ => continue,
         };
         if (1..=MOST_IN).contains(&n) {
             w.take(i, words);
-            return Some(n * each);
+            return Some(ahead);
         }
     }
     None
@@ -262,12 +268,13 @@ fn interpret_in(text: &str, picked: Day, now: i64, lang: Lang) -> Result<(String
     let mut w = Words::new(text);
     let ahead = find_in(&mut w);
     let at = match ahead {
-        Some(m) if m % DAY_MIN != 0 => now + m,
+        Some(Ahead::Elapsed(m)) => now + m,
         _ => {
             let time = find_clock(&mut w);
             let named = match ahead {
-                Some(m) => Some((Day::from_number(today.number() + m / DAY_MIN), false)),
+                Some(Ahead::Days(m)) => Some((Day::from_number(today.number() + m / DAY_MIN), false)),
                 None => find_day(&mut w, time.map(|t| t.0), today),
+                Some(Ahead::Elapsed(_)) => unreachable!(),
             };
             when(time.map(|t| t.1), named, picked.max(today), today, now)?
         }
