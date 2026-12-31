@@ -456,7 +456,7 @@ impl ShelfPanel {
     }
 
     fn commit_group_edit(&mut self) {
-        let Some(edit) = self.group_edit.take() else { return };
+        let Some(mut edit) = self.group_edit.take() else { return };
         let mut groups = self.groups.clone();
         let result = match edit.target {
             Some(id) => rename_group(&mut groups, id, &edit.field.text),
@@ -464,7 +464,10 @@ impl ShelfPanel {
         };
         match result {
             Ok(()) => {
-                if !self.commit(self.items.clone(), groups) {
+                if self.commit(self.items.clone(), groups) {
+                    edit.field.release();
+                    self.group_scroll = 0.0;
+                } else {
                     self.group_edit = Some(edit);
                 }
             }
@@ -729,6 +732,10 @@ impl Panel for ShelfPanel {
         self.group_edit.as_mut().map(|edit| &mut edit.field)
     }
 
+    fn holds_open(&self) -> bool {
+        self.group_edit.is_some()
+    }
+
     fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
         if self.group_edit.is_none() {
             return false;
@@ -908,6 +915,29 @@ mod tests {
         let fresh = group_edit_field(None, String::new());
         assert!(!fresh.all_selected());
         assert!(fresh.text.is_empty());
+    }
+
+    #[test]
+    fn group_editing_holds_the_island_open_and_releases_focus_on_success() {
+        let mut s = grouped();
+        s.group_edit = Some(GroupEdit { target: None, field: Field::typed("Lab") });
+        assert!(s.holds_open());
+        s.commit_group_edit();
+        assert!(s.groups.iter().any(|group| group.name == "Lab"));
+        assert!(s.group_edit.is_none());
+        assert!(!s.holds_open());
+    }
+
+    #[test]
+    fn a_failed_group_save_keeps_the_draft_and_holds_the_island_open() {
+        let file = std::env::temp_dir().join(format!("pixelperch-no-group-save-{}", std::process::id())).join("shelf.json");
+        let mut s = grouped();
+        s.file = Some(file);
+        s.group_edit = Some(GroupEdit { target: None, field: Field::typed("Lab") });
+        s.commit_group_edit();
+        assert!(s.holds_open());
+        assert_eq!(s.group_edit.as_ref().unwrap().field.text, "Lab");
+        assert!(!s.groups.iter().any(|group| group.name == "Lab"));
     }
 
     #[test]
