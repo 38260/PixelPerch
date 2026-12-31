@@ -1,18 +1,22 @@
 //! Shared UI-thread state for the Codex quota tab and closed-island component.
 
 use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local, Utc};
+use serde::{Deserialize, Serialize};
 
 use super::{CodexQuota, Trouble};
 use crate::events::{AppEvent, EventSender};
 use crate::i18n::trf;
 use crate::log;
 
-const REFRESH: Duration = Duration::from_secs(60);
+const CACHE_TTL: Duration = Duration::from_secs(5 * 60 * 60);
+const EXPIRED_GRACE: Duration = Duration::from_secs(60);
 const RETRY_FIRST: Duration = Duration::from_secs(10);
 const RETRY_MAX: Duration = Duration::from_secs(60);
+const CACHE_FILE: &str = "codex-quota-cache.json";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum QuotaState {
@@ -36,8 +40,17 @@ struct Monitor {
     waiting: bool,
     generation: u64,
     last_request: Option<Instant>,
+    cache_until: Option<Instant>,
     failures: u32,
     state: QuotaState,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+struct SavedQuota {
+    remaining_percent: f32,
+    resets_ms: i64,
+    read_ms: Option<i64>,
+    expires_ms: i64,
 }
 
 impl Default for Monitor {
@@ -49,6 +62,7 @@ impl Default for Monitor {
             waiting: false,
             generation: 0,
             last_request: None,
+            cache_until: None,
             failures: 0,
             state: QuotaState::Disabled,
         }
@@ -56,7 +70,7 @@ impl Default for Monitor {
 }
 
 thread_local! {
-    static MONITOR: RefCell<Monitor> = RefCell::new(Monitor::default());
+    static MONITOR: RefCell<Monitor> = RefCell::new(Monitor::initial());
 }
 
 fn retry_delay(failures: u32) -> Duration {
@@ -68,12 +82,31 @@ fn retry_delay(failures: u32) -> Duration {
     }
 }
 
-fn automatic_due(last_request: Option<Instant>, now: Instant, state: &QuotaState, failures: u32) -> bool {
-    let Some(last) = last_request else { return true };
-    let elapsed = now.saturating_duration_since(last);
+fn cache_duration(now_utc: DateTime<Utc>, resets_at: DateTime<Utc>) -> Duration {
+    if resets_at <= now_utc {
+        return EXPIRED_GRACE;
+    }
+    let until_reset = (resets_at - now_utc).to_std().unwrap_or(Duration::ZERO);
+    CACHE_TTL.min(until_reset)
+}
+
+fn cache_deadline(now: Instant, now_utc: DateTime<Utc>, resets_at: DateTime<Utc>) -> Instant {
+    now + cache_duration(now_utc, resets_at)
+}
+
+fn automatic_due(
+    last_request: Option<Instant>,
+    cache_until: Option<Instant>,
+    now: Instant,
+    state: &QuotaState,
+    failures: u32,
+) -> bool {
     match state {
-        QuotaState::Ready(_) => elapsed >= REFRESH,
-        QuotaState::Error(_) => elapsed >= retry_delay(failures),
+        QuotaState::Ready(_) => cache_until.map_or_else(
+            || last_request.is_none_or(|last| now.saturating_duration_since(last) >= CACHE_TTL),
+            |until| now >= until,
+        ),
+        QuotaState::Error(_) => last_request.is_none_or(|last| now.saturating_duration_since(last) >= retry_delay(failures)),
         QuotaState::Loading | QuotaState::Disabled => false,
     }
 }
@@ -101,13 +134,94 @@ pub fn reset_datetime(reset: DateTime<Utc>) -> String {
     reset.with_timezone(&Local).format("%m-%d %H:%M").to_string()
 }
 
+fn cache_path() -> PathBuf {
+    crate::config::data_dir().join(CACHE_FILE)
+}
+
+fn saved_from_quota(quota: &CodexQuota, now_utc: DateTime<Utc>) -> SavedQuota {
+    let duration = cache_duration(now_utc, quota.resets_at);
+    SavedQuota {
+        remaining_percent: quota.remaining_percent,
+        resets_ms: quota.resets_at.timestamp_millis(),
+        read_ms: quota.read_at.map(|read| read.timestamp_millis()),
+        expires_ms: now_utc.timestamp_millis() + duration.as_millis() as i64,
+    }
+}
+
+fn restore_saved(saved: SavedQuota, now_ms: i64) -> Option<(CodexQuota, Duration)> {
+    if !saved.remaining_percent.is_finite()
+        || !(0.0..=100.0).contains(&saved.remaining_percent)
+        || saved.resets_ms <= now_ms
+        || saved.expires_ms <= now_ms
+    {
+        return None;
+    }
+    let resets_at = DateTime::<Utc>::from_timestamp_millis(saved.resets_ms)?;
+    let read_at = saved.read_ms.and_then(DateTime::<Utc>::from_timestamp_millis);
+    Some((
+        CodexQuota { remaining_percent: saved.remaining_percent, resets_at, read_at },
+        Duration::from_millis((saved.expires_ms - now_ms) as u64),
+    ))
+}
+
+fn read_saved_at(path: &Path, now_ms: i64) -> Option<(CodexQuota, Duration)> {
+    let bytes = crate::kept::read(path).ok()?;
+    let saved: SavedQuota = match serde_json::from_slice(&bytes) {
+        Ok(saved) => saved,
+        Err(_) => {
+            let _ = std::fs::remove_file(path);
+            return None;
+        }
+    };
+    let restored = restore_saved(saved, now_ms);
+    if restored.is_none() {
+        let _ = std::fs::remove_file(path);
+    }
+    restored
+}
+
+fn write_saved_at(path: &Path, quota: &CodexQuota, now_utc: DateTime<Utc>) -> bool {
+    crate::kept::save(path, &saved_from_quota(quota, now_utc)).is_ok()
+}
+
+#[cfg(not(test))]
+fn load_cache() -> Option<(CodexQuota, Duration)> {
+    read_saved_at(&cache_path(), Utc::now().timestamp_millis())
+}
+
+#[cfg(not(test))]
+fn clear_cache_file() {
+    let _ = std::fs::remove_file(cache_path());
+}
+
 impl Monitor {
+    #[cfg_attr(test, allow(unused_mut))]
+    fn initial() -> Self {
+        let mut monitor = Self::default();
+        #[cfg(not(test))]
+        if let Some((quota, remaining)) = load_cache() {
+            monitor.state = QuotaState::Ready(quota);
+            monitor.cache_until = Some(Instant::now() + remaining);
+        }
+        monitor
+    }
+
     fn active(&self) -> bool {
         self.enabled && (self.tab_open || self.component_enabled)
     }
 
     fn refresh(&mut self, tx: &EventSender, manual: bool) -> bool {
-        if self.waiting || !self.enabled || (!manual && !automatic_due(self.last_request, Instant::now(), &self.state, self.failures)) {
+        if self.waiting
+            || !self.enabled
+            || (!manual
+                && !automatic_due(
+                    self.last_request,
+                    self.cache_until,
+                    Instant::now(),
+                    &self.state,
+                    self.failures,
+                ))
+        {
             return false;
         }
         self.waiting = true;
@@ -115,6 +229,7 @@ impl Monitor {
         self.generation = self.generation.wrapping_add(1);
         let generation = self.generation;
         self.state = QuotaState::Loading;
+        self.cache_until = None;
         let tx = tx.clone();
         let spawned = std::thread::Builder::new().name("magpie-quota".into()).spawn(move || {
             let result = super::fetch();
@@ -124,6 +239,7 @@ impl Monitor {
             log::debug(&format!("magpie quota thread failed: {e}"));
             self.waiting = false;
             self.failures = self.failures.saturating_add(1);
+            self.cache_until = None;
             self.state = QuotaState::Error(Trouble::Unreachable);
         }
         true
@@ -137,8 +253,11 @@ impl Monitor {
             self.generation = self.generation.wrapping_add(1);
             self.waiting = false;
             self.last_request = None;
+            self.cache_until = None;
             self.failures = 0;
             self.state = QuotaState::Disabled;
+            #[cfg(not(test))]
+            clear_cache_file();
         } else if self.active() && !was_active {
             self.refresh(tx, false);
         }
@@ -153,7 +272,16 @@ impl Monitor {
     }
 
     fn tick(&mut self, tx: &EventSender) -> bool {
-        if self.active() && !self.waiting && automatic_due(self.last_request, Instant::now(), &self.state, self.failures) {
+        if self.active()
+            && !self.waiting
+            && automatic_due(
+                self.last_request,
+                self.cache_until,
+                Instant::now(),
+                &self.state,
+                self.failures,
+            )
+        {
             self.refresh(tx, false)
         } else {
             false
@@ -165,16 +293,25 @@ impl Monitor {
             return false;
         }
         self.waiting = false;
+        self.cache_until = None;
         if !self.enabled {
             self.state = QuotaState::Disabled;
         } else {
             self.state = match result {
                 Ok(quota) => {
                     self.failures = 0;
+                    let now_utc = Utc::now();
+                    self.cache_until = Some(cache_deadline(Instant::now(), now_utc, quota.resets_at));
+                    #[cfg(not(test))]
+                    if !write_saved_at(&cache_path(), &quota, now_utc) {
+                        log::debug("magpie quota cache could not be saved");
+                    }
                     QuotaState::Ready(quota)
                 }
                 Err(trouble) => {
                     self.failures = self.failures.saturating_add(1);
+                    #[cfg(not(test))]
+                    clear_cache_file();
                     QuotaState::Error(trouble)
                 }
             };
@@ -228,6 +365,14 @@ fn set_view_for_test(view: QuotaView) {
 mod tests {
     use super::*;
 
+    fn temp_cache(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "pixelperch-{name}-{}-{}.json",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ))
+    }
+
     #[test]
     fn minutes_round_up_and_expired_windows_are_zero() {
         let now = DateTime::parse_from_rfc3339("2026-12-31T07:00:00Z").unwrap().with_timezone(&Utc);
@@ -239,15 +384,107 @@ mod tests {
     }
 
     #[test]
-    fn automatic_refresh_stays_rate_limited_when_the_page_is_reopened() {
+    fn a_cached_quota_is_not_read_again_until_its_deadline() {
         let now = Instant::now();
+        let deadline = now + Duration::from_secs(2 * 60 * 60);
         let state = QuotaState::Ready(CodexQuota { remaining_percent: 78.0, resets_at: Utc::now(), read_at: None });
-        assert!(!automatic_due(Some(now), now + Duration::from_secs(59), &state, 0));
-        assert!(automatic_due(Some(now), now + REFRESH, &state, 0));
-        let mut monitor = Monitor { tab_open: true, enabled: true, last_request: Some(now), state, ..Monitor::default() };
+        assert!(!automatic_due(Some(now), Some(deadline), now + Duration::from_secs(59), &state, 0));
+        assert!(!automatic_due(Some(now), Some(deadline), deadline - Duration::from_secs(1), &state, 0));
+        assert!(automatic_due(Some(now), Some(deadline), deadline, &state, 0));
+        let mut monitor = Monitor {
+            tab_open: true,
+            enabled: true,
+            last_request: Some(now),
+            cache_until: Some(deadline),
+            state,
+            ..Monitor::default()
+        };
         monitor.tab_open = false;
         monitor.tab_open = true;
-        assert!(!automatic_due(monitor.last_request, now + Duration::from_secs(10), &monitor.state, monitor.failures));
+        assert!(!automatic_due(
+            monitor.last_request,
+            monitor.cache_until,
+            now + Duration::from_secs(10),
+            &monitor.state,
+            monitor.failures,
+        ));
+    }
+
+    #[test]
+    fn cache_deadline_is_capped_at_five_hours_and_the_reset_time() {
+        let now = Instant::now();
+        let now_utc = DateTime::parse_from_rfc3339("2026-12-31T10:00:00Z").unwrap().with_timezone(&Utc);
+        let in_two = cache_deadline(now, now_utc, now_utc + chrono::Duration::hours(2));
+        assert_eq!(in_two, now + Duration::from_secs(2 * 60 * 60));
+        let in_eight = cache_deadline(now, now_utc, now_utc + chrono::Duration::hours(8));
+        assert_eq!(in_eight, now + CACHE_TTL);
+        let expired = cache_deadline(now, now_utc, now_utc - chrono::Duration::seconds(1));
+        assert_eq!(expired, now + EXPIRED_GRACE);
+    }
+
+    #[test]
+    fn a_saved_quota_round_trips_without_account_data() {
+        let path = temp_cache("quota-round-trip");
+        let now_utc = DateTime::parse_from_rfc3339("2026-12-31T10:00:00Z").unwrap().with_timezone(&Utc);
+        let quota = CodexQuota {
+            remaining_percent: 72.5,
+            resets_at: now_utc + chrono::Duration::hours(3),
+            read_at: Some(now_utc - chrono::Duration::seconds(5)),
+        };
+        assert!(write_saved_at(&path, &quota, now_utc));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("remaining_percent"));
+        assert!(!text.to_ascii_lowercase().contains("email"));
+        assert!(!text.to_ascii_lowercase().contains("token"));
+        let (restored, remaining) =
+            read_saved_at(&path, now_utc.timestamp_millis()).unwrap();
+        assert_eq!(restored, quota);
+        assert_eq!(remaining, Duration::from_secs(3 * 60 * 60));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn expired_saved_quota_is_removed_and_not_restored() {
+        let path = temp_cache("quota-expired");
+        let now_utc = DateTime::parse_from_rfc3339("2026-12-31T10:00:00Z").unwrap().with_timezone(&Utc);
+        let quota = CodexQuota {
+            remaining_percent: 50.0,
+            resets_at: now_utc + chrono::Duration::hours(1),
+            read_at: None,
+        };
+        assert!(write_saved_at(&path, &quota, now_utc));
+        let after = now_utc + chrono::Duration::minutes(61);
+        assert!(read_saved_at(&path, after.timestamp_millis()).is_none());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn saved_cache_is_removed_when_the_quota_has_already_reset() {
+        let path = temp_cache("quota-reset");
+        let now_utc = DateTime::parse_from_rfc3339("2026-12-31T10:00:00Z").unwrap().with_timezone(&Utc);
+        let quota = CodexQuota {
+            remaining_percent: 80.0,
+            resets_at: now_utc + chrono::Duration::hours(1),
+            read_at: None,
+        };
+        assert!(write_saved_at(&path, &quota, now_utc));
+        let after = now_utc + chrono::Duration::hours(1) + chrono::Duration::seconds(1);
+        assert!(read_saved_at(&path, after.timestamp_millis()).is_none());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn saved_cache_duration_is_capped_by_the_reset_time() {
+        let now_utc = DateTime::parse_from_rfc3339("2026-12-31T10:00:00Z").unwrap().with_timezone(&Utc);
+        let quota = CodexQuota {
+            remaining_percent: 64.0,
+            resets_at: now_utc + chrono::Duration::minutes(90),
+            read_at: None,
+        };
+        let saved = saved_from_quota(&quota, now_utc);
+        assert_eq!(saved.expires_ms - now_utc.timestamp_millis(), 90 * 60 * 1000);
+        let restored = restore_saved(saved, now_utc.timestamp_millis()).unwrap();
+        assert_eq!(restored.1, Duration::from_secs(90 * 60));
     }
 
     #[test]
@@ -259,8 +496,8 @@ mod tests {
         assert_eq!(retry_delay(100), RETRY_MAX);
         let now = Instant::now();
         let error = QuotaState::Error(Trouble::Unreachable);
-        assert!(!automatic_due(Some(now), now + Duration::from_secs(9), &error, 1));
-        assert!(automatic_due(Some(now), now + Duration::from_secs(10), &error, 1));
+        assert!(!automatic_due(Some(now), None, now + Duration::from_secs(9), &error, 1));
+        assert!(automatic_due(Some(now), None, now + Duration::from_secs(10), &error, 1));
     }
 
     #[test]
@@ -279,7 +516,20 @@ mod tests {
         assert_eq!(monitor.state, QuotaState::Ready(current));
         assert!(monitor.accept(5, Ok(CodexQuota { remaining_percent: 40.0, resets_at: reset, read_at: None })));
         assert!(!monitor.waiting);
+        assert!(monitor.cache_until.is_some());
         assert!(matches!(monitor.state, QuotaState::Ready(ref quota) if quota.remaining_percent == 40.0));
+    }
+
+    #[test]
+    fn an_error_discards_the_cache_until_a_later_success() {
+        let reset = Utc::now() + chrono::Duration::hours(2);
+        let mut monitor = Monitor { enabled: true, waiting: true, generation: 3, ..Monitor::default() };
+        assert!(monitor.accept(3, Ok(CodexQuota { remaining_percent: 70.0, resets_at: reset, read_at: None })));
+        assert!(monitor.cache_until.is_some());
+        monitor.waiting = true;
+        assert!(monitor.accept(3, Err(Trouble::Unreachable)));
+        assert!(monitor.cache_until.is_none());
+        assert_eq!(monitor.state, QuotaState::Error(Trouble::Unreachable));
     }
 
     #[test]

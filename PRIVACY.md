@@ -21,7 +21,7 @@ PC.
 | Notes and reminders you write | to show them and remind you | until you delete them; reminders until a week after their time |
 | The link of each calendar you follow | to show its events | until you remove it, always encrypted for your Windows account; the events are not saved |
 | Website icons for links in the AI tab, if you turn on "Fetch website icons" | to show a website's own icon instead of the generic page symbol | at most 64 files and 4 MB in `favicons`, until you clear the icon cache or delete the data folder |
-| The Codex five-hour quota from Magpie, if you turn on "Show Codex quota" | to show the reset time and percentage used in the Codex tab | not saved by PixelPerch; kept in memory until it closes |
+| The Codex five-hour quota from Magpie, if you turn on "Show Codex quota" | to show the remaining percentage and reset time in the Codex tab and optional collapsed ring | `codex-quota-cache.json` for at most five hours or until the window resets; removed on failure or when the feature is turned off. No account name or credential is saved |
 | Files you put on the shelf | to drag them out again | only where they are, not the files |
 | Screenshots you take, wallpapers you pick | to show and use them | until you delete them |
 | The last things you opened from Search, and from the dock's own Start and Search if you use them | to offer them again | the last 10 of each |
@@ -61,7 +61,10 @@ The Codex tab reads only Magpie's local gateway on `127.0.0.1` when "Show Codex
 quota" is on (off at first). PixelPerch sends no account name or credential.
 Magpie may ask Codex for a fresh reading, under Magpie's own privacy rules. If
 the optional Codex quota ring is selected as the collapsed component, it uses
-the same local reading and keeps no additional data.
+the same local reading. A small `codex-quota-cache.json` file keeps only the
+remaining percentage, reset time, read time and cache deadline so a five-hour
+reading can be reused across restarts; it is encrypted for your Windows account
+in the Store copy and is removed when the feature is turned off.
 
 Microsoft runs the Store and has
 [its own privacy statement](https://privacy.microsoft.com/privacystatement). It

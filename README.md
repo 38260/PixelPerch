@@ -408,8 +408,10 @@ As with any website, these services see your internet address. The whole
 
 With **Show Codex quota** on (off at first), PixelPerch reads the Codex
 five-hour window from Magpie's local gateway at `127.0.0.1`. PixelPerch sends
-no account name or credential and keeps only the percentage and reset time in
-memory. Magpie itself may ask Codex for a fresh reading; that request is made
+no account name or credential and keeps only the remaining percentage, reset
+time and a five-hour cache deadline capped at that reset. The cached reading is
+reused across restarts until it expires, resets, fails or the feature is turned
+off. Magpie itself may ask Codex for a fresh reading; that request is made
 by Magpie under its own privacy rules. Under **Settings, Appearance**,
 **Collapsed component** can show the same five-hour quota as a ring on the
 closed island, with its reset date and time and the time remaining.
@@ -438,7 +440,7 @@ the Store has a folder of its own, which **Settings, Data & about** opens.
 | Reminders, until a week after their time | `reminders.json` |
 | The links of the calendars you follow, always encrypted (their events are not kept) | `calendars.json` |
 | Website icons, at most 64 files and 4 MB | `favicons\` |
-| Codex five-hour quota read from Magpie | not saved by PixelPerch; kept in memory while it runs |
+| Codex five-hour quota read from Magpie (remaining percentage, reset and cache times only) | `codex-quota-cache.json`, until it expires, resets, fails or the feature is turned off |
 | Where the files on the shelf are, not the files themselves | `shelf.json` |
 | How long each app was in front and in the background, for two weeks unless you choose longer (up to 2 years) | `screentime.json`, and `screentime-older.json` for all but the last two weeks |
 | On how many days you opened the island, to ask you once for a star on GitHub (the copy from the Store: for a rating there) | `rating.json` |
