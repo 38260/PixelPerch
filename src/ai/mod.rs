@@ -140,7 +140,7 @@ pub fn tiles(cfg: &AiCfg) -> Vec<Tile> {
                 key: app_order_key(&app.target),
                 name: app.name.chars().take(MAX_NAME).collect(),
                 target: app.target.clone(),
-                face: if let Some(origin) = favicon::SiteOrigin::parse(&app.target) {
+                face: if let Some(origin) = favicon::SiteOrigin::parse_link(&app.target) {
                     Face::Site(origin)
                 } else {
                     Face::App(app.target.clone())
@@ -162,7 +162,7 @@ pub fn has_room(cfg: &AiCfg) -> bool {
 }
 
 pub fn is_site(target: &str) -> bool {
-    favicon::SiteOrigin::parse(target).is_some()
+    favicon::SiteOrigin::parse_link(target).is_some()
 }
 
 /// Whether `target` is something a tile may open: a web page, a Start app
@@ -201,7 +201,7 @@ pub fn from_paste(text: &str) -> Option<AiApp> {
     if t.contains(['\r', '\n']) {
         return None;
     }
-    if let Some(origin) = favicon::SiteOrigin::parse(t) {
+    if let Some(origin) = favicon::SiteOrigin::parse_link(t) {
         return Some(AiApp { name: site_name(&origin.host), target: t.to_string() });
     }
     if !is_program_path(t) || !std::path::Path::new(t).is_file() {
@@ -301,6 +301,17 @@ mod tests {
         assert_eq!(from_paste("just some words"), None);
         assert_eq!(from_paste("javascript:alert(1)"), None);
         assert_eq!(from_paste("https://a.com/\nhttps://b.com/"), None);
+    }
+
+    #[test]
+    fn a_unicode_pasted_link_remains_an_icon_capable_site_tile() {
+        let target = "https://example.com/助手?语言=中文";
+        let pasted = from_paste(target).expect("unicode link");
+        assert_eq!(pasted.target, target);
+        assert!(is_site(target));
+        let cfg = AiCfg { apps: vec![pasted], ..Default::default() };
+        let tile = tiles(&cfg).into_iter().find(|tile| tile.target == target).expect("site tile");
+        assert_eq!(tile.face, Face::Site(favicon::SiteOrigin::parse_link(target).unwrap()));
     }
 
     #[test]

@@ -75,6 +75,12 @@ impl SiteOrigin {
         parse_url(input, true).map(|url| url.origin)
     }
 
+    /// Reads the source of a user-entered web link. Paths and queries may
+    /// contain non-ASCII text; they are kept by the caller and never sent.
+    pub fn parse_link(input: &str) -> Option<Self> {
+        parse_url_with(input, true, false).map(|url| url.origin)
+    }
+
     pub fn effective_port(&self) -> u16 {
         self.port.unwrap_or_else(|| self.scheme.default_port())
     }
@@ -109,6 +115,10 @@ struct ParsedUrl {
 }
 
 fn parse_url(input: &str, allow_userinfo: bool) -> Option<ParsedUrl> {
+    parse_url_with(input, allow_userinfo, true)
+}
+
+fn parse_url_with(input: &str, allow_userinfo: bool, ascii_target: bool) -> Option<ParsedUrl> {
     let input = input.trim();
     if input.is_empty() || input.chars().any(|c| c.is_control() || c.is_whitespace() || c == '\\') {
         return None;
@@ -153,7 +163,7 @@ fn parse_url(input: &str, allow_userinfo: bool) -> Option<ParsedUrl> {
     } else {
         return None;
     };
-    if !target.bytes().all(|b| b.is_ascii_graphic()) {
+    if ascii_target && !target.bytes().all(|b| b.is_ascii_graphic()) {
         return None;
     }
     Some(ParsedUrl { origin: SiteOrigin { scheme, host, port }, target })
@@ -861,6 +871,14 @@ mod tests {
         assert!(!name.contains("example"));
         assert!(!name.contains("alice"));
         assert!(!name.contains("token"));
+    }
+
+    #[test]
+    fn a_unicode_link_keeps_its_origin_for_an_icon_request() {
+        let origin = SiteOrigin::parse_link("https://example.com/助手?语言=中文").unwrap();
+        assert_eq!(origin.key(), "https://example.com:443");
+        assert_eq!(origin.root_url(), "https://example.com/");
+        assert!(SiteOrigin::parse("https://example.com/助手?语言=中文").is_none());
     }
 
     #[test]
