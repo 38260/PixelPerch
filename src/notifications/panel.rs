@@ -207,6 +207,24 @@ impl NotifPanel {
         self.dnd = resolve_dnd_state(&mut self.dnd_pending, os_dnd, tick_ms());
     }
 
+    fn set_enabled(&mut self, enabled: bool) -> bool {
+        if self.enabled == enabled {
+            return false;
+        }
+        self.enabled = enabled;
+        if !enabled {
+            self.store.clear();
+            self.unread.clear();
+            self.popups.clear();
+            self.cards.clear();
+            self.clear_armed = None;
+            self.swipe = None;
+            self.scroll = 0.0;
+            self.primed = false;
+        }
+        true
+    }
+
     fn take_list(&mut self, items: &[NotifItem], ctx: &Ctx) {
         let now_ms = tick_ms();
         let os_dnd = windows_settings::do_not_disturb();
@@ -536,14 +554,7 @@ impl Panel for NotifPanel {
             }
             AppEvent::ConfigChanged => {
                 let enabled = ctx.cfg.notifications.enabled;
-                if self.enabled == enabled {
-                    return false;
-                }
-                self.enabled = enabled;
-                if !enabled {
-                    self.unread.clear();
-                }
-                true
+                self.set_enabled(enabled)
             }
             AppEvent::Notifications(items) if ctx.cfg.notifications.enabled => {
                 self.access = Access::Allowed;
@@ -768,6 +779,31 @@ mod tests {
         assert_eq!(panel.hover_tab(), None);
         panel.enabled = true;
         assert_eq!(panel.hover_tab(), Some(PanelId::Notifications));
+    }
+
+    #[test]
+    fn disabling_notifications_discards_old_state_and_rebuilds_the_baseline() {
+        let mut panel = panel_for_test();
+        panel.primed = false;
+        panel.apply_snapshot(&[n(1, "Mail")], 1_000, &[], false, true, false, &mut |_| Allowed::Banner);
+        panel.apply_snapshot(&[n(1, "Mail"), n(2, "Chat")], 1_100, &[], false, true, false, &mut |_| Allowed::Banner);
+        assert!(!panel.unread.is_empty() && !panel.popups.is_empty());
+        assert!(panel.set_enabled(false));
+        assert!(panel.store.items.is_empty());
+        assert!(panel.unread.is_empty());
+        assert!(panel.popups.is_empty());
+        assert!(!panel.primed);
+
+        assert!(panel.set_enabled(true));
+        assert!(!panel.primed);
+        panel.apply_snapshot(&[n(2, "Chat"), n(3, "Slack")], 1_200, &[], false, true, false, &mut |_| Allowed::Banner);
+        assert!(panel.unread.is_empty(), "the first snapshot after re-enabling is a baseline");
+        assert!(panel.popups.is_empty());
+        assert_eq!(panel.store.items.len(), 2);
+
+        panel.apply_snapshot(&[n(2, "Chat"), n(3, "Slack"), n(4, "Mail")], 1_300, &[], false, true, false, &mut |_| Allowed::Banner);
+        assert_eq!(panel.unread, HashSet::from([4]));
+        assert_eq!(panel.popups.len(), 1);
     }
 
     #[test]
