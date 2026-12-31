@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
+use serde_json::Value;
 
 const MAX_GATEWAY_FILE: u64 = 64 * 1024;
 const MAX_RESPONSE: usize = 512 * 1024;
@@ -190,20 +191,20 @@ fn decode_chunked(mut data: &[u8]) -> Option<Vec<u8>> {
 
 #[derive(Deserialize)]
 struct Envelope {
-    data: Vec<Account>,
+    data: Vec<Value>,
 }
 
 #[derive(Deserialize)]
 struct Account {
     provider: String,
     #[serde(default)]
-    last: bool,
+    last: Option<bool>,
     #[serde(rename = "lastServedAt")]
     last_served_at: Option<String>,
     #[serde(rename = "readAt")]
     read_at: Option<String>,
     #[serde(default)]
-    windows: Vec<Window>,
+    windows: Option<Vec<Value>>,
 }
 
 #[derive(Deserialize)]
@@ -222,24 +223,34 @@ fn parse_time(text: &str) -> Option<DateTime<Utc>> {
 /// one Magpie marks `last` wins, then the most recently served one.
 pub fn parse_quota(bytes: &[u8]) -> Result<CodexQuota, Trouble> {
     let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| Trouble::BadResponse)?;
-    let mut accounts: Vec<Account> = envelope
-        .data
-        .into_iter()
-        .filter(|account| account.provider.eq_ignore_ascii_case("codex"))
-        .collect();
-    if accounts.is_empty() {
+    let mut saw_codex = false;
+    let mut accounts: Vec<Account> = Vec::new();
+    for value in envelope.data {
+        let is_codex = value.get("provider").and_then(Value::as_str).is_some_and(|provider| provider.eq_ignore_ascii_case("codex"));
+        if !is_codex {
+            continue;
+        }
+        saw_codex = true;
+        if let Ok(account) = serde_json::from_value(value) {
+            accounts.push(account);
+        }
+    }
+    if !saw_codex {
         return Err(Trouble::NoCodex);
+    }
+    if accounts.is_empty() {
+        return Err(Trouble::BadResponse);
     }
     accounts.sort_by_key(|account| {
         let served = account.last_served_at.as_deref().and_then(parse_time).map_or(0, |t| t.timestamp_millis());
-        (!account.last, -served)
+        (!account.last.unwrap_or(false), -served)
     });
     let account = accounts.into_iter().next().ok_or(Trouble::NoCodex)?;
-    let window = account
-        .windows
-        .into_iter()
-        .find(|window| window.name.eq_ignore_ascii_case("5 hours"))
-        .ok_or(Trouble::NoFiveHour)?;
+    let windows = account.windows.unwrap_or_default();
+    let Some(value) = windows.iter().find(|window| window.get("name").and_then(Value::as_str).is_some_and(|name| name.eq_ignore_ascii_case("5 hours"))) else {
+        return Err(Trouble::NoFiveHour);
+    };
+    let window: Window = serde_json::from_value(value.clone()).map_err(|_| Trouble::BadResponse)?;
     let resets_at = parse_time(&window.resets_at).ok_or(Trouble::BadResponse)?;
     let read_at = account.read_at.as_deref().and_then(parse_time);
     Ok(CodexQuota {
@@ -270,6 +281,24 @@ mod tests {
         assert_eq!(q.used_percent, 22.0);
         assert_eq!(q.resets_at.to_rfc3339(), "2026-12-31T09:01:07+00:00");
         assert!(q.read_at.is_some());
+    }
+
+    #[test]
+    fn unrelated_provider_nulls_do_not_hide_the_codex_quota() {
+        let data = br#"{"data":[
+            {"provider":"codex","kind":"oauth","readAt":"2026-12-31T16:31:51.3438389+08:00",
+             "lastServedAt":"2026-12-31T08:25:38.7260786Z",
+             "windows":[
+                 {"name":"7 days","used":51,"resetsAt":null},
+                 {"name":"5 hours","used":89,"resetsAt":"2026-12-31T17:01:07+08:00","credits":false}
+             ]},
+            {"provider":"other","last":null,"lastServedAt":null,"readAt":null,
+             "windows":[{"name":"Extra credits","used":42.9,"resetsAt":null}]}
+        ]}"#;
+        let q = parse_quota(data).unwrap();
+        assert_eq!(q.used_percent, 89.0);
+        assert_eq!(q.resets_at.to_rfc3339(), "2026-12-31T09:01:07+00:00");
+        assert_eq!(q.read_at.unwrap().to_rfc3339(), "2026-12-31T08:31:51.343838900+00:00");
     }
 
     #[test]
@@ -323,5 +352,13 @@ mod tests {
     fn redirects_and_non_200_answers_are_not_followed() {
         let raw = b"HTTP/1.1 302 Found\r\nLocation: http://192.168.1.2/\r\nContent-Length: 0\r\n\r\n";
         assert_eq!(parse_http_response(raw), Err(Trouble::Http(302)));
+    }
+
+    #[test]
+    #[ignore]
+    fn live_magpie_quota_reads_this_pcs_gateway() {
+        let quota = fetch().expect("the local Magpie gateway should provide a Codex quota");
+        assert!(quota.used_percent.is_finite());
+        assert!((0.0..=100.0).contains(&quota.used_percent));
     }
 }
