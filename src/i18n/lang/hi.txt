@@ -901,3 +901,19 @@ Icons saved on this PC from website addresses	इस PC पर सहेजे �
 When on, only websites shown in the AI tab are contacted.	चालू होने पर केवल AI टैब में दिखाई देने वाली वेबसाइटों से संपर्क होता है।
 Requests stay on each site's own address; icons are saved in data/favicons.	अनुरोध हर साइट के अपने पते पर ही रहते हैं; आइकन data/favicons में सहेजे जाते हैं।
 Clear icon cache	आइकन कैश साफ़ करें
+5-hour quota	5 घंटे का कोटा
+Can't read the Codex quota from Magpie	Magpie से Codex कोटा नहीं पढ़ा जा सका
+Check Magpie's local gateway and refresh	Magpie के स्थानीय गेटवे की जाँच करें और रीफ़्रेश करें
+Codex	Codex
+Magpie integration is off	Magpie एकीकरण बंद है
+Magpie isn't running	Magpie नहीं चल रहा है
+No 5-hour Codex quota was found	Codex का 5 घंटे का कोटा नहीं मिला
+Read the 5-hour Codex quota from Magpie on this PC	इस PC पर Magpie से Codex का 5 घंटे का कोटा पढ़ें
+Reading Codex quota…	Codex कोटा पढ़ा जा रहा है…
+Refresh	रीफ़्रेश करें
+Reset at {}	{} पर रीसेट
+Reset time has passed	रीसेट का समय बीत चुका है
+Resets in {}	{} में रीसेट
+Show Codex quota	Codex कोटा दिखाएँ
+Turn it on in Settings, AI	इसे सेटिंग्स, AI में चालू करें
+Used {}%	{}% उपयोग

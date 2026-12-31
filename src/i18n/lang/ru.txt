@@ -901,3 +901,19 @@ Icons saved on this PC from website addresses	Значки веб-адресов
 When on, only websites shown in the AI tab are contacted.	Если включено, связь идёт только с сайтами, показанными на вкладке ИИ.
 Requests stay on each site's own address; icons are saved in data/favicons.	Запросы остаются на адресе каждого сайта; значки сохраняются в data/favicons.
 Clear icon cache	Очистить кэш значков
+5-hour quota	Лимит на 5 часов
+Can't read the Codex quota from Magpie	Не удалось прочитать лимит Codex из Magpie
+Check Magpie's local gateway and refresh	Проверьте локальный шлюз Magpie и обновите
+Codex	Codex
+Magpie integration is off	Интеграция с Magpie выключена
+Magpie isn't running	Magpie не запущен
+No 5-hour Codex quota was found	Лимит Codex на 5 часов не найден
+Read the 5-hour Codex quota from Magpie on this PC	Читать лимит Codex на 5 часов из Magpie на этом ПК
+Reading Codex quota…	Чтение лимита Codex…
+Refresh	Обновить
+Reset at {}	Сброс в {}
+Reset time has passed	Время сброса прошло
+Resets in {}	Сброс через {}
+Show Codex quota	Показывать лимит Codex
+Turn it on in Settings, AI	Включите в разделе Настройки, ИИ
+Used {}%	Использовано {}%

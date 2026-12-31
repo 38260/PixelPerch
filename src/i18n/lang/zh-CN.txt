@@ -901,3 +901,19 @@ Icons saved on this PC from website addresses	保存在本机上的网站图标
 When on, only websites shown in the AI tab are contacted.	开启后，只会联系 AI 页中显示的网站。
 Requests stay on each site's own address; icons are saved in data/favicons.	请求仅访问各网站自身的地址；图标保存在 data/favicons。
 Clear icon cache	清除图标缓存
+5-hour quota	5 小时额度
+Can't read the Codex quota from Magpie	无法从 Magpie 读取 Codex 额度
+Check Magpie's local gateway and refresh	请检查 Magpie 的本机网关并刷新
+Codex	Codex
+Magpie integration is off	Magpie 集成已关闭
+Magpie isn't running	Magpie 未运行
+No 5-hour Codex quota was found	未找到 Codex 的 5 小时额度
+Read the 5-hour Codex quota from Magpie on this PC	在这台电脑上从 Magpie 读取 Codex 的 5 小时额度
+Reading Codex quota…	正在读取 Codex 额度…
+Refresh	刷新
+Reset at {}	{} 重置
+Reset time has passed	重置时间已到
+Resets in {}	{} 后重置
+Show Codex quota	显示 Codex 额度
+Turn it on in Settings, AI	请在设置 → AI 中开启
+Used {}%	已用 {}%

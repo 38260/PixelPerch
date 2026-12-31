@@ -6,6 +6,7 @@
 2 weeks
 2 years
 3 months
+5-hour quota
 7 days
 A group with that name already exists
 A note before events
@@ -72,12 +73,14 @@ Calendar
 Calm
 Camera
 Can't be read
+Can't read the Codex quota from Magpie
 Cancel
 Caps Lock
 Cast
 Centred
 Change
 Changing…
+Check Magpie's local gateway and refresh
 Check for updates
 Checking the link…
 Choose files
@@ -116,6 +119,7 @@ Closed width
 Closing…
 Cloud storage
 Cloudy
+Codex
 Collapsed state
 Color filters
 Colors
@@ -340,6 +344,8 @@ Lower shows more of what is behind the island and the dock
 Lyrics and colours while something plays
 Lyrics on closed island
 Magnifier
+Magpie integration is off
+Magpie isn't running
 Main screen
 Make it…
 Make them… (one PDF for all)
@@ -396,6 +402,7 @@ Next to the original, which is unchanged
 Next: {}
 Night light
 Night light can't be changed on this Windows build
+No 5-hour Codex quota was found
 No AI apps found on this PC.
 No Wi-Fi adapter
 No app has an icon there now.
@@ -543,12 +550,15 @@ Quick settings button
 Quit
 RAM
 Rain
+Read the 5-hour Codex quota from Magpie on this PC
+Reading Codex quota…
 Ready to paste; each one is saved in your Screenshots folder too
 Recent
 Recently added
 Recognise dates and times in tasks
 Recovery
 Recycle Bin
+Refresh
 Reminder
 Remote Desktop
 Remove
@@ -557,7 +567,10 @@ Remove PixelPerch from this PC?
 Removing. Windows may ask for your permission…
 Rename
 Requests stay on each site's own address; icons are saved in data/favicons.
+Reset at {}
 Reset only the closed island options
+Reset time has passed
+Resets in {}
 Rest the pointer on the island at the top of the screen to open it. It starts with Windows; that and everything else is in its Settings.
 Restart
 Restore
@@ -600,6 +613,7 @@ Settings error
 Settings, notes, tasks and reminders in one file
 Shape
 Shelf
+Show Codex quota
 Show Windows taskbar
 Show Windows' taskbar
 Show a running timer instead of the date
@@ -743,6 +757,7 @@ Try again
 Try another word, or another tab
 Turn auto-hide off
 Turn auto-hide on
+Turn it on in Settings, AI
 Turn off an app's banners in Windows to see it only here
 Turn on PixelPerch's taskbar to choose them here.
 Turn on location for desktop apps to see networks
@@ -768,6 +783,7 @@ Updates
 Updates come from the Microsoft Store
 Use PixelPerch's taskbar
 Use a date and time, such as 2026-12-31 15:00
+Used {}%
 VPN
 Version {}
 View account

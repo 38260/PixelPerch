@@ -1,0 +1,327 @@
+//! Read-only Magpie integration.
+//!
+//! The gateway on loopback answers `GET /v1/magpie/quotas` without a key.
+//! PixelPerch reads only the Codex five-hour window and never keeps account
+//! names or credentials.
+
+pub mod panel;
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use serde::Deserialize;
+
+const MAX_GATEWAY_FILE: u64 = 64 * 1024;
+const MAX_RESPONSE: usize = 512 * 1024;
+const MAX_HTTP: usize = MAX_RESPONSE + 16 * 1024;
+const CONNECT_TIMEOUT: Duration = Duration::from_millis(1500);
+const IO_TIMEOUT: Duration = Duration::from_millis(3000);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CodexQuota {
+    pub used_percent: f32,
+    pub resets_at: DateTime<Utc>,
+    pub read_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    NoMagpie,
+    BadAddress,
+    Unreachable,
+    Timeout,
+    Http(u16),
+    BadResponse,
+    NoCodex,
+    NoFiveHour,
+}
+
+fn gateway_file() -> Option<PathBuf> {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
+    Some(PathBuf::from(home).join(".config").join("magpie").join("gateway.json"))
+}
+
+fn parse_gateway_addr(text: &str) -> Option<SocketAddr> {
+    let text = text.trim();
+    if let Ok(addr) = text.parse::<SocketAddr>() {
+        return (addr.ip().is_loopback() && addr.port() != 0).then_some(addr);
+    }
+    let (host, port) = text.rsplit_once(':')?;
+    if !host.eq_ignore_ascii_case("localhost") {
+        return None;
+    }
+    let port = port.parse::<u16>().ok().filter(|p| *p != 0)?;
+    Some(SocketAddr::from(([127, 0, 0, 1], port)))
+}
+
+fn gateway_addr() -> Result<SocketAddr, Trouble> {
+    let path = gateway_file().ok_or(Trouble::NoMagpie)?;
+    let meta = std::fs::metadata(&path).map_err(|_| Trouble::NoMagpie)?;
+    if !meta.is_file() || meta.len() > MAX_GATEWAY_FILE {
+        return Err(Trouble::NoMagpie);
+    }
+    let bytes = std::fs::read(&path).map_err(|_| Trouble::NoMagpie)?;
+    #[derive(Deserialize)]
+    struct Gateway {
+        addr: String,
+    }
+    let file: Gateway = serde_json::from_slice(&bytes).map_err(|_| Trouble::BadAddress)?;
+    parse_gateway_addr(&file.addr).ok_or(Trouble::BadAddress)
+}
+
+/// Reads the current Codex quota from Magpie. No account email is returned.
+pub fn fetch() -> Result<CodexQuota, Trouble> {
+    let addr = gateway_addr()?;
+    fetch_from(addr)
+}
+
+fn fetch_from(addr: SocketAddr) -> Result<CodexQuota, Trouble> {
+    if !addr.ip().is_loopback() || addr.port() == 0 {
+        return Err(Trouble::BadAddress);
+    }
+    let mut stream = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::TimedOut {
+            Trouble::Timeout
+        } else {
+            Trouble::Unreachable
+        }
+    })?;
+    stream.set_read_timeout(Some(IO_TIMEOUT)).map_err(|_| Trouble::Unreachable)?;
+    stream.set_write_timeout(Some(IO_TIMEOUT)).map_err(|_| Trouble::Unreachable)?;
+    let request = format!(
+        "GET /v1/magpie/quotas HTTP/1.1\r\nHost: {}\r\nAccept: application/json\r\nUser-Agent: PixelPerch\r\nConnection: close\r\n\r\n",
+        addr
+    );
+    stream.write_all(request.as_bytes()).map_err(|e| {
+        if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) {
+            Trouble::Timeout
+        } else {
+            Trouble::Unreachable
+        }
+    })?;
+    stream.flush().map_err(|_| Trouble::Unreachable)?;
+    let mut raw = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                raw.extend_from_slice(&chunk[..n]);
+                if raw.len() > MAX_HTTP {
+                    return Err(Trouble::BadResponse);
+                }
+            }
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => {
+                return Err(Trouble::Timeout);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return Err(Trouble::Unreachable),
+        }
+    }
+    let body = parse_http_response(&raw)?;
+    parse_quota(&body)
+}
+
+fn parse_http_response(raw: &[u8]) -> Result<Vec<u8>, Trouble> {
+    let header_end = raw.windows(4).position(|w| w == b"\r\n\r\n").ok_or(Trouble::BadResponse)?;
+    let headers = String::from_utf8_lossy(&raw[..header_end]);
+    let mut lines = headers.split("\r\n");
+    let status = lines
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|code| code.parse::<u16>().ok())
+        .ok_or(Trouble::BadResponse)?;
+    if status != 200 {
+        return Err(Trouble::Http(status));
+    }
+    let mut content_length = None;
+    let mut chunked = false;
+    for line in lines {
+        let Some((name, value)) = line.split_once(':') else { continue };
+        let value = value.trim();
+        if name.eq_ignore_ascii_case("content-length") {
+            content_length = value.parse::<usize>().ok();
+        } else if name.eq_ignore_ascii_case("transfer-encoding")
+            && value.split(',').any(|part| part.trim().eq_ignore_ascii_case("chunked"))
+        {
+            chunked = true;
+        }
+    }
+    let rest = &raw[header_end + 4..];
+    let body = if chunked {
+        decode_chunked(rest).ok_or(Trouble::BadResponse)?
+    } else if let Some(length) = content_length {
+        if rest.len() < length {
+            return Err(Trouble::BadResponse);
+        }
+        rest[..length].to_vec()
+    } else {
+        rest.to_vec()
+    };
+    if body.len() > MAX_RESPONSE {
+        return Err(Trouble::BadResponse);
+    }
+    Ok(body)
+}
+
+fn decode_chunked(mut data: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    loop {
+        let line_end = data.windows(2).position(|w| w == b"\r\n")?;
+        let size_text = std::str::from_utf8(&data[..line_end]).ok()?.split(';').next()?.trim();
+        let size = usize::from_str_radix(size_text, 16).ok()?;
+        data = &data[line_end + 2..];
+        if size == 0 {
+            return Some(out);
+        }
+        if data.len() < size + 2 || &data[size..size + 2] != b"\r\n" {
+            return None;
+        }
+        out.extend_from_slice(&data[..size]);
+        if out.len() > MAX_RESPONSE {
+            return None;
+        }
+        data = &data[size + 2..];
+    }
+}
+
+#[derive(Deserialize)]
+struct Envelope {
+    data: Vec<Account>,
+}
+
+#[derive(Deserialize)]
+struct Account {
+    provider: String,
+    #[serde(default)]
+    last: bool,
+    #[serde(rename = "lastServedAt")]
+    last_served_at: Option<String>,
+    #[serde(rename = "readAt")]
+    read_at: Option<String>,
+    #[serde(default)]
+    windows: Vec<Window>,
+}
+
+#[derive(Deserialize)]
+struct Window {
+    name: String,
+    used: f64,
+    #[serde(rename = "resetsAt")]
+    resets_at: String,
+}
+
+fn parse_time(text: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(text).ok().map(|time| time.with_timezone(&Utc))
+}
+
+/// Parses the wrapper Magpie returns. When several Codex accounts exist, the
+/// one Magpie marks `last` wins, then the most recently served one.
+pub fn parse_quota(bytes: &[u8]) -> Result<CodexQuota, Trouble> {
+    let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| Trouble::BadResponse)?;
+    let mut accounts: Vec<Account> = envelope
+        .data
+        .into_iter()
+        .filter(|account| account.provider.eq_ignore_ascii_case("codex"))
+        .collect();
+    if accounts.is_empty() {
+        return Err(Trouble::NoCodex);
+    }
+    accounts.sort_by_key(|account| {
+        let served = account.last_served_at.as_deref().and_then(parse_time).map_or(0, |t| t.timestamp_millis());
+        (!account.last, -served)
+    });
+    let account = accounts.into_iter().next().ok_or(Trouble::NoCodex)?;
+    let window = account
+        .windows
+        .into_iter()
+        .find(|window| window.name.eq_ignore_ascii_case("5 hours"))
+        .ok_or(Trouble::NoFiveHour)?;
+    let resets_at = parse_time(&window.resets_at).ok_or(Trouble::BadResponse)?;
+    let read_at = account.read_at.as_deref().and_then(parse_time);
+    Ok(CodexQuota {
+        used_percent: window.used.clamp(0.0, 100.0) as f32,
+        resets_at,
+        read_at,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+
+    const SAMPLE: &str = r#"{"data":[
+        {"provider":"codex","last":false,"lastServedAt":"2026-12-30T10:00:00Z","readAt":"2026-12-31T07:50:00Z",
+         "windows":[{"name":"5 hours","used":80,"resetsAt":"2026-12-31T10:00:00Z"}]},
+        {"provider":"codex","last":true,"lastServedAt":"2026-12-31T07:55:00Z","readAt":"2026-12-31T07:55:01Z",
+         "windows":[{"name":"7 days","used":40,"resetsAt":"2027-01-06T09:50:53Z"},
+                    {"name":"5 hours","used":22,"resetsAt":"2026-12-31T17:01:07+08:00"}]},
+        {"provider":"other","windows":[]}
+    ]}"#;
+
+    #[test]
+    fn parses_the_wrapper_and_prefers_the_current_codex_account() {
+        let q = parse_quota(SAMPLE.as_bytes()).unwrap();
+        assert_eq!(q.used_percent, 22.0);
+        assert_eq!(q.resets_at.to_rfc3339(), "2026-12-31T09:01:07+00:00");
+        assert!(q.read_at.is_some());
+    }
+
+    #[test]
+    fn missing_accounts_and_windows_are_distinct_troubles() {
+        assert_eq!(parse_quota(br#"{"data":[]}"#), Err(Trouble::NoCodex));
+        assert_eq!(
+            parse_quota(br#"{"data":[{"provider":"codex","windows":[{"name":"7 days","used":1,"resetsAt":"2027-01-01T00:00:00Z"}]}]}"#),
+            Err(Trouble::NoFiveHour)
+        );
+        assert_eq!(parse_quota(b"not json"), Err(Trouble::BadResponse));
+    }
+
+    #[test]
+    fn only_loopback_gateway_addresses_are_accepted() {
+        assert_eq!(parse_gateway_addr("127.0.0.1:13425"), Some("127.0.0.1:13425".parse().unwrap()));
+        assert_eq!(parse_gateway_addr("localhost:13425"), Some("127.0.0.1:13425".parse().unwrap()));
+        assert_eq!(parse_gateway_addr("[::1]:13425"), Some("[::1]:13425".parse().unwrap()));
+        assert_eq!(parse_gateway_addr("192.168.1.2:13425"), None);
+        assert_eq!(parse_gateway_addr("0.0.0.0:13425"), None);
+        assert_eq!(parse_gateway_addr("127.0.0.1:0"), None);
+    }
+
+    #[test]
+    fn http_chunked_quota_answer_is_read_from_a_loopback_server() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (seen_tx, seen_rx) = mpsc::channel();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 4096];
+            let n = stream.read(&mut request).unwrap();
+            seen_tx.send(String::from_utf8_lossy(&request[..n]).to_string()).unwrap();
+            let body = SAMPLE.as_bytes();
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n",
+                body.len()
+            );
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(body).unwrap();
+            stream.write_all(b"\r\n0\r\n\r\n").unwrap();
+        });
+        let q = fetch_from(addr).unwrap();
+        server.join().unwrap();
+        assert_eq!(q.used_percent, 22.0);
+        let request = seen_rx.recv().unwrap();
+        assert!(request.starts_with("GET /v1/magpie/quotas HTTP/1.1\r\n"));
+        assert!(request.contains(&format!("Host: {addr}\r\n")));
+    }
+
+    #[test]
+    fn redirects_and_non_200_answers_are_not_followed() {
+        let raw = b"HTTP/1.1 302 Found\r\nLocation: http://192.168.1.2/\r\nContent-Length: 0\r\n\r\n";
+        assert_eq!(parse_http_response(raw), Err(Trouble::Http(302)));
+    }
+}

@@ -21,6 +21,7 @@ PC.
 | Notes and reminders you write | to show them and remind you | until you delete them; reminders until a week after their time |
 | The link of each calendar you follow | to show its events | until you remove it, always encrypted for your Windows account; the events are not saved |
 | Website icons for links in the AI tab, if you turn on "Fetch website icons" | to show a website's own icon instead of the generic page symbol | at most 64 files and 4 MB in `favicons`, until you clear the icon cache or delete the data folder |
+| The Codex five-hour quota from Magpie, if you turn on "Show Codex quota" | to show the reset time and percentage used in the Codex tab | not saved by PixelPerch; kept in memory until it closes |
 | Files you put on the shelf | to drag them out again | only where they are, not the files |
 | Screenshots you take, wallpapers you pick | to show and use them | until you delete them |
 | The last things you opened from Search, and from the dock's own Start and Search if you use them | to offer them again | the last 10 of each |
@@ -56,6 +57,10 @@ last five restores.
 As with any website, these services see your internet address, and their own
 privacy rules apply. Nothing is sold or given to anyone else.
 
+The Codex tab reads only Magpie's local gateway on `127.0.0.1` when "Show Codex
+quota" is on (off at first). PixelPerch sends no account name or credential.
+Magpie may ask Codex for a fresh reading, under Magpie's own privacy rules.
+
 Microsoft runs the Store and has
 [its own privacy statement](https://privacy.microsoft.com/privacystatement). It
 shows the maker of an app totals, such as how often it was installed or crashed,
@@ -71,6 +76,7 @@ but not who you are.
   security, Notifications.
 - Delete single entries or everything in each tab, or delete the data folder.
 - Turn off "Fetch website icons" in **Settings, AI** to stop new website requests, and use **Clear icon cache** there to remove the saved icons.
+- Turn off "Show Codex quota" in **Settings, AI** to stop PixelPerch reading the quota from Magpie.
 - Uninstalling the copy from the Store deletes its data, screenshots too: copy
   the ones you want to keep first. The one from GitHub asks whether to.
 

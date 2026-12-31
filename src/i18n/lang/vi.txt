@@ -901,3 +901,19 @@ Icons saved on this PC from website addresses	Biểu tượng từ địa chỉ 
 When on, only websites shown in the AI tab are contacted.	Khi bật, chỉ liên hệ các trang web hiển thị trong thẻ AI.
 Requests stay on each site's own address; icons are saved in data/favicons.	Yêu cầu chỉ đến địa chỉ của từng trang; biểu tượng được lưu trong data/favicons.
 Clear icon cache	Xóa bộ nhớ đệm biểu tượng
+5-hour quota	Hạn mức 5 giờ
+Can't read the Codex quota from Magpie	Không thể đọc hạn mức Codex từ Magpie
+Check Magpie's local gateway and refresh	Kiểm tra cổng Magpie cục bộ và làm mới
+Codex	Codex
+Magpie integration is off	Tích hợp Magpie đang tắt
+Magpie isn't running	Magpie không chạy
+No 5-hour Codex quota was found	Không tìm thấy hạn mức Codex 5 giờ
+Read the 5-hour Codex quota from Magpie on this PC	Đọc hạn mức Codex 5 giờ từ Magpie trên PC này
+Reading Codex quota…	Đang đọc hạn mức Codex…
+Refresh	Làm mới
+Reset at {}	Đặt lại lúc {}
+Reset time has passed	Đã qua giờ đặt lại
+Resets in {}	Đặt lại sau {}
+Show Codex quota	Hiển thị hạn mức Codex
+Turn it on in Settings, AI	Bật trong Cài đặt, AI
+Used {}%	Đã dùng {}%

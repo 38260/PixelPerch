@@ -901,3 +901,19 @@ Icons saved on this PC from website addresses	Ícones de endereços de sites sal
 When on, only websites shown in the AI tab are contacted.	Quando ativado, só sites exibidos na aba IA são contatados.
 Requests stay on each site's own address; icons are saved in data/favicons.	As solicitações ficam no endereço de cada site; os ícones são salvos em data/favicons.
 Clear icon cache	Limpar cache de ícones
+5-hour quota	Cota de 5 horas
+Can't read the Codex quota from Magpie	Não foi possível ler a cota do Codex no Magpie
+Check Magpie's local gateway and refresh	Verifique o gateway local do Magpie e atualize
+Codex	Codex
+Magpie integration is off	A integração com o Magpie está desativada
+Magpie isn't running	O Magpie não está em execução
+No 5-hour Codex quota was found	Nenhuma cota de 5 horas do Codex foi encontrada
+Read the 5-hour Codex quota from Magpie on this PC	Ler a cota de 5 horas do Codex no Magpie deste PC
+Reading Codex quota…	Lendo a cota do Codex…
+Refresh	Atualizar
+Reset at {}	Redefine às {}
+Reset time has passed	O horário de redefinição já passou
+Resets in {}	Redefine em {}
+Show Codex quota	Mostrar cota do Codex
+Turn it on in Settings, AI	Ative em Configurações, IA
+Used {}%	{}% usado

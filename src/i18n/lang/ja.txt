@@ -901,3 +901,19 @@ Icons saved on this PC from website addresses	この PC に保存されたウェ
 When on, only websites shown in the AI tab are contacted.	オンにすると、AI タブに表示されるウェブサイトにだけ接続します。
 Requests stay on each site's own address; icons are saved in data/favicons.	リクエストは各サイト自身のアドレス内に限られ、アイコンは data/favicons に保存されます。
 Clear icon cache	アイコン キャッシュを削除
+5-hour quota	5 時間のクォータ
+Can't read the Codex quota from Magpie	Magpie から Codex のクォータを読み取れません
+Check Magpie's local gateway and refresh	Magpie のローカル ゲートウェイを確認して更新してください
+Codex	Codex
+Magpie integration is off	Magpie 連携はオフです
+Magpie isn't running	Magpie は実行されていません
+No 5-hour Codex quota was found	Codex の 5 時間クォータが見つかりません
+Read the 5-hour Codex quota from Magpie on this PC	この PC の Magpie から Codex の 5 時間クォータを読み取る
+Reading Codex quota…	Codex のクォータを読み取り中…
+Refresh	更新
+Reset at {}	{} にリセット
+Reset time has passed	リセット時刻を過ぎました
+Resets in {}	{} 後にリセット
+Show Codex quota	Codex クォータを表示
+Turn it on in Settings, AI	設定、AI でオンにします
+Used {}%	{}% 使用

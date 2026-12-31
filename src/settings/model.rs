@@ -725,6 +725,11 @@ pub fn pages() -> Vec<Page> {
                     toggle("ai", "fetch_icons", |c| c.ai.fetch_icons),
                 ).apart(),
                 row(k!("Website icon cache"), k!("Icons saved on this PC from website addresses"), Control::AiFavicons),
+                row(
+                    k!("Show Codex quota"),
+                    k!("Read the 5-hour Codex quota from Magpie on this PC"),
+                    toggle("magpie", "enabled", |c| c.magpie.enabled),
+                ).apart(),
             ],
         },
         Page {

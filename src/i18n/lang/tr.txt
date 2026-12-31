@@ -901,3 +901,19 @@ Icons saved on this PC from website addresses	Bu bilgisayarda saklanan web adres
 When on, only websites shown in the AI tab are contacted.	Açıkken yalnızca yapay zekâ sekmesinde gösterilen sitelerle iletişim kurulur.
 Requests stay on each site's own address; icons are saved in data/favicons.	İstekler her sitenin kendi adresinde kalır; simgeler data/favicons içinde saklanır.
 Clear icon cache	Simge önbelleğini temizle
+5-hour quota	5 saatlik kota
+Can't read the Codex quota from Magpie	Codex kotası Magpie'den okunamadı
+Check Magpie's local gateway and refresh	Magpie'nin yerel ağ geçidini denetleyip yenileyin
+Codex	Codex
+Magpie integration is off	Magpie tümleştirmesi kapalı
+Magpie isn't running	Magpie çalışmıyor
+No 5-hour Codex quota was found	5 saatlik Codex kotası bulunamadı
+Read the 5-hour Codex quota from Magpie on this PC	Bu PC'de Codex'in 5 saatlik kotasını Magpie'den oku
+Reading Codex quota…	Codex kotası okunuyor…
+Refresh	Yenile
+Reset at {}	{} saatinde sıfırlanır
+Reset time has passed	Sıfırlama zamanı geçti
+Resets in {}	{} sonra sıfırlanır
+Show Codex quota	Codex kotasını göster
+Turn it on in Settings, AI	Ayarlar, Yapay zekâ bölümünde açın
+Used {}%	%{} kullanıldı

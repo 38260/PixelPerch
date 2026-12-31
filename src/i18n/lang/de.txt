@@ -901,3 +901,19 @@ Icons saved on this PC from website addresses	Auf diesem PC gespeicherte Website
 When on, only websites shown in the AI tab are contacted.	Wenn aktiv, werden nur im KI-Tab gezeigte Websites kontaktiert.
 Requests stay on each site's own address; icons are saved in data/favicons.	Anfragen bleiben auf der jeweiligen Website-Adresse; Symbole liegen in data/favicons.
 Clear icon cache	Symbolcache leeren
+5-hour quota	5-Stunden-Kontingent
+Can't read the Codex quota from Magpie	Codex-Kontingent kann nicht von Magpie gelesen werden
+Check Magpie's local gateway and refresh	Prüfe Magpies lokalen Gateway und aktualisiere
+Codex	Codex
+Magpie integration is off	Magpie-Integration ist aus
+Magpie isn't running	Magpie läuft nicht
+No 5-hour Codex quota was found	Kein 5-Stunden-Codex-Kontingent gefunden
+Read the 5-hour Codex quota from Magpie on this PC	Liest das 5-Stunden-Codex-Kontingent von Magpie auf diesem PC
+Reading Codex quota…	Codex-Kontingent wird gelesen…
+Refresh	Aktualisieren
+Reset at {}	Zurücksetzung um {}
+Reset time has passed	Zeitpunkt der Zurücksetzung ist erreicht
+Resets in {}	Zurücksetzung in {}
+Show Codex quota	Codex-Kontingent anzeigen
+Turn it on in Settings, AI	Aktiviere es in Einstellungen, KI
+Used {}%	{}% verwendet

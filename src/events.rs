@@ -111,6 +111,8 @@ pub enum AppEvent {
     SiteIcon { origin: String, epoch: u64, size: (u32, u32), pixels: Vec<u8> },
     /// The site had no usable same-origin icon, or the request was stopped.
     SiteIconUnavailable { origin: String, epoch: u64, retry: bool },
+    /// The Codex five-hour allowance read from Magpie on a background thread.
+    CodexQuota { generation: u64, result: Result<crate::magpie::CodexQuota, crate::magpie::Trouble> },
     /// Quick Controls state (only while that tab is open).
     Controls(crate::controls::service::ControlsState),
     /// A command picked from the dock's own menu (as from the tray icon's).

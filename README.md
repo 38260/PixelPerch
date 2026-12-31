@@ -154,7 +154,7 @@ Windows, or pick one in **Settings, General**.
 | | |
 |---|---|
 | **Music**: whatever plays on your PC, with a seek bar, volume and, if you like, synced lyrics, on the closed island too, where they can stay over maximised windows. When several apps have something playing, dots switch between them.<br>![Music](docs/pictures/music.png) | **Search** (Alt+Space): apps, settings and files. Windows' own tools such as Device Manager are found too, and an open app comes to the front. Paste a path, and Enter opens that file or folder. With nothing typed, the last 10 things you opened.<br>![Search](docs/pictures/search.png) |
-| **AI**: ChatGPT, Claude, Gemini and others, one click away in your browser. Drag the tiles into your own order, tick only the assistants you want in **Settings, AI**, and optionally let added websites show their own icon. Website icons are off at first and only use each site's own address.<br>![AI](docs/pictures/ai.png) | **Calendar**: the month, and reminders. Write "call mum 6pm", and the island tells you then.<br>![Calendar](docs/pictures/calendar.png) |
+| **AI**: ChatGPT, Claude, Gemini and others, one click away in your browser. Drag the tiles into your own order, tick only the assistants you want in **Settings, AI**, and optionally let added websites show their own icon. Website icons are off at first and only use each site's own address. A separate **Codex** tab can show the five-hour quota Magpie reads from Codex.<br>![AI](docs/pictures/ai.png) | **Calendar**: the month, and reminders. Write "call mum 6pm", and the island tells you then.<br>![Calendar](docs/pictures/calendar.png) |
 | **Notes**: write something down. It is saved by itself.<br>![Notes](docs/pictures/notes.png) | **File shelf**: drop files on the island, go to another folder or app, and drag them out again.<br>![File shelf](docs/pictures/shelf.png) |
 | **Widgets**: weather, your drives and a timer.<br>![Widgets](docs/pictures/widgets.png) | **Wallpapers**: sections such as Calm, Nature and Space, cut to your screen. "Daily" brings a new one every day.<br>![Wallpapers](docs/pictures/wallpapers.png) |
 | **Tools**: screenshots, and files into other formats.<br>![Tools](docs/pictures/tools.png) | **Task Manager**: what your PC is doing (the NPU too, if it has one), and an ✕ to end an app.<br>![Task Manager](docs/pictures/taskmgr.png) |
@@ -406,6 +406,12 @@ files is sent.
 As with any website, these services see your internet address. The whole
 [privacy page](PRIVACY.md) is short, too.
 
+With **Show Codex quota** on (off at first), PixelPerch reads the Codex
+five-hour window from Magpie's local gateway at `127.0.0.1`. PixelPerch sends
+no account name or credential and keeps only the percentage and reset time in
+memory. Magpie itself may ask Codex for a fresh reading; that request is made
+by Magpie under its own privacy rules.
+
 ## Your data
 
 A backup: **Settings, Data & about, Export** puts your settings, notes, tasks and
@@ -430,6 +436,7 @@ the Store has a folder of its own, which **Settings, Data & about** opens.
 | Reminders, until a week after their time | `reminders.json` |
 | The links of the calendars you follow, always encrypted (their events are not kept) | `calendars.json` |
 | Website icons, at most 64 files and 4 MB | `favicons\` |
+| Codex five-hour quota read from Magpie | not saved by PixelPerch; kept in memory while it runs |
 | Where the files on the shelf are, not the files themselves | `shelf.json` |
 | How long each app was in front and in the background, for two weeks unless you choose longer (up to 2 years) | `screentime.json`, and `screentime-older.json` for all but the last two weeks |
 | On how many days you opened the island, to ask you once for a star on GitHub (the copy from the Store: for a rating there) | `rating.json` |

@@ -20,6 +20,7 @@ mod kept;
 mod launch;
 mod layout;
 mod log;
+mod magpie;
 mod monitors;
 mod music;
 mod net;

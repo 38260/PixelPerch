@@ -458,6 +458,14 @@ it.
   lookup, failures wait five minutes, closing the tab or switch stops new
   requests, and Clear icon cache removes both disk and memory copies. Built-in
   brand marks and local app icons keep their existing paths.
+- **Codex quota comes from Magpie on loopback** (`[magpie] enabled`, off at
+  first). The Codex tab reads `GET /v1/magpie/quotas` from the gateway address
+  in `~/.config/magpie/gateway.json`, accepting only loopback addresses. It
+  selects the `last` Codex account and its `5 hours` window, keeps only the
+  percentage, reset time and read time in memory, and never stores the account
+  email or credentials. Requests happen only while the tab is open, at most
+  once a minute and on manual refresh. PixelPerch does not call Magpie's
+  page-only `/api/warm-now`; warm-up remains a separate feature.
 - **No Task Manager or File Explorer of our own** (owner, 2026-12-22). The
   island's Task Manager tab stays as it is; no full window replacing Windows'
   one, and no file manager replacing Explorer. Decline such pull requests.

@@ -901,3 +901,19 @@ Icons saved on this PC from website addresses	이 PC에 저장된 웹사이트 �
 When on, only websites shown in the AI tab are contacted.	켜면 AI 탭에 표시된 웹사이트에만 연결합니다.
 Requests stay on each site's own address; icons are saved in data/favicons.	요청은 각 사이트 자체 주소에만 머물며 아이콘은 data/favicons에 저장됩니다.
 Clear icon cache	아이콘 캐시 지우기
+5-hour quota	5시간 할당량
+Can't read the Codex quota from Magpie	Magpie에서 Codex 할당량을 읽을 수 없습니다
+Check Magpie's local gateway and refresh	Magpie의 로컬 게이트웨이를 확인하고 새로 고치세요
+Codex	Codex
+Magpie integration is off	Magpie 연동이 꺼져 있습니다
+Magpie isn't running	Magpie가 실행 중이 아닙니다
+No 5-hour Codex quota was found	Codex의 5시간 할당량을 찾지 못했습니다
+Read the 5-hour Codex quota from Magpie on this PC	이 PC의 Magpie에서 Codex의 5시간 할당량 읽기
+Reading Codex quota…	Codex 할당량을 읽는 중…
+Refresh	새로 고침
+Reset at {}	{}에 초기화
+Reset time has passed	초기화 시간이 지났습니다
+Resets in {}	{} 후 초기화
+Show Codex quota	Codex 할당량 표시
+Turn it on in Settings, AI	설정, AI에서 켜세요
+Used {}%	{}% 사용

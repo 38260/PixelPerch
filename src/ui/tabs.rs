@@ -183,7 +183,7 @@ mod tests {
     fn every_tab_has_a_short_label_and_a_full_height_hit_area() {
         use crate::panels::PanelId;
         let order: Vec<PanelId> = crate::config::PANELS.iter().filter_map(|n| PanelId::from_config_name(n)).collect();
-        assert_eq!(order.len(), 15);
+        assert_eq!(order.len(), 16);
         for id in &order {
             assert!(!id.tab_title().is_empty(), "{id:?}");
         }

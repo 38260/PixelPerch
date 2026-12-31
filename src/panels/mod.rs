@@ -14,6 +14,7 @@ use crate::ui::painter::Painter;
 pub enum PanelId {
     Music,
     Ai,
+    Codex,
     Calendar,
     Todo,
     Notes,
@@ -34,6 +35,7 @@ impl PanelId {
         match self {
             PanelId::Music => "music",
             PanelId::Ai => "ai",
+            PanelId::Codex => "codex",
             PanelId::Calendar => "calendar",
             PanelId::Todo => "todo",
             PanelId::Notes => "notes",
@@ -54,6 +56,7 @@ impl PanelId {
         match s.to_ascii_lowercase().as_str() {
             "music" => Some(PanelId::Music),
             "ai" => Some(PanelId::Ai),
+            "codex" => Some(PanelId::Codex),
             "calendar" => Some(PanelId::Calendar),
             "todo" => Some(PanelId::Todo),
             "notes" => Some(PanelId::Notes),
@@ -76,6 +79,7 @@ impl PanelId {
         match self {
             PanelId::Music => k!("Music"),
             PanelId::Ai => k!("AI"),
+            PanelId::Codex => k!("Codex"),
             PanelId::Calendar => k!("Calendar"),
             PanelId::Todo => k!("Todo"),
             PanelId::Notes => k!("Notes"),
@@ -97,6 +101,7 @@ impl PanelId {
         match self {
             PanelId::Music => '\u{E8D6}',
             PanelId::Ai => '\u{E99A}',
+            PanelId::Codex => '\u{E756}',
             PanelId::Calendar => '\u{E787}',
             PanelId::Todo => '\u{E73A}',
             PanelId::Notes => '\u{E70B}',
@@ -120,6 +125,7 @@ impl PanelId {
             PanelId::Music => k!("Music"),
             PanelId::Search => k!("Search"),
             PanelId::Ai => k!("AI"),
+            PanelId::Codex => k!("Codex"),
             PanelId::Calendar => k!("Agenda"),
             PanelId::Todo => k!("Todo"),
             PanelId::Notes => k!("Notes"),
@@ -195,6 +201,8 @@ pub trait Panel {
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>);
     fn on_action(&mut self, a: &Action, ctx: &mut Ctx) -> bool;
     fn on_event(&mut self, e: &AppEvent, ctx: &mut Ctx) -> bool;
+    /// A periodic tick while this panel is open and expanded.
+    fn on_tick(&mut self, _ctx: &mut Ctx) {}
     fn strip_indicator(&self) -> Option<StripIndicator> {
         None
     }

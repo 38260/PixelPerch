@@ -902,3 +902,19 @@ Icons saved on this PC from website addresses	סמלים של כתובות את�
 When on, only websites shown in the AI tab are contacted.	כאשר מופעל, נוצר קשר רק עם אתרים המוצגים בכרטיסיית AI.
 Requests stay on each site's own address; icons are saved in data/favicons.	הבקשות נשארות בכתובת של כל אתר; הסמלים נשמרים ב-data/favicons.
 Clear icon cache	ניקוי מטמון הסמלים
+5-hour quota	מכסת 5 שעות
+Can't read the Codex quota from Magpie	לא ניתן לקרוא את מכסת Codex מ-Magpie
+Check Magpie's local gateway and refresh	בדקו את שער Magpie המקומי ורעננו
+Codex	Codex
+Magpie integration is off	שילוב Magpie כבוי
+Magpie isn't running	Magpie אינו פועל
+No 5-hour Codex quota was found	לא נמצאה מכסת Codex של 5 שעות
+Read the 5-hour Codex quota from Magpie on this PC	קריאת מכסת Codex של 5 שעות מ-Magpie במחשב הזה
+Reading Codex quota…	קורא את מכסת Codex…
+Refresh	רענון
+Reset at {}	איפוס בשעה {}
+Reset time has passed	זמן האיפוס עבר
+Resets in {}	איפוס בעוד {}
+Show Codex quota	הצגת מכסת Codex
+Turn it on in Settings, AI	הפעילו אותו בהגדרות, AI
+Used {}%	{}% בשימוש
