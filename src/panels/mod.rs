@@ -112,6 +112,28 @@ impl PanelId {
             PanelId::Controls => '\u{E713}',
         }
     }
+
+    /// The short name under the tab's icon. It stays readable in a narrow
+    /// tab while the full `title` is used in Settings and panel headings.
+    pub fn tab_title(self) -> &'static str {
+        match self {
+            PanelId::Music => k!("Music"),
+            PanelId::Search => k!("Search"),
+            PanelId::Ai => k!("AI"),
+            PanelId::Calendar => k!("Agenda"),
+            PanelId::Todo => k!("Todo"),
+            PanelId::Notes => k!("Notes"),
+            PanelId::Widgets => k!("Widgets"),
+            PanelId::Wallpapers => k!("Walls"),
+            PanelId::Tools => k!("Tools"),
+            PanelId::Shelf => k!("Shelf"),
+            PanelId::TaskMgr => k!("Tasks"),
+            PanelId::ScreenTime => k!("Screen"),
+            PanelId::Clipboard => k!("Clip"),
+            PanelId::Notifications => k!("Alerts"),
+            PanelId::Controls => k!("Quick"),
+        }
+    }
 }
 
 /// Panels in config order; unknown names and duplicates are dropped.

@@ -889,3 +889,8 @@ New group	新しいグループ
 Rename	名前を変更
 That group no longer exists	そのグループはもうありません
 Ungrouped	未分類
+Agenda	予定
+Walls	壁紙
+Clip	クリップ
+Alerts	通知
+Shelf	シェルフ

@@ -203,6 +203,11 @@ saved preference returns on a taller screen.
 it from any app too. With two screens it can stay on the main one, on the other
 one, or follow the mouse.
 
+The open island's top row shows each tab's icon and a short name in the current
+language, so the functions are visible without opening them first. Long names
+shorten with an ellipsis in narrow windows, and the row keeps the selected
+marker, hover, wheel switching and drag-to-reorder behavior.
+
 **Drives** in Widgets open in File Explorer with a click.
 
 *The pictures are drawn by the app itself with made-up content.*

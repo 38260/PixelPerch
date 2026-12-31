@@ -889,3 +889,8 @@ New group	Yeni grup
 Rename	Yeniden adlandır
 That group no longer exists	Bu grup artık yok
 Ungrouped	Gruplanmamış
+Agenda	Ajanda
+Walls	Duvar kağıtları
+Clip	Kopya
+Alerts	Uyarılar
+Shelf	Raf

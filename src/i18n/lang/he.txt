@@ -890,3 +890,8 @@ New group	קבוצה חדשה
 Rename	שנה שם
 That group no longer exists	הקבוצה הזו כבר לא קיימת
 Ungrouped	ללא קבוצה
+Agenda	יומן
+Walls	רקעים
+Clip	לוח
+Alerts	התראות
+Shelf	מדף

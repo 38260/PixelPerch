@@ -889,3 +889,8 @@ New group	Nhóm mới
 Rename	Đổi tên
 That group no longer exists	Nhóm đó không còn tồn tại
 Ungrouped	Chưa phân nhóm
+Agenda	Lịch
+Walls	Hình nền
+Clip	Clipboard
+Alerts	Thông báo
+Shelf	Kệ

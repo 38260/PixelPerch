@@ -7,8 +7,11 @@ use crate::ui::hit::{Action, HitRegion};
 use crate::config::Rgba;
 use crate::ui::painter::{Align, Painter, TextStyle, mirror_x};
 
-pub const TAB_ROW_HEIGHT: f32 = 40.0;
+pub const TAB_ROW_HEIGHT: f32 = 56.0;
 const TAB_SIZE: f32 = 32.0;
+const TAB_ICON: f32 = 18.0;
+const TAB_LABEL_SIZE: f32 = 8.0;
+const TAB_DOT_Y: f32 = 45.0;
 /// The room between a tab's content and the island's sides and bottom.
 const PANEL_INSET: f32 = 16.0;
 const TAB_GAP: f32 = 4.0;
@@ -36,7 +39,7 @@ fn update_place(full: RectF, tabs: usize, word_w: f32) -> RectF {
     let free = row(full, tabs).0 - full.x - 14.0;
     let wide = word_w.max(UPDATE_W);
     let w = if free >= wide + 4.0 { wide } else { ARROW_W };
-    RectF { x: full.x + full.w - 14.0 - w, y: full.y + 11.0, w, h: 24.0 }
+    RectF { x: full.x + full.w - 14.0 - w, y: full.y + (TAB_ROW_HEIGHT - 24.0) / 2.0, w, h: 24.0 }
 }
 
 /// A new version can be put in place.
@@ -59,26 +62,28 @@ pub fn draw_update(p: &mut Painter, full: RectF, tabs: usize, hits: &mut Vec<Hit
 /// shoulders, and the content is mirrored with them.
 pub fn tab_dot_rect(full: RectF, tabs: usize, index: usize, mirrored: Option<f32>) -> RectF {
     let (left, step) = row(full, tabs);
-    let y = full.y + (TAB_ROW_HEIGHT - TAB_SIZE) / 2.0 + 4.0 + TAB_SIZE - 6.0;
+    let y = full.y + TAB_DOT_Y;
     let center = left + (index as f32 + 0.5) * step;
     let dot = RectF { x: center - 2.0, y, w: 4.0, h: 4.0 };
     mirrored.map_or(dot, |width| mirror_x(dot, width))
 }
 
-/// Draws tab icons centred in the top row (the active one bright; its dot is
-/// the compositor's, see `tab_dot_rect`) and returns the remaining area.
+/// Draws each tab's icon and short name in the top row (the active one
+/// bright; its dot is the compositor's, see `tab_dot_rect`) and returns the
+/// remaining area.
 pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelId, hits: &mut Vec<HitRegion>) -> RectF {
     let (mut x, step) = row(full, order.len());
-    let y = full.y + (TAB_ROW_HEIGHT - TAB_SIZE) / 2.0 + 4.0;
     let theme = p.theme.clone();
     for &id in order {
-        let r = RectF { x, y, w: step, h: TAB_SIZE };
+        let r = RectF { x, y: full.y + 2.0, w: step, h: TAB_ROW_HEIGHT - 4.0 };
         let selected = id == active;
         let color = if selected { theme.text } else { theme.subtext };
-        // The dot's room is below the icon, so the icon's middle is not the cell's.
-        let icon = RectF { h: TAB_SIZE - 6.0, ..r };
-        p.icon(id.glyph(), icon, 15.0, color);
+        let icon = RectF { x, y: full.y + 4.0, w: step, h: 20.0 };
+        p.icon(id.glyph(), icon, TAB_ICON, color);
         p.light_as(RectF { x: icon.x + 1.0, w: icon.w - 2.0, ..icon }, TAB_LIGHT_R);
+        let label = RectF { x: x + 1.0, y: full.y + 26.0, w: (step - 2.0).max(0.0), h: 14.0 };
+        let style = TextStyle { size: TAB_LABEL_SIZE, weight: if selected { 600 } else { 400 }, color, align: Align::Center, ..TextStyle::default() };
+        p.text(tr(id.tab_title()), label, &style);
         hits.push(HitRegion { rect: r, action: Action::SelectTab(id), drag: false });
         x += step;
     }
@@ -172,6 +177,44 @@ mod tests {
         let mut w = TabWheel::default();
         let _: i32 = (0..8).map(|_| w.turn(25)).sum();
         assert_eq!(w.turn(120), 1);
+    }
+
+    #[test]
+    fn every_tab_has_a_short_label_and_a_full_height_hit_area() {
+        use crate::panels::PanelId;
+        let order: Vec<PanelId> = crate::config::PANELS.iter().filter_map(|n| PanelId::from_config_name(n)).collect();
+        assert_eq!(order.len(), 15);
+        for id in &order {
+            assert!(!id.tab_title().is_empty(), "{id:?}");
+        }
+        let full = RectF { x: 0.0, y: 0.0, w: 520.0, h: TAB_ROW_HEIGHT };
+        let mut hits = Vec::new();
+        crate::ui::painter::shot::take("tabs-520", 520, TAB_ROW_HEIGHT as u32, |p| {
+            draw_tabs(p, full, &order, order[0], &mut hits);
+        });
+        assert_eq!(hits.len(), order.len());
+        assert!(hits.iter().all(|h| h.rect.h >= TAB_ROW_HEIGHT - 4.0));
+        assert!(hits.windows(2).all(|w| w[0].rect.x <= w[1].rect.x));
+        assert!(TAB_DOT_Y + 4.0 < TAB_ROW_HEIGHT, "the dot has room below the label");
+    }
+
+    #[test]
+    #[ignore = "pictures to look at"]
+    fn picture_tab_labels_in_three_languages_and_widths() {
+        use crate::i18n::{Lang, set};
+        use crate::panels::PanelId;
+        let order: Vec<PanelId> = crate::config::PANELS.iter().filter_map(|n| PanelId::from_config_name(n)).collect();
+        for (lang, code) in [(Lang::En, "en"), (Lang::ZhCn, "zh"), (Lang::He, "he")] {
+            set(lang);
+            for width in [520.0, 560.0, 800.0] {
+                let full = RectF { x: 0.0, y: 0.0, w: width, h: TAB_ROW_HEIGHT };
+                crate::ui::painter::shot::take(&format!("tabs-{code}-{width}"), width as u32, TAB_ROW_HEIGHT as u32, |p| {
+                    let mut hits = Vec::new();
+                    draw_tabs(p, full, &order, order[0], &mut hits);
+                });
+            }
+        }
+        set(Lang::En);
     }
 
     #[test]

@@ -889,3 +889,8 @@ New group	Neue Gruppe
 Rename	Umbenennen
 That group no longer exists	Diese Gruppe existiert nicht mehr
 Ungrouped	Ohne Gruppe
+Agenda	Termine
+Walls	Hintergründe
+Clip	Ablage
+Alerts	Hinweise
+Shelf	Ablage

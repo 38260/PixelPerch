@@ -889,3 +889,8 @@ New group	Nuevo grupo
 Rename	Cambiar nombre
 That group no longer exists	Ese grupo ya no existe
 Ungrouped	Sin grupo
+Agenda	Agenda
+Walls	Fondos
+Clip	Portapapeles
+Alerts	Avisos
+Shelf	Estante

@@ -889,3 +889,8 @@ New group	새 그룹
 Rename	이름 바꾸기
 That group no longer exists	해당 그룹이 더 이상 없습니다
 Ungrouped	그룹 없음
+Agenda	일정
+Walls	배경
+Clip	클립
+Alerts	알림
+Shelf	선반

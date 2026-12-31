@@ -65,6 +65,9 @@ To add a tab: a variant in `PanelId` (names, title, glyph), a line in
 `PANELS` (`config/mod.rs`), a `picture_` test, and the README. People who have a
 `panels` list of their own don't get a new tab from `PANELS`: add it to
 `LATER_PANELS` and raise `PANELS_VERSION`, and it is added to their list once.
+The open tab row draws each icon above `PanelId::tab_title`, a short translated
+name that fits the 520 DIP island. Longer names ellipsize, and `TAB_ROW_HEIGHT`
+reserves room for the icon, label and compositor dot.
 Settings lists every tab by itself.
 
 What a tab keeps goes through `kept.rs`: a JSON file written whole or not at

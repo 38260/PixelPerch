@@ -23,7 +23,9 @@ Add a task
 Add a task, e.g. Pay rent friday
 Add a time, like 6pm or tomorrow
 Add your own
+Agenda
 Airplane mode
+Alerts
 All
 All apps
 All day
@@ -93,6 +95,7 @@ Click here to rate it in the Microsoft Store
 Click one to show or hide it in the AI tab
 Click to add
 Clicking an item also pastes it where you were typing
+Clip
 Clipboard
 Clipboard history
 Clipboard history, screenshots and wallpapers
@@ -591,6 +594,7 @@ Settings and clipboard history live here
 Settings error
 Settings, notes, tasks and reminders in one file
 Shape
+Shelf
 Show Windows taskbar
 Show Windows' taskbar
 Show a running timer instead of the date
@@ -773,6 +777,7 @@ Volume, Wi-Fi and more in one click
 Wait for this one first
 Wallpaper
 Wallpapers
+Walls
 Weather
 Website
 Weekday

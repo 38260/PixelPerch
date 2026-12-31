@@ -889,3 +889,8 @@ New group	新增分組
 Rename	重新命名
 That group no longer exists	該分組已不存在
 Ungrouped	未分組
+Agenda	行程
+Walls	桌布
+Clip	剪貼
+Alerts	通知
+Shelf	檔案架

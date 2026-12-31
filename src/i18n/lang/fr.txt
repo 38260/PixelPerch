@@ -889,3 +889,8 @@ New group	Nouveau groupe
 Rename	Renommer
 That group no longer exists	Ce groupe n’existe plus
 Ungrouped	Sans groupe
+Agenda	Agenda
+Walls	Fonds
+Clip	Presse-papiers
+Alerts	Alertes
+Shelf	Étagère

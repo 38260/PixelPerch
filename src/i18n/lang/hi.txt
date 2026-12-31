@@ -889,3 +889,8 @@ New group	नया समूह
 Rename	नाम बदलें
 That group no longer exists	वह समूह अब मौजूद नहीं है
 Ungrouped	बिना समूह
+Agenda	एजेंडा
+Walls	वॉलपेपर
+Clip	क्लिप
+Alerts	अलर्ट
+Shelf	शेल्फ़

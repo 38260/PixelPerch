@@ -889,3 +889,8 @@ New group	Новая группа
 Rename	Переименовать
 That group no longer exists	Этой группы больше нет
 Ungrouped	Без группы
+Agenda	План
+Walls	Обои
+Clip	Буфер
+Alerts	Уведомления
+Shelf	Полка
