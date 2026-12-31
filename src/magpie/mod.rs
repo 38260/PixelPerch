@@ -208,19 +208,6 @@ struct Envelope {
 }
 
 #[derive(Deserialize)]
-struct Account {
-    provider: String,
-    #[serde(default)]
-    last: Option<bool>,
-    #[serde(rename = "lastServedAt")]
-    last_served_at: Option<String>,
-    #[serde(rename = "readAt")]
-    read_at: Option<String>,
-    #[serde(default)]
-    windows: Option<Vec<Value>>,
-}
-
-#[derive(Deserialize)]
 struct Window {
     name: String,
     used: f64,
@@ -237,16 +224,16 @@ fn parse_time(text: &str) -> Option<DateTime<Utc>> {
 pub fn parse_quota(bytes: &[u8]) -> Result<CodexQuota, Trouble> {
     let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| Trouble::BadResponse)?;
     let mut saw_codex = false;
-    let mut accounts: Vec<Account> = Vec::new();
+    let mut accounts: Vec<(bool, i64, Value)> = Vec::new();
     for value in envelope.data {
         let is_codex = value.get("provider").and_then(Value::as_str).is_some_and(|provider| provider.eq_ignore_ascii_case("codex"));
         if !is_codex {
             continue;
         }
         saw_codex = true;
-        if let Ok(account) = serde_json::from_value(value) {
-            accounts.push(account);
-        }
+        let last = value.get("last").and_then(Value::as_bool).unwrap_or(false);
+        let served = value.get("lastServedAt").and_then(Value::as_str).and_then(parse_time).map_or(0, |t| t.timestamp_millis());
+        accounts.push((last, served, value));
     }
     if !saw_codex {
         return Err(Trouble::NoCodex);
@@ -254,18 +241,19 @@ pub fn parse_quota(bytes: &[u8]) -> Result<CodexQuota, Trouble> {
     if accounts.is_empty() {
         return Err(Trouble::BadResponse);
     }
-    accounts.sort_by_key(|account| {
-        let served = account.last_served_at.as_deref().and_then(parse_time).map_or(0, |t| t.timestamp_millis());
-        (!account.last.unwrap_or(false), -served)
-    });
-    let account = accounts.into_iter().next().ok_or(Trouble::NoCodex)?;
-    let windows = account.windows.unwrap_or_default();
+    accounts.sort_by_key(|(last, served, _)| (!*last, -*served));
+    let account = accounts.into_iter().next().map(|(_, _, value)| value).ok_or(Trouble::NoCodex)?;
+    let windows = match account.get("windows") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(windows)) => windows.clone(),
+        Some(_) => return Err(Trouble::BadResponse),
+    };
     let Some(value) = windows.iter().find(|window| window.get("name").and_then(Value::as_str).is_some_and(|name| name.eq_ignore_ascii_case("5 hours"))) else {
         return Err(Trouble::NoFiveHour);
     };
     let window: Window = serde_json::from_value(value.clone()).map_err(|_| Trouble::BadResponse)?;
     let resets_at = parse_time(&window.resets_at).ok_or(Trouble::BadResponse)?;
-    let read_at = account.read_at.as_deref().and_then(parse_time);
+    let read_at = account.get("readAt").and_then(Value::as_str).and_then(parse_time);
     Ok(CodexQuota {
         remaining_percent: (100.0 - window.used.clamp(0.0, 100.0)) as f32,
         resets_at,
@@ -312,6 +300,24 @@ mod tests {
         assert_eq!(q.remaining_percent, 11.0);
         assert_eq!(q.resets_at.to_rfc3339(), "2026-12-31T09:01:07+00:00");
         assert_eq!(q.read_at.unwrap().to_rfc3339(), "2026-12-31T08:31:51.343838900+00:00");
+    }
+
+    #[test]
+    fn malformed_metadata_does_not_switch_to_another_codex_account() {
+        let data = br#"{"data":[
+            {"provider":"codex","last":true,"readAt":123,"lastServedAt":456,
+             "windows":[{"name":"5 hours","used":99,"resetsAt":"2030-01-01T00:00:00Z"}]},
+            {"provider":"codex","last":false,
+             "windows":[{"name":"5 hours","used":10,"resetsAt":"2030-01-01T00:00:00Z"}]}
+        ]}"#;
+        let q = parse_quota(data).expect("the current account is still usable");
+        assert_eq!(q.remaining_percent, 1.0);
+
+        let malformed_current = br#"{"data":[
+            {"provider":"codex","last":true,"windows":"bad"},
+            {"provider":"codex","last":false,"windows":[{"name":"5 hours","used":10,"resetsAt":"2030-01-01T00:00:00Z"}]}
+        ]}"#;
+        assert_eq!(parse_quota(malformed_current), Err(Trouble::BadResponse));
     }
 
     #[test]
