@@ -9,7 +9,7 @@ pub mod panel;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -20,6 +20,7 @@ const MAX_RESPONSE: usize = 512 * 1024;
 const MAX_HTTP: usize = MAX_RESPONSE + 16 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(1500);
 const IO_TIMEOUT: Duration = Duration::from_millis(3000);
+const TOTAL_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CodexQuota {
@@ -80,18 +81,26 @@ pub fn fetch() -> Result<CodexQuota, Trouble> {
 }
 
 fn fetch_from(addr: SocketAddr) -> Result<CodexQuota, Trouble> {
+    fetch_from_with_timeout(addr, TOTAL_TIMEOUT)
+}
+
+fn fetch_from_with_timeout(addr: SocketAddr, total: Duration) -> Result<CodexQuota, Trouble> {
     if !addr.ip().is_loopback() || addr.port() == 0 {
         return Err(Trouble::BadAddress);
     }
-    let mut stream = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT).map_err(|e| {
+    let started = Instant::now();
+    let remaining = || total.checked_sub(started.elapsed()).filter(|left| !left.is_zero());
+    let connect_timeout = remaining().ok_or(Trouble::Timeout)?;
+    let mut stream = TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT.min(connect_timeout)).map_err(|e| {
         if e.kind() == std::io::ErrorKind::TimedOut {
             Trouble::Timeout
         } else {
             Trouble::Unreachable
         }
     })?;
-    stream.set_read_timeout(Some(IO_TIMEOUT)).map_err(|_| Trouble::Unreachable)?;
-    stream.set_write_timeout(Some(IO_TIMEOUT)).map_err(|_| Trouble::Unreachable)?;
+    let io_timeout = remaining().ok_or(Trouble::Timeout)?;
+    stream.set_read_timeout(Some(IO_TIMEOUT.min(io_timeout))).map_err(|_| Trouble::Unreachable)?;
+    stream.set_write_timeout(Some(IO_TIMEOUT.min(io_timeout))).map_err(|_| Trouble::Unreachable)?;
     let request = format!(
         "GET /v1/magpie/quotas HTTP/1.1\r\nHost: {}\r\nAccept: application/json\r\nUser-Agent: PixelPerch\r\nConnection: close\r\n\r\n",
         addr
@@ -107,6 +116,9 @@ fn fetch_from(addr: SocketAddr) -> Result<CodexQuota, Trouble> {
     let mut raw = Vec::new();
     let mut chunk = [0u8; 8192];
     loop {
+        if remaining().is_none() {
+            return Err(Trouble::Timeout);
+        }
         match stream.read(&mut chunk) {
             Ok(0) => break,
             Ok(n) => {
@@ -178,14 +190,12 @@ fn decode_chunked(mut data: &[u8]) -> Option<Vec<u8>> {
         if size == 0 {
             return Some(out);
         }
-        if data.len() < size + 2 || &data[size..size + 2] != b"\r\n" {
+        let needed = size.checked_add(2)?;
+        if size > MAX_RESPONSE - out.len() || data.len() < needed || &data[size..needed] != b"\r\n" {
             return None;
         }
         out.extend_from_slice(&data[..size]);
-        if out.len() > MAX_RESPONSE {
-            return None;
-        }
-        data = &data[size + 2..];
+        data = &data[needed..];
     }
 }
 
@@ -352,6 +362,33 @@ mod tests {
     fn redirects_and_non_200_answers_are_not_followed() {
         let raw = b"HTTP/1.1 302 Found\r\nLocation: http://192.168.1.2/\r\nContent-Length: 0\r\n\r\n";
         assert_eq!(parse_http_response(raw), Err(Trouble::Http(302)));
+    }
+
+    #[test]
+    fn oversized_chunk_lengths_are_rejected_without_overflow() {
+        assert_eq!(decode_chunked(b"ffffffffffffffff\r\n"), None);
+        assert_eq!(decode_chunked(b"200000\r\n"), None);
+    }
+
+    #[test]
+    fn a_slow_drip_response_hits_the_total_request_deadline() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 4096];
+            let _ = stream.read(&mut request).unwrap();
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n");
+            for _ in 0..20 {
+                if stream.write_all(b" ").is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let result = fetch_from_with_timeout(addr, Duration::from_millis(120));
+        assert_eq!(result, Err(Trouble::Timeout));
+        server.join().unwrap();
     }
 
     #[test]

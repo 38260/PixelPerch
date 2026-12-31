@@ -26,6 +26,7 @@ pub enum CodexAction {
     Refresh,
 }
 
+#[derive(Debug, PartialEq)]
 enum State {
     Disabled,
     Loading,
@@ -174,6 +175,28 @@ impl CodexPanel {
     fn refresh_automatic(&mut self, ctx: &mut Ctx) {
         self.refresh(ctx, false);
     }
+
+    fn accept_quota(&mut self, generation: u64, result: Result<CodexQuota, Trouble>) -> bool {
+        if generation != self.generation {
+            return false;
+        }
+        self.waiting = false;
+        if !self.enabled {
+            self.state = State::Disabled;
+        } else {
+            self.state = match result {
+                Ok(q) => {
+                    self.failures = 0;
+                    State::Ready(q)
+                }
+                Err(t) => {
+                    self.failures = self.failures.saturating_add(1);
+                    State::Error(t)
+                }
+            };
+        }
+        true
+    }
 }
 
 impl Panel for CodexPanel {
@@ -290,24 +313,7 @@ impl Panel for CodexPanel {
                 }
                 true
             }
-            AppEvent::CodexQuota { generation, result } if *generation == self.generation => {
-                self.waiting = false;
-                if !self.enabled {
-                    self.state = State::Disabled;
-                } else {
-                    self.state = match result {
-                        Ok(q) => {
-                            self.failures = 0;
-                            State::Ready(q.clone())
-                        }
-                        Err(t) => {
-                            self.failures = self.failures.saturating_add(1);
-                            State::Error(*t)
-                        }
-                    };
-                }
-                true
-            }
+            AppEvent::CodexQuota { generation, result } => self.accept_quota(*generation, result.clone()),
             _ => false,
         }
     }
@@ -406,5 +412,24 @@ mod tests {
             panel.draw(p, area, &mut hits);
         });
         assert!(hits.iter().all(|hit| hit.rect.y + hit.rect.h <= area.h));
+    }
+
+    #[test]
+    fn responses_from_an_older_generation_are_ignored() {
+        let reset = Utc::now() + chrono::Duration::minutes(30);
+        let current = CodexQuota { used_percent: 42.0, resets_at: reset, read_at: None };
+        let mut panel = CodexPanel {
+            enabled: true,
+            waiting: true,
+            generation: 5,
+            state: State::Ready(current.clone()),
+            ..CodexPanel::default()
+        };
+        assert!(!panel.accept_quota(4, Err(Trouble::Unreachable)));
+        assert!(panel.waiting);
+        assert_eq!(panel.state, State::Ready(current));
+        assert!(panel.accept_quota(5, Ok(CodexQuota { used_percent: 60.0, resets_at: reset, read_at: None })));
+        assert!(!panel.waiting);
+        assert!(matches!(panel.state, State::Ready(ref quota) if quota.used_percent == 60.0));
     }
 }
