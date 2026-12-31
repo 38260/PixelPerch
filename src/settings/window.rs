@@ -764,6 +764,7 @@ impl Win {
             WM_REDRAW_NOW => self.redraw(),
             WM_TRAY_NOW => {
                 if self.look_at_tray() {
+                    self.view.reveal_highlight();
                     self.view.clamp_scroll();
                     self.redraw();
                 }
@@ -1173,6 +1174,7 @@ impl Win {
 
     fn after_page_change(&mut self, page: usize) {
         self.look_at_tray();
+        self.view.reveal_highlight();
         if self.view.pages[page].rows.iter().any(|row| matches!(row.control, Control::AiAdd)) {
             // What was installed since is found too.
             apps::look_again();
@@ -1457,14 +1459,25 @@ impl View {
         self.prepare_page(hit.page);
         self.highlight = None;
         if let Some(row) = hit.row {
-            let heights = self.row_heights();
-            let (ys, _) = stack(&heights, &cards(&self.pages[self.page].rows));
-            let y = Self::preview_room(&self.pages[self.page]) + ys[row];
-            let h = heights[row];
-            let view_h = (self.size.1 - TOP).max(1.0);
-            self.scroll = (y + h + BOTTOM_ROOM / 2.0 - view_h).max(0.0).min(y);
             self.highlight = Some((self.page, row, Instant::now()));
         }
+        self.clamp_scroll();
+        self.reveal_highlight();
+    }
+
+    /// Keeps the highlighted search result on screen after its page's rows
+    /// change height, such as when the tray icons finish loading.
+    fn reveal_highlight(&mut self) {
+        let Some((page, row, _)) = self.highlight else { return };
+        if page != self.page || self.search_active() || self.notes.is_some() {
+            return;
+        }
+        let heights = self.row_heights();
+        let Some(&height) = heights.get(row) else { return };
+        let (ys, _) = stack(&heights, &cards(&self.pages[page].rows));
+        let y = Self::preview_room(&self.pages[page]) + ys[row];
+        let view_h = (self.size.1 - TOP).max(1.0);
+        self.scroll = (y + height + BOTTOM_ROOM / 2.0 - view_h).max(0.0).min(y);
         self.clamp_scroll();
     }
 
@@ -2922,6 +2935,29 @@ mod tests {
         // A press on Chat brings it back, and nothing is kept for it any more.
         let Hit::Tray(h) = &hits[0].1 else { panic!("{:?}", hits[0].1) };
         assert_eq!(h.lists(&v.cfg.taskbar), (vec!["vpn.exe|1".to_string()], vec![]));
+    }
+
+    #[test]
+    fn tray_load_keeps_the_search_target_visible() {
+        use super::super::tray::tests::app;
+        let mut v = view("Data & about", Pointer::default());
+        v.size = (780.0, 520.0);
+        v.cfg.taskbar.enabled = true;
+        v.search.text = "Unread badges".into();
+        v.search_changed();
+        let hit = v
+            .search_hits()
+            .into_iter()
+            .find(|hit| hit.row.is_some() && v.pages[hit.page].title == "Taskbar")
+            .expect("Taskbar search result");
+        let row = hit.row.unwrap();
+        v.open_search_hit(hit);
+        v.tray = (1..=5).map(|i| app(&format!("test{i}.exe|1"), "Fake", None, true)).collect();
+        v.reveal_highlight();
+        let heights = v.row_heights();
+        let (ys, _) = stack(&heights, &cards(&v.pages[v.page].rows));
+        let top = TOP + View::preview_room(&v.pages[v.page]) + ys[row] - v.scroll;
+        assert!(top >= TOP && top + heights[row] <= v.size.1 + 0.01, "target at {top}..{}", top + heights[row]);
     }
 
     #[test]
