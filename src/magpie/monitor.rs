@@ -189,21 +189,28 @@ fn load_cache() -> Option<(CodexQuota, Duration)> {
     read_saved_at(&cache_path(), Utc::now().timestamp_millis())
 }
 
+#[cfg(test)]
+fn load_cache() -> Option<(CodexQuota, Duration)> {
+    None
+}
+
 #[cfg(not(test))]
 fn clear_cache_file() {
     let _ = std::fs::remove_file(cache_path());
 }
 
 impl Monitor {
-    #[cfg_attr(test, allow(unused_mut))]
-    fn initial() -> Self {
+    fn from_cache(saved: Option<(CodexQuota, Duration)>, now: Instant) -> Self {
         let mut monitor = Self::default();
-        #[cfg(not(test))]
-        if let Some((quota, remaining)) = load_cache() {
+        if let Some((quota, remaining)) = saved {
             monitor.state = QuotaState::Ready(quota);
-            monitor.cache_until = Some(Instant::now() + remaining);
+            monitor.cache_until = Some(now + remaining);
         }
         monitor
+    }
+
+    fn initial() -> Self {
+        Self::from_cache(load_cache(), Instant::now())
     }
 
     fn active(&self) -> bool {
@@ -237,12 +244,18 @@ impl Monitor {
         });
         if let Err(e) = spawned {
             log::debug(&format!("magpie quota thread failed: {e}"));
-            self.waiting = false;
-            self.failures = self.failures.saturating_add(1);
-            self.cache_until = None;
-            self.state = QuotaState::Error(Trouble::Unreachable);
+            self.record_failure(Trouble::Unreachable);
         }
         true
+    }
+
+    fn record_failure(&mut self, trouble: Trouble) {
+        self.waiting = false;
+        self.failures = self.failures.saturating_add(1);
+        self.cache_until = None;
+        #[cfg(not(test))]
+        clear_cache_file();
+        self.state = QuotaState::Error(trouble);
     }
 
     fn configure(&mut self, enabled: bool, component: bool, tx: &EventSender) {
@@ -297,7 +310,7 @@ impl Monitor {
         if !self.enabled {
             self.state = QuotaState::Disabled;
         } else {
-            self.state = match result {
+            match result {
                 Ok(quota) => {
                     self.failures = 0;
                     let now_utc = Utc::now();
@@ -306,15 +319,10 @@ impl Monitor {
                     if !write_saved_at(&cache_path(), &quota, now_utc) {
                         log::debug("magpie quota cache could not be saved");
                     }
-                    QuotaState::Ready(quota)
+                    self.state = QuotaState::Ready(quota);
                 }
-                Err(trouble) => {
-                    self.failures = self.failures.saturating_add(1);
-                    #[cfg(not(test))]
-                    clear_cache_file();
-                    QuotaState::Error(trouble)
-                }
-            };
+                Err(trouble) => self.record_failure(trouble),
+            }
         }
         true
     }
@@ -407,6 +415,24 @@ mod tests {
             now + Duration::from_secs(10),
             &monitor.state,
             monitor.failures,
+        ));
+    }
+
+    #[test]
+    fn a_saved_quota_restores_the_monitor_state_and_deadline() {
+        let now = Instant::now();
+        let reset = Utc::now() + chrono::Duration::hours(3);
+        let quota = CodexQuota { remaining_percent: 67.0, resets_at: reset, read_at: None };
+        let monitor = Monitor::from_cache(Some((quota.clone(), Duration::from_secs(2 * 60 * 60))), now);
+        assert_eq!(monitor.state, QuotaState::Ready(quota));
+        assert_eq!(monitor.cache_until, Some(now + Duration::from_secs(2 * 60 * 60)));
+        assert!(!automatic_due(None, monitor.cache_until, now + Duration::from_secs(60), &monitor.state, 0));
+        assert!(automatic_due(
+            None,
+            monitor.cache_until,
+            now + Duration::from_secs(2 * 60 * 60),
+            &monitor.state,
+            0
         ));
     }
 
@@ -532,6 +558,27 @@ mod tests {
         monitor.waiting = true;
         assert!(monitor.accept(3, Err(Trouble::Unreachable)));
         assert!(monitor.cache_until.is_none());
+        assert_eq!(monitor.state, QuotaState::Error(Trouble::Unreachable));
+    }
+
+    #[test]
+    fn a_worker_start_failure_discards_the_cache_like_a_request_failure() {
+        let now = Instant::now();
+        let mut monitor = Monitor {
+            enabled: true,
+            waiting: true,
+            cache_until: Some(now + Duration::from_secs(60)),
+            state: QuotaState::Ready(CodexQuota {
+                remaining_percent: 70.0,
+                resets_at: Utc::now() + chrono::Duration::hours(1),
+                read_at: None,
+            }),
+            ..Monitor::default()
+        };
+        monitor.record_failure(Trouble::Unreachable);
+        assert!(!monitor.waiting);
+        assert!(monitor.cache_until.is_none());
+        assert_eq!(monitor.failures, 1);
         assert_eq!(monitor.state, QuotaState::Error(Trouble::Unreachable));
     }
 
