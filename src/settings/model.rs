@@ -991,9 +991,10 @@ mod tests {
     #[test]
     fn rows_are_grouped_into_cards() {
         assert_eq!(cards_of("General"), [0..3, 3..4, 4..10, 10..11]);
-        // The preview and theme cards stand alone; collapsed content,
-        // collapsed appearance, playing options and open geometry follow.
-        assert_eq!(cards_of("Appearance"), [0..1, 1..5, 5..6, 6..10, 10..16, 16..21, 21..22, 22..25]);
+        // The preview, component and theme cards stand alone; collapsed
+        // content, collapsed appearance, playing options and open geometry
+        // follow.
+        assert_eq!(cards_of("Appearance"), [0..1, 1..5, 5..6, 6..10, 10..11, 11..17, 17..22, 22..23, 23..26]);
         let behaviour = cards_of("Behaviour");
         assert_eq!((behaviour.len(), behaviour[0].clone()), (1, 0..5));
         assert_eq!(cards_of("Data & about"), [0..1, 1..2, 2..3]);
