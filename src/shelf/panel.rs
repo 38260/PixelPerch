@@ -121,6 +121,16 @@ fn group_message(e: GroupError) -> &'static str {
     }
 }
 
+fn group_edit_field(target: Option<u32>, name: String) -> Field {
+    let mut field = Field::with_room(GROUP_NAME_MAX);
+    field.text = name;
+    if target.is_some() {
+        // Renaming starts with the old name selected, so typing replaces it.
+        field.on_char('\u{1}', windows::Win32::Foundation::HWND::default());
+    }
+    field
+}
+
 /// Where to drop to keep files, and to convert them.
 fn zones(area: RectF, convert: bool) -> (RectF, Option<RectF>) {
     if !convert {
@@ -389,12 +399,7 @@ impl ShelfPanel {
 
     fn start_group_edit(&mut self, target: Option<u32>, ctx: &mut Ctx) {
         let name = target.and_then(|id| self.groups.iter().find(|g| g.id == id).map(|g| g.name.clone())).unwrap_or_default();
-        let mut field = Field::with_room(GROUP_NAME_MAX);
-        field.text = name;
-        if target.is_some() {
-            // Renaming starts with the old name selected, so typing replaces it.
-            field.on_char('\u{1}', ctx.hwnd);
-        }
+        let mut field = group_edit_field(target, name);
         field.focus(ctx.hwnd);
         self.group_edit = Some(GroupEdit { target, field });
         self.trouble = None;
@@ -807,6 +812,17 @@ mod tests {
         assert_eq!(again.items, s.items);
         assert_eq!(again.groups, s.groups);
         std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn renaming_a_group_starts_with_the_old_name_selected() {
+        let mut field = group_edit_field(Some(1), "Course".into());
+        assert!(field.all_selected());
+        field.on_char('S', windows::Win32::Foundation::HWND::default());
+        assert_eq!(field.text, "S", "typing replaces the old name");
+        let fresh = group_edit_field(None, String::new());
+        assert!(!fresh.all_selected());
+        assert!(fresh.text.is_empty());
     }
 
     #[test]
