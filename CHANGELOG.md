@@ -2,6 +2,26 @@
 
 What changed in each version of PixelPerch, newest first: the notes of each release on GitHub. The app shows them in Settings, Data & about, What's new.
 
+# 1.5.0 (2026-12-31)
+
+**This update adds a Codex quota view, optional website icons, and more ways to make the island yours.**
+
+## New
+- **Codex 5-hour quota**: turn on **Settings, AI, Show Codex quota** to see the reset time, remaining time, percentage used and a progress bar in the new **Codex** tab. It reads only Magpie's local gateway on this PC and is off at first.
+- **AI website icons**: **Settings, AI, Fetch website icons** is off at first. When on, PixelPerch fetches icons only from each added website's own address and keeps a bounded local cache.
+- **Closed-island customization**: choose the contents and appearance of the closed island, preview idle, unread, timer and music states, and restore only the closed-island defaults.
+- **File shelf groups**: create groups, move cards between them, reorder inside a group, rename groups, and roll back failed saves. Original files stay where they are.
+- **Todo editing**: edit titles, due times and completion independently. The automatic time-recognition switch can keep the full text as typed.
+- **Settings search**: search translated page names and rows, jump to a result, and scroll the settings sidebar independently.
+- **Tab names**: every island tab now shows a short functional name under its icon, with narrow-width ellipsis and right-to-left support.
+- **Notification controls**: adjustable notification popup time, unread IDs that follow Windows' current notifications, merged unread and calendar indicators, and hovering unread notifications opens the Notifications tab.
+- **Top gap**: type values above the old slider limit while keeping the island inside the current screen.
+
+## Fixes
+- Invalid top-gap input now clears its validation message when cancelled.
+- Pure-colour closed backgrounds disable the opacity slider without losing its saved value.
+- Renaming a shelf group selects the old name for immediate replacement.
+
 # 1.4.2 (2026-12-28)
 
 **PixelPerch now has its own Start, Search and Alt+Tab.** All three are off at first: switch on what you like, and Windows' own come back with the same switch.
