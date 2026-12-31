@@ -461,6 +461,7 @@ fn draw_live_title_and_clock(p: &mut Painter, full: RectF, l: &crate::panels::Li
 /// The unread count on the closed island (#73): small, in the accent colour.
 const STRIP_BADGE_H: f32 = 13.0;
 const STRIP_BADGE_TEXT: f32 = 8.5;
+const STRIP_BADGE_GAP: f32 = 2.0;
 /// Dark text on the accent, as on the island's accent buttons.
 const STRIP_BADGE_INK: crate::config::Rgba = crate::config::Rgba(0x10, 0x10, 0x12, 0xFF);
 
@@ -474,24 +475,40 @@ fn strip_badge_style() -> TextStyle {
     TextStyle { size: STRIP_BADGE_TEXT, weight: 700, color: STRIP_BADGE_INK, align: Align::Center, ..TextStyle::default() }
 }
 
-/// How wide an indicator is drawn: `glyph_w` for a glyph, else its badge.
-fn indicator_width(p: &mut Painter, ind: &crate::panels::StripIndicator, glyph_w: f32) -> f32 {
-    match &ind.badge {
-        Some(n) => strip_badge_rect(0.0, 0.0, p.text_width(n, &strip_badge_style()).ceil()).w,
-        None => glyph_w,
-    }
+fn indicator_badge_width(p: &mut Painter, ind: &crate::panels::StripIndicator) -> Option<f32> {
+    ind.badge.as_ref().map(|count| {
+        strip_badge_rect(0.0, 0.0, p.text_width(count, &strip_badge_style()).ceil()).w
+    })
 }
 
-/// An indicator in `slot`: its glyph at `size`, or its count as a badge.
+/// How wide an indicator is drawn: its glyph plus an optional count badge.
+fn indicator_width(p: &mut Painter, ind: &crate::panels::StripIndicator, glyph_w: f32) -> f32 {
+    glyph_w + indicator_badge_width(p, ind).map_or(0.0, |badge| STRIP_BADGE_GAP + badge)
+}
+
+fn indicator_layout(
+    p: &mut Painter,
+    ind: &crate::panels::StripIndicator,
+    slot: RectF,
+) -> (RectF, Option<RectF>) {
+    let badge_w = indicator_badge_width(p, ind);
+    let icon_w = badge_w.map_or(slot.w, |badge| (slot.w - STRIP_BADGE_GAP - badge).max(0.0));
+    let icon = RectF { w: icon_w, ..slot };
+    let badge = ind.badge.as_ref().map(|count| {
+        let text_w = p.text_width(count, &strip_badge_style()).ceil();
+        strip_badge_rect(icon.x + icon.w + STRIP_BADGE_GAP, slot.y + slot.h / 2.0, text_w)
+    });
+    (icon, badge)
+}
+
+/// An indicator in `slot`: its glyph at `size`, followed by its count badge.
 fn draw_indicator(p: &mut Painter, ind: &crate::panels::StripIndicator, slot: RectF, size: f32, accent: crate::config::Rgba) {
-    match &ind.badge {
-        Some(n) => {
-            let st = strip_badge_style();
-            let r = strip_badge_rect(slot.x, slot.y + slot.h / 2.0, p.text_width(n, &st).ceil());
-            p.round_rect(r, STRIP_BADGE_H / 2.0, accent);
-            p.text(n, r, &st);
-        }
-        None => p.icon(ind.glyph, slot, size, ind.color),
+    let (icon, badge) = indicator_layout(p, ind, slot);
+    p.icon(ind.glyph, icon, size, ind.color);
+    if let (Some(count), Some(rect)) = (&ind.badge, badge) {
+        let style = strip_badge_style();
+        p.round_rect(rect, STRIP_BADGE_H / 2.0, accent);
+        p.text(count, rect, &style);
     }
 }
 
@@ -3694,6 +3711,27 @@ mod tests {
         let two = strip_badge_rect(10.0, 17.0, 11.0);
         assert!(two.w > two.h, "\"9+\" is a pill");
         assert_eq!(two.x, 10.0);
+    }
+
+    #[test]
+    fn icon_and_count_mode_draws_both_in_one_indicator_slot() {
+        let indicator = StripIndicator {
+            kind: StripIndicatorKind::Notification,
+            glyph: PanelId::Notifications.glyph(),
+            color: crate::config::Rgba(255, 0, 0, 255),
+            badge: Some("9+".into()),
+        };
+        crate::ui::painter::shot::take("indicator-icon-count", 80, 24, |p| {
+            let width = indicator_width(p, &indicator, 12.0);
+            let slot = RectF { x: 4.0, y: 0.0, w: width, h: 24.0 };
+            let (icon, badge) = indicator_layout(p, &indicator, slot);
+            let badge = badge.expect("count badge");
+            assert_eq!(icon.w, 12.0);
+            assert!(badge.x >= icon.x + icon.w + STRIP_BADGE_GAP - 0.01);
+            assert!(badge.x + badge.w <= slot.x + slot.w + 0.01);
+            assert!(width > 12.0 + STRIP_BADGE_GAP);
+            draw_indicator(p, &indicator, slot, 10.0, p.theme.accent);
+        });
     }
 
     #[test]

@@ -212,6 +212,15 @@ mod tests {
     }
 
     #[test]
+    fn a_large_clock_keeps_the_count_when_the_combined_indicator_fits() {
+        let widths = IdleWidths { width: 300.0, time: 100.0, date: 0.0, gap: 8.0, pad: 8.0, min_scale: 0.82 };
+        let plan = plan_idle(widths, Some((18.0, 33.0)), None, 6.0);
+        assert_eq!(plan.scale, 1.0);
+        assert!(plan.indicators.notification);
+        assert!(plan.indicators.badge, "the count stays beside its icon when there is room");
+    }
+
+    #[test]
     fn no_indicators_keeps_the_existing_clock_fit() {
         let widths = IdleWidths { width: 148.0, time: 70.0, date: 62.0, gap: 8.0, pad: 8.0, min_scale: 0.82 };
         let plan = plan_idle(widths, None, None, 4.0);
