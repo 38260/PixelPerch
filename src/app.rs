@@ -127,12 +127,12 @@ const DAILY_MS: u32 = 30 * 60_000;
 /// The idle island while a timer runs.
 const COUNTDOWN_MS: u32 = 1000;
 /// The idle island's text (DIP), and the gap between time and day.
-const IDLE_TEXT: f32 = 12.5;
-const IDLE_GAP: f32 = 8.0;
+pub(crate) const IDLE_TEXT: f32 = 12.5;
+pub(crate) const IDLE_GAP: f32 = 8.0;
 /// Room kept at each end of the closed clock.
-const IDLE_PAD: f32 = 8.0;
+pub(crate) const IDLE_PAD: f32 = 8.0;
 /// The clock gets this much smaller at most before the day is left out.
-const IDLE_MIN_SCALE: f32 = 0.82;
+pub(crate) const IDLE_MIN_SCALE: f32 = 0.82;
 /// Pointer travel (DIP) with the button down that turns a click into a drag.
 const DRAG_START_DIP: f32 = 6.0;
 /// Live activity on the closed island: art at the left, bars at the right (DIP).
