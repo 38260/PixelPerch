@@ -13,7 +13,6 @@ use crate::i18n::trf;
 use crate::log;
 
 const CACHE_TTL: Duration = Duration::from_secs(5 * 60 * 60);
-const EXPIRED_GRACE: Duration = Duration::from_secs(60);
 const RETRY_FIRST: Duration = Duration::from_secs(10);
 const RETRY_MAX: Duration = Duration::from_secs(60);
 const CACHE_FILE: &str = "codex-quota-cache.json";
@@ -84,7 +83,7 @@ fn retry_delay(failures: u32) -> Duration {
 
 fn cache_duration(now_utc: DateTime<Utc>, resets_at: DateTime<Utc>) -> Duration {
     if resets_at <= now_utc {
-        return EXPIRED_GRACE;
+        return Duration::ZERO;
     }
     let until_reset = (resets_at - now_utc).to_std().unwrap_or(Duration::ZERO);
     CACHE_TTL.min(until_reset)
@@ -316,8 +315,12 @@ impl Monitor {
         } else {
             match result {
                 Ok(quota) => {
-                    self.failures = 0;
                     let now_utc = Utc::now();
+                    if quota.resets_at <= now_utc {
+                        self.record_failure(Trouble::BadResponse);
+                        return true;
+                    }
+                    self.failures = 0;
                     self.cache_until = Some(cache_deadline(Instant::now(), now_utc, quota.resets_at));
                     #[cfg(not(test))]
                     if !write_saved_at(&cache_path(), &quota, now_utc) {
@@ -463,7 +466,38 @@ mod tests {
         let in_eight = cache_deadline(now, now_utc, now_utc + chrono::Duration::hours(8));
         assert_eq!(in_eight, now + CACHE_TTL);
         let expired = cache_deadline(now, now_utc, now_utc - chrono::Duration::seconds(1));
-        assert_eq!(expired, now + EXPIRED_GRACE);
+        assert_eq!(expired, now);
+    }
+
+    #[test]
+    fn an_expired_response_is_rejected_and_never_cached() {
+        let mut monitor = Monitor {
+            enabled: true,
+            waiting: true,
+            generation: 9,
+            state: QuotaState::Ready(CodexQuota {
+                remaining_percent: 77.0,
+                resets_at: Utc::now() + chrono::Duration::hours(1),
+                read_at: None,
+            }),
+            cache_until: Some(Instant::now() + Duration::from_secs(60)),
+            ..Monitor::default()
+        };
+        let expired = CodexQuota {
+            remaining_percent: 77.0,
+            resets_at: Utc::now() - chrono::Duration::seconds(1),
+            read_at: None,
+        };
+        assert!(monitor.accept(9, Ok(expired.clone())));
+        assert!(!monitor.waiting);
+        assert!(monitor.cache_until.is_none());
+        assert_eq!(monitor.failures, 1);
+        assert_eq!(monitor.state, QuotaState::Error(Trouble::BadResponse));
+        let now_utc = Utc::now();
+        assert_eq!(saved_from_quota(&expired, now_utc).expires_ms, now_utc.timestamp_millis());
+        let now = Instant::now();
+        assert!(!automatic_due(Some(now), None, now + Duration::from_secs(9), &monitor.state, monitor.failures));
+        assert!(automatic_due(Some(now), None, now + Duration::from_secs(10), &monitor.state, monitor.failures));
     }
 
     #[test]
