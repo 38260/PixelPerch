@@ -153,12 +153,13 @@ impl PopupQueue {
             self.showing = Some((k, now_ms + dur));
             return;
         }
-        if let Some((slot, _)) = self.waiting.iter_mut().find(|(w, _)| w.same_variant(&k)) {
+        if let Some((slot, duration)) = self.waiting.iter_mut().find(|(w, _)| w.same_variant(&k)) {
             if let (PopupKind::Brightness(cur), PopupKind::Brightness(next)) = (&mut *slot, &k) {
                 cur.merge(next, now_ms);
             } else {
                 *slot = k;
             }
+            *duration = dur;
         } else {
             self.waiting.push_back((k, dur));
         }
@@ -632,6 +633,23 @@ mod tests {
         q.push(PopupKind::Volume { level: 0.1, muted: false }, 0, 1000, 5000);
         q.push(PopupKind::Volume { level: 0.9, muted: false }, 10, 1000, 5000);
         assert_eq!(q.current(1001), Some(&PopupKind::Volume { level: 0.9, muted: false }));
+    }
+
+    #[test]
+    fn replacing_a_waiting_notification_uses_the_new_duration() {
+        let notice = |title: &str| PopupKind::Notification {
+            app: "Mail".into(),
+            title: title.into(),
+            body: String::new(),
+            aumid: "a.b".into(),
+        };
+        let reminder = PopupKind::Reminder { what: "Stand up".into(), when: "10:00".into() };
+        let mut q = PopupQueue::default();
+        q.push(reminder, 0, 1000, 5000);
+        q.push(notice("first"), 100, 1000, 5000);
+        q.push(notice("second"), 200, 1000, 1000);
+        assert_eq!(q.current(REMINDER_MS), Some(&notice("second")));
+        assert_eq!(q.deadline(), Some(REMINDER_MS + 1000));
     }
 
     #[test]
