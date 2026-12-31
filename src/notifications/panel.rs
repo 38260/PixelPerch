@@ -178,7 +178,7 @@ pub struct NotifPanel {
 }
 
 impl NotifPanel {
-    pub fn new(ctx_tx: &crate::events::EventSender) -> Self {
+    pub fn new(ctx_tx: &crate::events::EventSender, enabled: bool) -> Self {
         let identity = has_package_identity();
         if identity {
             crate::ui::app_icons::start(ctx_tx.clone());
@@ -189,7 +189,7 @@ impl NotifPanel {
             listener: identity.then(|| Listener::start(ctx_tx.clone())),
             primed: false,
             unread: HashSet::new(),
-            enabled: true,
+            enabled,
             is_open: false,
             scroll: 0.0,
             clear_armed: None,
@@ -221,6 +221,8 @@ impl NotifPanel {
             self.swipe = None;
             self.scroll = 0.0;
             self.primed = false;
+        } else if let Some(l) = &self.listener {
+            l.rebaseline();
         }
         true
     }
@@ -807,6 +809,21 @@ mod tests {
     }
 
     #[test]
+    fn reopening_notifications_keeps_the_old_list_then_reports_the_next_item() {
+        let mut panel = panel_for_test();
+        panel.primed = false;
+        panel.apply_snapshot(&[n(1, "Mail")], 1_000, &[], false, true, false, &mut |_| Allowed::Banner);
+        assert!(panel.set_enabled(false));
+        assert!(panel.set_enabled(true));
+        panel.apply_snapshot(&[n(1, "Mail")], 1_100, &[], false, true, false, &mut |_| Allowed::Banner);
+        assert_eq!(panel.store.items.len(), 1);
+        assert!(panel.unread.is_empty() && panel.popups.is_empty(), "restoring the baseline does not replay it");
+        panel.apply_snapshot(&[n(1, "Mail"), n(2, "Chat")], 1_200, &[], false, true, false, &mut |_| Allowed::Banner);
+        assert_eq!(panel.unread, HashSet::from([2]));
+        assert_eq!(panel.popups.len(), 1);
+    }
+
+    #[test]
     fn nothing_pops_up_for_the_first_list() {
         let items = [n(1, "Mail")];
         assert!(new_popups(&HashSet::new(), &items, &[], false, &|_| true).is_empty());
@@ -909,7 +926,7 @@ mod tests {
     #[ignore = "a picture for the README"]
     fn picture_notifications() {
         let (tx, _rx) = crate::events::EventSender::new(Default::default());
-        let mut panel = NotifPanel::new(&tx);
+        let mut panel = NotifPanel::new(&tx, true);
         panel.access = Access::Allowed;
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
         let item = |id, app: &str, title: &str, body: &str| NotifItem { title: title.into(), body: body.into(), at_ms: now - id as i64 * 240_000, ..n(id, app) };

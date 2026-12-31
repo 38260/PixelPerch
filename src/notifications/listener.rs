@@ -76,6 +76,8 @@ enum Cmd {
     /// Island visible and not paused (poll) or not (sleep).
     Active(bool),
     Refresh,
+    /// The panel forgot its baseline and needs the list even if unchanged.
+    Rebaseline,
     Dismiss(u32),
     DismissAll(Vec<u32>),
     SetDnd(bool),
@@ -114,6 +116,10 @@ impl Listener {
 
     pub fn set_active(&self, on: bool) {
         let _ = self.cmd.send(Cmd::Active(on));
+    }
+
+    pub fn rebaseline(&self) {
+        let _ = self.cmd.send(Cmd::Rebaseline);
     }
 
     pub fn dismiss(&self, id: u32) {
@@ -157,26 +163,40 @@ fn run(tx: &EventSender, rx: &Receiver<Cmd>, refresh: Sender<Cmd>) -> windows::c
     Ok(())
 }
 
+#[derive(Default)]
+struct SnapshotGate {
+    last: u64,
+}
+
+impl SnapshotGate {
+    fn ready(&mut self, items: &[NotifItem], force: bool) -> bool {
+        let hash = digest(items);
+        if !force && hash == self.last {
+            return false;
+        }
+        self.last = hash;
+        true
+    }
+}
+
 /// Keeps the UI's list up to date until the handle is dropped.
 fn serve(l: &UserNotificationListener, tx: &EventSender, rx: &Receiver<Cmd>, events: bool) {
     log::debug(&format!("notifications: change events {}", if events { "on" } else { "off, polling" }));
     let mut active = true;
-    let mut last = 0u64;
+    let mut gate = SnapshotGate::default();
     let mut pending_dismiss = DismissTracker::default();
     let mut retry_ids: HashSet<u32> = HashSet::new();
     let mut settle_at: Option<Instant> = None;
 
-    let mut broadcast = |items: &[NotifItem], pending: &mut DismissTracker| {
+    let mut broadcast = |items: &[NotifItem], pending: &mut DismissTracker, force: bool| {
         let filtered = pending.filter(items, tick_ms());
-        let h = digest(&filtered);
-        if h != last {
-            last = h;
+        if gate.ready(&filtered, force) {
             tx.send(AppEvent::Notifications(filtered));
         }
     };
 
     if let Ok(items) = read_all(l) {
-        broadcast(&items, &mut pending_dismiss);
+        broadcast(&items, &mut pending_dismiss, false);
     }
 
     loop {
@@ -191,9 +211,13 @@ fn serve(l: &UserNotificationListener, tx: &EventSender, rx: &Receiver<Cmd>, eve
                     continue;
                 }
                 if let Ok(items) = read_all(l) {
-                    broadcast(&items, &mut pending_dismiss);
+                    broadcast(&items, &mut pending_dismiss, false);
                 }
             }
+            Wake::Cmd(Cmd::Rebaseline) => match read_all(l) {
+                Ok(items) => broadcast(&items, &mut pending_dismiss, true),
+                Err(e) => log::debug(&format!("notifications baseline read failed: {e}")),
+            },
             Wake::Cmd(Cmd::Dismiss(id)) => {
                 pending_dismiss.mark(id, tick_ms());
                 retry_ids.insert(id);
@@ -216,7 +240,7 @@ fn serve(l: &UserNotificationListener, tx: &EventSender, rx: &Receiver<Cmd>, eve
             }
             Wake::Cmd(Cmd::Refresh) => {
                 if let Ok(items) = read_all(l) {
-                    broadcast(&items, &mut pending_dismiss);
+                    broadcast(&items, &mut pending_dismiss, false);
                 }
             }
             Wake::Cmd(Cmd::Stop) => break,
@@ -237,13 +261,13 @@ fn serve(l: &UserNotificationListener, tx: &EventSender, rx: &Receiver<Cmd>, eve
                                 }
                                 settle_at = Some(Instant::now() + Duration::from_millis(DISMISS_VERIFY_MS));
                             }
-                            broadcast(&items, &mut pending_dismiss);
+                            broadcast(&items, &mut pending_dismiss, false);
                         }
                         Err(e) => log::debug(&format!("notifications read failed: {e}")),
                     }
                 } else if expired || (active && !events) {
                     match read_all(l) {
-                        Ok(items) => broadcast(&items, &mut pending_dismiss),
+                        Ok(items) => broadcast(&items, &mut pending_dismiss, false),
                         Err(e) => log::debug(&format!("notifications read failed: {e}")),
                     }
                 }
@@ -372,5 +396,24 @@ mod tests {
             next_wait(false, true, None, true),
             Some(Duration::from_millis(DISMISS_VERIFY_MS))
         );
+    }
+
+    #[test]
+    fn rebaseline_sends_unchanged_items_and_the_next_new_item() {
+        let mut gate = SnapshotGate::default();
+        let old = [item(1)];
+        assert!(gate.ready(&old, false), "the first list is sent");
+        assert!(!gate.ready(&old, false), "unchanged polling is deduplicated");
+        assert!(gate.ready(&old, true), "a reopened panel receives its baseline");
+        assert!(!gate.ready(&old, false));
+        assert!(gate.ready(&[item(1), item(2)], false), "new items still come through");
+    }
+
+    #[test]
+    fn rebaseline_command_reaches_the_listener() {
+        let (cmd, rx) = channel();
+        let listener = Listener { cmd };
+        listener.rebaseline();
+        assert!(matches!(next(&rx, Some(Duration::from_millis(1))), Some(Wake::Cmd(Cmd::Rebaseline))));
     }
 }
