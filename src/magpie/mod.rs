@@ -118,9 +118,10 @@ fn fetch_from_with_timeout(addr: SocketAddr, total: Duration) -> Result<CodexQuo
     let mut raw = Vec::new();
     let mut chunk = [0u8; 8192];
     loop {
-        if remaining().is_none() {
-            return Err(Trouble::Timeout);
-        }
+        // Re-arm before every blocking read so a silent server cannot wait
+        // the full per-I/O timeout after the overall request budget is spent.
+        let wait = remaining().ok_or(Trouble::Timeout)?;
+        stream.set_read_timeout(Some(IO_TIMEOUT.min(wait))).map_err(|_| Trouble::Unreachable)?;
         match stream.read(&mut chunk) {
             Ok(0) => break,
             Ok(n) => {
@@ -390,6 +391,25 @@ mod tests {
         });
         let result = fetch_from_with_timeout(addr, Duration::from_millis(120));
         assert_eq!(result, Err(Trouble::Timeout));
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_silent_server_is_bounded_by_the_total_request_deadline() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 4096];
+            let _ = stream.read(&mut request).unwrap();
+            // Accept the request, send nothing, and keep the socket open.
+            std::thread::sleep(Duration::from_millis(800));
+        });
+        let started = Instant::now();
+        let result = fetch_from_with_timeout(addr, Duration::from_millis(120));
+        let elapsed = started.elapsed();
+        assert_eq!(result, Err(Trouble::Timeout));
+        assert!(elapsed < Duration::from_millis(600), "the read escaped the total deadline: {elapsed:?}");
         server.join().unwrap();
     }
 
