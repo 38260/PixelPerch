@@ -918,3 +918,5 @@ Show Codex quota	Hiển thị hạn mức Codex
 Turn it on in Settings, AI	Bật trong Cài đặt, AI
 Used {}%	Đã dùng {}%
 Keep at least one assistant visible	Phải giữ hiển thị ít nhất một trợ lý
+Collapsed component	Thành phần thu gọn
+Codex quota ring	Vòng hạn mức Codex

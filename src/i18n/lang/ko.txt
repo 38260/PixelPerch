@@ -918,3 +918,5 @@ Show Codex quota	Codex 할당량 표시
 Turn it on in Settings, AI	설정, AI에서 켜세요
 Used {}%	{}% 사용
 Keep at least one assistant visible	어시스턴트를 하나 이상 표시된 상태로 유지해야 합니다
+Collapsed component	접힌 상태 구성 요소
+Codex quota ring	Codex 할당량 링

@@ -1760,6 +1760,19 @@ impl View {
         let alpha = if cfg.closed_opacity.is_some() && !cfg.solid { closed_theme.tint.3 } else { closed_theme.tint.3.max(0xD8) };
         let fill = Rgba(closed_theme.tint.0, closed_theme.tint.1, closed_theme.tint.2, alpha);
         p.round_rect(pill, cfg.radius_collapsed.min(h / 2.0), fill);
+        if chosen == 0 && self.cfg.components.collapsed == crate::config::CollapsedComponent::CodexQuota {
+            let view = crate::magpie::monitor::QuotaView {
+                enabled: true,
+                waiting: false,
+                state: crate::magpie::monitor::QuotaState::Ready(crate::magpie::CodexQuota {
+                    used_percent: 42.0,
+                    resets_at: chrono::Utc::now() + chrono::Duration::hours(2),
+                    read_at: None,
+                }),
+            };
+            crate::magpie::component::draw(p, pill, theme, &view);
+            return;
+        }
 
         let text_size = crate::app::IDLE_TEXT * k;
         let bold = TextStyle { size: text_size, weight: 600, color: theme.text, ..TextStyle::default() };
@@ -2616,6 +2629,16 @@ mod tests {
         v.cfg.music.lyrics = true;
         let on = preview_pixels(&mut v, 3);
         assert_ne!(on, off, "enabling lyrics changes the playing preview");
+    }
+
+    #[test]
+    fn preview_shows_the_selected_codex_component_in_the_idle_scene() {
+        let mut v = view("Appearance", Pointer::default());
+        v.cfg.components.collapsed = crate::config::CollapsedComponent::None;
+        let clock = preview_pixels(&mut v, 0);
+        v.cfg.components.collapsed = crate::config::CollapsedComponent::CodexQuota;
+        let ring = preview_pixels(&mut v, 0);
+        assert_ne!(clock, ring);
     }
 
     /// Run with NP_SHOTS set to look at the four scenes in English, Chinese and Hebrew.

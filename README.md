@@ -410,7 +410,9 @@ With **Show Codex quota** on (off at first), PixelPerch reads the Codex
 five-hour window from Magpie's local gateway at `127.0.0.1`. PixelPerch sends
 no account name or credential and keeps only the percentage and reset time in
 memory. Magpie itself may ask Codex for a fresh reading; that request is made
-by Magpie under its own privacy rules.
+by Magpie under its own privacy rules. Under **Settings, Appearance**,
+**Collapsed component** can show the same five-hour quota as a ring on the
+closed island, with its reset date and time and the time remaining.
 
 ## Your data
 

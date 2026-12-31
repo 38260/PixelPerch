@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use crate::config::{Backdrop, Rgba, BarApps, BatteryOpens, QuickButton, StartLogo, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, BarWidth, ClockDate, Config, Dodge, FollowMode, Idle, OpenOn, Opens, PANELS, Shape, SortBy, VerticalAlign, NOTIFICATION_MAX_S, NOTIFICATION_MIN_S, with_panel};
+use crate::config::{Backdrop, Rgba, BarApps, BatteryOpens, QuickButton, StartLogo, BarEdge, BarHide, BarMonitors, BarShape, BarSpeed, BarWidth, ClockDate, CollapsedComponent, Config, Dodge, FollowMode, Idle, OpenOn, Opens, PANELS, Shape, SortBy, VerticalAlign, NOTIFICATION_MAX_S, NOTIFICATION_MIN_S, with_panel};
 use crate::i18n::{Lang, fold, tr};
 use crate::layout::{OPEN_WIDTH_MIN, SLIM_H_MAX, SLIM_H_MIN};
 use crate::panels::PanelId;
@@ -339,6 +339,19 @@ pub fn pages() -> Vec<Page> {
                         },
                     },
                 ),
+                row(
+                    k!("Collapsed component"),
+                    k!("Read the 5-hour Codex quota from Magpie on this PC"),
+                    Control::Choice {
+                        table: "components",
+                        key: "collapsed",
+                        options: &[("none", k!("Off")), ("codex_quota", k!("Codex quota ring"))],
+                        get: |c| match c.components.collapsed {
+                            CollapsedComponent::None => "none",
+                            CollapsedComponent::CodexQuota => "codex_quota",
+                        },
+                    },
+                ).apart(),
                 row(k!("Closed width"), "", slider("island", "collapsed_w", 140.0, 320.0, 2.0, "", |c| c.island.collapsed_w)).apart(),
                 row(k!("Closed height"), "", slider("island", "collapsed_h", 26.0, 44.0, 1.0, "", |c| c.island.collapsed_h)),
                 row(k!("Clock size"), "", slider("island", "clock_size", crate::config::CLOCK_SIZE_MIN, crate::config::CLOCK_SIZE_MAX, 5.0, "%", |c| c.island.clock_size)),
@@ -833,6 +846,7 @@ pub fn reset_closed_changes() -> Vec<super::edit::Change<'static>> {
         Change { table: "music", key: "show_cover", value: Some("true") },
         Change { table: "music", key: "clock", value: Some("false") },
         Change { table: "music", key: "closed_lyrics", value: Some("false") },
+        Change { table: "components", key: "collapsed", value: Some("\"none\"") },
     ]
 }
 
@@ -907,7 +921,7 @@ mod tests {
 
     #[test]
     fn restoring_collapsed_settings_leaves_everything_else_alone() {
-        let text = "theme = \"black\"\n[island]\nidle = \"hidden\"\nclock_date = \"none\"\ncountdown_replaces_date = false\nunread_display = \"off\"\ncollapsed_w = 260\ncollapsed_h = 40\nradius_collapsed = 8\nsolid = true\nclosed_opacity = 60\nmusic_line = true\nmusic_title = true\nclock_size = 140\nexpanded_w = 700\nopacity = 70\n[music]\nshow_cover = false\nclock = true\nclosed_lyrics = true\nlyrics = true\npin_closed_lyrics = true\n";
+        let text = "theme = \"black\"\n[island]\nidle = \"hidden\"\nclock_date = \"none\"\ncountdown_replaces_date = false\nunread_display = \"off\"\ncollapsed_w = 260\ncollapsed_h = 40\nradius_collapsed = 8\nsolid = true\nclosed_opacity = 60\nmusic_line = true\nmusic_title = true\nclock_size = 140\nexpanded_w = 700\nopacity = 70\n[music]\nshow_cover = false\nclock = true\nclosed_lyrics = true\nlyrics = true\npin_closed_lyrics = true\n[components]\ncollapsed = \"codex_quota\"\n";
         let out = crate::settings::edit::apply_changes(text, &reset_closed_changes());
         let cfg = crate::config::parse(&out).unwrap();
         assert_eq!(cfg.theme, "black");
@@ -926,6 +940,7 @@ mod tests {
         assert_eq!(cfg.island.clock_size, 100.0);
         assert!(cfg.music.show_cover);
         assert!(!cfg.music.clock && !cfg.music.closed_lyrics);
+        assert_eq!(cfg.components.collapsed, CollapsedComponent::None);
         assert!(!out.contains("closed_opacity"));
     }
 

@@ -919,3 +919,5 @@ Show Codex quota	הצגת מכסת Codex
 Turn it on in Settings, AI	הפעילו אותו בהגדרות, AI
 Used {}%	{}% בשימוש
 Keep at least one assistant visible	לפחות עוזר אחד חייב להישאר מוצג
+Collapsed component	רכיב במצב מכווץ
+Codex quota ring	טבעת מכסת Codex

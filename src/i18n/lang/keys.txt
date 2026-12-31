@@ -120,6 +120,8 @@ Closing…
 Cloud storage
 Cloudy
 Codex
+Codex quota ring
+Collapsed component
 Collapsed state
 Color filters
 Colors

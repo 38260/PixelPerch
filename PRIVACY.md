@@ -59,7 +59,9 @@ privacy rules apply. Nothing is sold or given to anyone else.
 
 The Codex tab reads only Magpie's local gateway on `127.0.0.1` when "Show Codex
 quota" is on (off at first). PixelPerch sends no account name or credential.
-Magpie may ask Codex for a fresh reading, under Magpie's own privacy rules.
+Magpie may ask Codex for a fresh reading, under Magpie's own privacy rules. If
+the optional Codex quota ring is selected as the collapsed component, it uses
+the same local reading and keeps no additional data.
 
 Microsoft runs the Store and has
 [its own privacy statement](https://privacy.microsoft.com/privacystatement). It

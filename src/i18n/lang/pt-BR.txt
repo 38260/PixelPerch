@@ -918,3 +918,5 @@ Show Codex quota	Mostrar cota do Codex
 Turn it on in Settings, AI	Ative em Configurações, IA
 Used {}%	{}% usado
 Keep at least one assistant visible	Pelo menos um assistente deve permanecer visível
+Collapsed component	Componente recolhido
+Codex quota ring	Anel de cota do Codex

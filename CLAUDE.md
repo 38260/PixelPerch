@@ -145,8 +145,11 @@ true, and `[island] unread_display` is `icon_count`, `icon` or `off`.
 `[island] closed_opacity` is an optional closed-only override that follows the
 theme when absent and is ignored by solid closed backgrounds. Settings,
 Appearance shows a shared four-scene preview and a Restore collapsed settings
-button. That reset changes only closed keys across `[island]` and `[music]`
-through one validated text write and removes the opacity override.
+button. That reset changes only closed keys across `[island]`, `[music]` and
+`[components]` through one validated text write and removes the opacity
+override. `[components] collapsed` defaults to `none`; `codex_quota` replaces
+idle closed content with a ring showing the five-hour quota, reset date/time
+and remaining time while music is not playing.
 The notifications panel keeps unread notification IDs in memory, adds only
 fresh filtered items while closed, removes IDs missing from the latest
 snapshot, and clears them on open. `Panel::hover_tab` lets normal hover and
@@ -463,8 +466,10 @@ it.
   in `~/.config/magpie/gateway.json`, accepting only loopback addresses. It
   selects the `last` Codex account and its `5 hours` window, keeps only the
   percentage, reset time and read time in memory, and never stores the account
-  email or credentials. Requests happen only while the tab is open, at most
-  once a minute and on manual refresh. PixelPerch does not call Magpie's
+  email or credentials. The UI-thread monitor is shared by the tab and the
+  optional collapsed component. Requests happen only while one of them is
+  active, at most once a minute and on manual refresh, with bounded retry
+  backoff after failures. PixelPerch does not call Magpie's
   page-only `/api/warm-now`; warm-up remains a separate feature.
 - **No Task Manager or File Explorer of our own** (owner, 2026-12-22). The
   island's Task Manager tab stays as it is; no full window replacing Windows'

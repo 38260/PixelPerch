@@ -918,3 +918,5 @@ Show Codex quota	Codex कोटा दिखाएँ
 Turn it on in Settings, AI	इसे सेटिंग्स, AI में चालू करें
 Used {}%	{}% उपयोग
 Keep at least one assistant visible	कम से कम एक सहायक दिखाई देना चाहिए
+Collapsed component	संकुचित घटक
+Codex quota ring	Codex कोटा रिंग
