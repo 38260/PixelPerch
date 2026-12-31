@@ -420,6 +420,10 @@ impl Painter<'_> {
     }
 
     pub fn text(&mut self, s: &str, r: RectF, st: &TextStyle) {
+        #[cfg(test)]
+        if s == "14:30" {
+            shot::PREVIEW_FONT_SIZE.with(|size| size.set(st.size));
+        }
         let fam = if st.mono { Family::Mono } else { Family::Text };
         self.draw_string(s, r, st.size, st.weight, fam, st.align, st.ellipsis, st.color);
     }
@@ -737,6 +741,10 @@ pub mod shot {
     use windows::core::Interface;
     use crate::panels::PanelId;
     use crate::ui::hit::HitRegion;
+
+    thread_local! {
+        pub(crate) static PREVIEW_FONT_SIZE: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    }
 
     pub fn device() -> ID2D1Device {
         unsafe {

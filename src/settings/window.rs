@@ -1924,8 +1924,9 @@ impl View {
             if timer && !cfg.countdown_replaces_date {
                 shown_date = "";
             }
-            let time_style = TextStyle { size: text_size * plan.scale, weight: 600, color: theme.text, ..TextStyle::default() };
-            let day_style = TextStyle { size: text_size * plan.scale, color: if timer { theme.accent } else { theme.subtext }, ..TextStyle::default() };
+            let fitted = preview_idle_font_size(cfg, k, plan.scale);
+            let time_style = TextStyle { size: fitted, weight: 600, color: theme.text, ..TextStyle::default() };
+            let day_style = TextStyle { size: fitted, color: if timer { theme.accent } else { theme.subtext }, ..TextStyle::default() };
             let time_w = p.text_width(time, &time_style).ceil() + 1.0;
             let date_w = if shown_date.is_empty() { 0.0 } else { p.text_width(shown_date, &day_style).ceil() + 1.0 };
             let notif_w = plan.indicators.notification.then(|| {
@@ -2357,6 +2358,10 @@ fn row_height(r: &Row, w: f32, cfg: &Config) -> f32 {
 
 fn preview_idle_text_size(cfg: &crate::config::IslandCfg, stage_scale: f32) -> f32 {
     crate::app::IDLE_TEXT * cfg.clock_scale() * stage_scale
+}
+
+fn preview_idle_font_size(cfg: &crate::config::IslandCfg, stage_scale: f32, fit_scale: f32) -> f32 {
+    preview_idle_text_size(cfg, stage_scale) * fit_scale
 }
 
 /// The words of a choice's options, in the current language.
@@ -2795,6 +2800,20 @@ mod tests {
         let large = preview_idle_text_size(&cfg, 1.0);
         assert!(large > normal);
         assert!((large / normal - 1.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn preview_draws_the_clock_with_the_configured_clock_size() {
+        let mut v = view("Appearance", Pointer::default());
+        v.cfg.island.clock_size = 150.0;
+        v.cfg.island.clock_date = crate::config::ClockDate::None;
+        v.cfg.island.idle = crate::config::Idle::Clock;
+        let _ = preview_pixels(&mut v, 0);
+        let actual = crate::ui::painter::shot::PREVIEW_FONT_SIZE.with(|size| size.get());
+        let (w, h) = island_size_dip(&v.cfg.island, SizeClass::Idle);
+        let k = ((W - 2.0 * INSET - 24.0) / w).min((78.0 - 16.0) / h).min(1.0);
+        let expected = preview_idle_font_size(&v.cfg.island, k, 1.0);
+        assert!((actual - expected).abs() < 0.01, "drawn {actual}, expected {expected}");
     }
 
     #[test]
