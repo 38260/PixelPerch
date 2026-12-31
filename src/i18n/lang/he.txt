@@ -918,3 +918,4 @@ Resets in {}	איפוס בעוד {}
 Show Codex quota	הצגת מכסת Codex
 Turn it on in Settings, AI	הפעילו אותו בהגדרות, AI
 Used {}%	{}% בשימוש
+Keep at least one assistant visible	לפחות עוזר אחד חייב להישאר מוצג

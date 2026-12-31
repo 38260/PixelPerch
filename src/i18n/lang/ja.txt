@@ -917,3 +917,4 @@ Resets in {}	{} 後にリセット
 Show Codex quota	Codex クォータを表示
 Turn it on in Settings, AI	設定、AI でオンにします
 Used {}%	{}% 使用
+Keep at least one assistant visible	少なくとも 1 つのアシスタントを表示したままにしてください

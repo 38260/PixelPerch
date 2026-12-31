@@ -1041,8 +1041,10 @@ impl Win {
                 }
             }
             AppsHit::Remove(i) => {
-                let list: Vec<config::AiApp> = cfg.ai.apps.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, a)| a.clone()).collect();
-                self.write("ai", "apps", &crate::ai::apps_toml(&list));
+                match apps::apps_after_removing(cfg, i) {
+                    Some(list) => self.write("ai", "apps", &crate::ai::apps_toml(&list)),
+                    None => self.view.apps_said = Some(k!("Keep at least one assistant visible")),
+                }
             }
             AppsHit::Add(new) => add(self, new),
             AppsHit::Paste => {

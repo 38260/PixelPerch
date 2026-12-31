@@ -917,3 +917,4 @@ Resets in {}	{} sonra sıfırlanır
 Show Codex quota	Codex kotasını göster
 Turn it on in Settings, AI	Ayarlar, Yapay zekâ bölümünde açın
 Used {}%	%{} kullanıldı
+Keep at least one assistant visible	En az bir asistan görünür kalmalıdır

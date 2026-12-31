@@ -917,3 +917,4 @@ Resets in {}	Zurücksetzung in {}
 Show Codex quota	Codex-Kontingent anzeigen
 Turn it on in Settings, AI	Aktiviere es in Einstellungen, KI
 Used {}%	{}% verwendet
+Keep at least one assistant visible	Mindestens ein Assistent muss sichtbar bleiben

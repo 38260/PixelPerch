@@ -112,6 +112,11 @@ pub fn draw_assistants(p: &mut Painter, ptr: &Pointer, r: RectF, cfg: &Config, h
     }
 }
 
+fn keeps_a_tile(cfg: &Config, apps: Vec<AiApp>, hidden: Vec<String>) -> bool {
+    let next = AiCfg { apps, hidden, ..cfg.ai.clone() };
+    !ai::tiles(&next).is_empty()
+}
+
 /// `ai.hidden` after showing or hiding `id`; the last tile shown stays.
 pub fn hidden_after(cfg: &Config, id: &str, show: bool) -> Option<Vec<String>> {
     let was_hidden = ai::is_hidden(&cfg.ai, id);
@@ -125,13 +130,17 @@ pub fn hidden_after(cfg: &Config, id: &str, show: bool) -> Option<Vec<String>> {
     } else {
         cfg.ai.hidden.iter().cloned().chain([id.to_string()]).collect()
     };
-    let left = crate::config::AiCfg {
-        hidden: list.clone(),
-        apps: cfg.ai.apps.clone(),
-        order: cfg.ai.order.clone(),
-        fetch_icons: cfg.ai.fetch_icons,
-    };
-    (show || !ai::tiles(&left).is_empty()).then_some(list)
+    (show || keeps_a_tile(cfg, cfg.ai.apps.clone(), list.clone())).then_some(list)
+}
+
+/// `ai.apps` without `index`, unless that would leave the AI tab empty.
+pub fn apps_after_removing(cfg: &Config, index: usize) -> Option<Vec<AiApp>> {
+    let mut apps = cfg.ai.apps.clone();
+    if index >= apps.len() {
+        return None;
+    }
+    apps.remove(index);
+    keeps_a_tile(cfg, apps.clone(), cfg.ai.hidden.clone()).then_some(apps)
 }
 
 // --- Adding one's own ---------------------------------------------------
@@ -313,6 +322,18 @@ mod tests {
         let mut cfg = Config::default();
         cfg.ai.hidden = LINKS.iter().skip(1).map(|l| l.id.to_string()).collect();
         assert_eq!(hidden_after(&cfg, LINKS[0].id, false), None);
+    }
+
+    #[test]
+    fn removing_the_last_visible_custom_assistant_is_refused() {
+        let mut cfg = Config::default();
+        cfg.ai.hidden = LINKS.iter().map(|link| link.id.to_string()).collect();
+        cfg.ai.apps.push(AiApp { name: "Mine".into(), target: "https://mine.example/".into() });
+        assert_eq!(apps_after_removing(&cfg, 0), None);
+
+        cfg.ai.hidden.pop();
+        let remaining = apps_after_removing(&cfg, 0).expect("a built-in assistant remains");
+        assert!(remaining.is_empty());
     }
 
     #[test]
