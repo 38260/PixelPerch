@@ -27,6 +27,7 @@ const HEAD: f32 = 26.0;
 const GROUP_ROW_H: f32 = 30.0;
 const GROUP_GAP: f32 = 5.0;
 const TILE_H: f32 = 81.0;
+const MIN_TILE_VIEW: f32 = 56.0;
 /// Tiles are at least this wide; they share what is left.
 const TILE_MIN: f32 = 80.0;
 const GAP: f32 = 6.0;
@@ -82,6 +83,14 @@ struct GroupDrag {
     target: Option<DropTarget>,
 }
 
+struct GroupSlot {
+    rect: RectF,
+    label: String,
+    action: ShelfAction,
+    selected: bool,
+    accent: bool,
+}
+
 #[derive(Default)]
 pub struct ShelfPanel {
     items: Vec<Item>,
@@ -105,6 +114,8 @@ pub struct ShelfPanel {
     tile_rects: Vec<(RectF, String)>,
     handles: Vec<(RectF, String)>,
     group_h: f32,
+    group_content_h: f32,
+    group_scroll: f32,
     drag: Option<GroupDrag>,
 }
 
@@ -129,6 +140,50 @@ fn group_edit_field(target: Option<u32>, name: String) -> Field {
         field.on_char('\u{1}', windows::Win32::Foundation::HWND::default());
     }
     field
+}
+
+fn layout_groups(
+    p: &Painter,
+    area: RectF,
+    view: GroupView,
+    groups: &[Group],
+    editing: bool,
+) -> (Vec<GroupSlot>, Option<RectF>, f32) {
+    let st = TextStyle { size: 12.0, weight: 600, align: Align::Center, ..TextStyle::default() };
+    let top = area.y + HEAD + 4.0;
+    let (mut x, mut y) = (area.x, top);
+    let mut slots = Vec::new();
+    let mut place = |label: String, action: ShelfAction, selected: bool, accent: bool| {
+        let width = p.text_width(&label, &st).ceil() + 22.0;
+        if x > area.x && x + width > area.x + area.w {
+            x = area.x;
+            y += GROUP_ROW_H;
+        }
+        let rect = RectF { x, y: y + 2.0, w: width, h: 26.0 };
+        x += width + GROUP_GAP;
+        slots.push(GroupSlot { rect, label, action, selected, accent });
+    };
+    let mut chips = vec![(tr("All").to_string(), GroupView::All), (tr("Ungrouped").to_string(), GroupView::Ungrouped)];
+    chips.extend(groups.iter().map(|group| (group.name.clone(), GroupView::Group(group.id))));
+    for (label, target) in chips {
+        place(label, ShelfAction::View(target), view == target, false);
+    }
+    place(tr("New group").into(), ShelfAction::GroupNew, false, true);
+    if let GroupView::Group(id) = view {
+        place(tr("Rename").into(), ShelfAction::GroupRename(id), false, false);
+        place(tr("Delete").into(), ShelfAction::GroupDelete(id), false, false);
+    }
+    let edit_rect = editing.then(|| {
+        if x > area.x {
+            x = area.x;
+            y += GROUP_ROW_H;
+        }
+        let rect = RectF { x, y: y + 1.0, w: 230.0, h: 26.0 };
+        y += GROUP_ROW_H;
+        rect
+    });
+    let height = (y + GROUP_ROW_H - top).max(GROUP_ROW_H + 2.0);
+    (slots, edit_rect, height)
 }
 
 /// Where to drop to keep files, and to convert them.
@@ -325,56 +380,50 @@ impl ShelfPanel {
         self.group_buttons.clear();
         let theme = p.theme.clone();
         let st = TextStyle { size: 12.0, weight: 600, color: theme.text, align: Align::Center, ..TextStyle::default() };
-        let mut x = area.x;
-        let top = area.y + HEAD + 4.0;
-        let mut y = top;
-        let mut chips = vec![(tr("All").to_string(), GroupView::All), (tr("Ungrouped").to_string(), GroupView::Ungrouped)];
-        chips.extend(self.groups.iter().map(|g| (g.name.clone(), GroupView::Group(g.id))));
-        for (label, view) in chips {
-            let w = p.text_width(&label, &st).ceil() + 22.0;
-            if x > area.x && x + w > area.x + area.w {
-                x = area.x;
-                y += GROUP_ROW_H;
-            }
-            let r = RectF { x, y: y + 2.0, w, h: 26.0 };
-            let selected = self.view == view;
-            p.round_rect(r, 13.0, if selected { faint(theme.accent, 0x42) } else { faint(theme.text, 0x12) });
-            p.text(&label, r, &TextStyle { color: if selected { theme.text } else { theme.subtext }, ..st });
-            hits.push(HitRegion { rect: r, action: Action::Shelf(ShelfAction::View(view)), drag: false });
-            self.group_rects.push((r, view));
-            x += w + GROUP_GAP;
-        }
-        let mut add_button = |p: &mut Painter, label: &str, action: ShelfAction, accent: bool| {
-            let w = p.text_width(label, &st).ceil() + 22.0;
-            if x > area.x && x + w > area.x + area.w {
-                x = area.x;
-                y += GROUP_ROW_H;
-            }
-            let r = RectF { x, y: y + 2.0, w, h: 26.0 };
-            p.round_rect(r, 13.0, faint(if accent { theme.accent } else { theme.text }, if accent { 0x2C } else { 0x12 }));
-            p.text(label, r, &TextStyle { color: if accent { theme.accent } else { theme.subtext }, ..st });
-            hits.push(HitRegion { rect: r, action: Action::Shelf(action.clone()), drag: false });
-            self.group_buttons.push((r, action));
-            x += w + GROUP_GAP;
+        let (slots, edit_rect, content_h) = layout_groups(p, area, self.view, &self.groups, self.group_edit.is_some());
+        let max_h = (area.h - HEAD - 8.0 - MIN_TILE_VIEW).max(GROUP_ROW_H + 2.0);
+        self.group_h = content_h.min(max_h).max(GROUP_ROW_H + 2.0);
+        self.group_content_h = content_h;
+        self.group_scroll = self.group_scroll.clamp(0.0, (content_h - self.group_h).max(0.0));
+        let viewport = RectF { x: area.x, y: area.y + HEAD + 4.0, w: area.w, h: self.group_h };
+        p.push_clip(viewport);
+        let visible_hit = |rect: RectF| {
+            let top = rect.y.max(viewport.y);
+            let bottom = (rect.y + rect.h).min(viewport.y + viewport.h);
+            (bottom > top).then_some(RectF { y: top, h: bottom - top, ..rect })
         };
-        add_button(p, tr("New group"), ShelfAction::GroupNew, true);
-        if let GroupView::Group(id) = self.view {
-            add_button(p, tr("Rename"), ShelfAction::GroupRename(id), false);
-            add_button(p, tr("Delete"), ShelfAction::GroupDelete(id), false);
-        }
-        if self.group_edit.is_some() {
-            if x > area.x {
-                x = area.x;
-                y += GROUP_ROW_H;
+        for slot in slots {
+            let r = RectF { y: slot.rect.y - self.group_scroll, ..slot.rect };
+            let Some(hit_rect) = visible_hit(r) else { continue };
+            if let ShelfAction::View(view) = &slot.action {
+                p.round_rect(r, 13.0, if slot.selected { faint(theme.accent, 0x42) } else { faint(theme.text, 0x12) });
+                p.text(&slot.label, r, &TextStyle { color: if slot.selected { theme.text } else { theme.subtext }, ..st });
+                self.group_rects.push((hit_rect, *view));
+            } else {
+                p.round_rect(r, 13.0, faint(if slot.accent { theme.accent } else { theme.text }, if slot.accent { 0x2C } else { 0x12 }));
+                p.text(&slot.label, r, &TextStyle { color: if slot.accent { theme.accent } else { theme.subtext }, ..st });
+                self.group_buttons.push((hit_rect, slot.action.clone()));
             }
-            let r = RectF { x, y: y + 1.0, w: 230.0, h: 26.0 };
-            p.round_rect(r, 8.0, faint(theme.text, 0x18));
-            if let Some(edit) = &self.group_edit {
-                edit.field.draw(p, RectF { x: r.x + 8.0, w: r.w - 16.0, ..r }, tr("Group name"), 12.0);
-            }
-            y += GROUP_ROW_H;
+            hits.push(HitRegion { rect: hit_rect, action: Action::Shelf(slot.action), drag: false });
         }
-        self.group_h = (y + GROUP_ROW_H - top).max(GROUP_ROW_H + 2.0);
+        if let Some(rect) = edit_rect {
+            let r = RectF { y: rect.y - self.group_scroll, ..rect };
+            if visible_hit(r).is_some() {
+                p.round_rect(r, 8.0, faint(theme.text, 0x18));
+                if let Some(edit) = &self.group_edit {
+                    edit.field.draw(p, RectF { x: r.x + 8.0, w: r.w - 16.0, ..r }, tr("Group name"), 12.0);
+                }
+            }
+        }
+        p.pop_clip();
+        if content_h > self.group_h {
+            let track = RectF { x: area.x + area.w - 3.0, y: viewport.y, w: 3.0, h: self.group_h };
+            let thumb_h = (self.group_h * self.group_h / content_h).max(12.0);
+            let travel = (self.group_h - thumb_h).max(0.0);
+            let progress = self.group_scroll / (content_h - self.group_h);
+            p.round_rect(track, 1.5, faint(theme.text, 0x14));
+            p.round_rect(RectF { y: viewport.y + travel * progress, h: thumb_h, ..track }, 1.5, faint(theme.text, 0x55));
+        }
         self.group_h
     }
 
@@ -402,6 +451,7 @@ impl ShelfPanel {
         let mut field = group_edit_field(target, name);
         field.focus(ctx.hwnd);
         self.group_edit = Some(GroupEdit { target, field });
+        self.group_scroll = self.group_content_h;
         self.trouble = None;
     }
 
@@ -571,6 +621,7 @@ impl Panel for ShelfPanel {
         }
         self.trouble = None;
         self.scroll = 0.0;
+        self.group_scroll = 0.0;
     }
 
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
@@ -621,6 +672,7 @@ impl Panel for ShelfPanel {
             ShelfAction::View(view) => {
                 self.view = *view;
                 self.scroll = 0.0;
+                self.group_scroll = 0.0;
                 self.drag = None;
                 self.trouble = None;
             }
@@ -723,6 +775,16 @@ impl Panel for ShelfPanel {
     }
 
     fn on_wheel(&mut self, delta: i32) -> bool {
+        if self.group_content_h > self.group_h
+            && self.at.0 >= self.area.x
+            && self.at.0 <= self.area.x + self.area.w
+            && self.at.1 >= self.area.y + HEAD
+            && self.at.1 <= self.area.y + HEAD + self.group_h + 4.0
+        {
+            self.group_scroll = (self.group_scroll - delta as f32 / 120.0 * GROUP_ROW_H)
+                .clamp(0.0, self.group_content_h - self.group_h);
+            return true;
+        }
         self.scroll -= delta as f32 / 120.0 * (TILE_H + GAP);
         true
     }
@@ -860,6 +922,29 @@ mod tests {
         s.group_edit = Some(GroupEdit { target: None, field: Field::typed("New group") });
         hits.clear();
         shot::take("shelf-group-edit", 520, 260, |p| s.draw(p, area, &mut hits));
+    }
+
+    #[test]
+    fn wrapped_groups_scroll_independently_and_leave_a_usable_tile_area() {
+        let mut s = grouped();
+        s.groups = (1..=10)
+            .map(|id| Group { id, name: format!("Long course group {id}") })
+            .collect();
+        s.view = GroupView::All;
+        let area = RectF { x: 0.0, y: 0.0, w: 520.0, h: 122.0 };
+        let mut hits = Vec::new();
+        shot::take("shelf-groups-min-height", 520, 122, |p| s.draw(p, area, &mut hits));
+        let tile_view = area.h - HEAD - s.group_h - 8.0;
+        assert!(tile_view >= MIN_TILE_VIEW - 0.01, "{tile_view}");
+        assert!(s.group_content_h > s.group_h);
+        assert!(s.handles.iter().any(|(_, path)| path == "D:/a"));
+
+        let tile_scroll = s.scroll;
+        s.on_hover(20.0, area.y + HEAD + 10.0);
+        assert!(s.on_wheel(-120));
+        assert!(s.group_scroll > 0.0);
+        assert_eq!(s.scroll, tile_scroll);
+        assert!(s.group_scroll <= s.group_content_h - s.group_h);
     }
 
     fn filled(p: &mut Painter) -> ShelfPanel {
