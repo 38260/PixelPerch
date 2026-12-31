@@ -432,7 +432,10 @@ mod tests {
             read_at: Some(now_utc - chrono::Duration::seconds(5)),
         };
         assert!(write_saved_at(&path, &quota, now_utc));
-        let text = std::fs::read_to_string(&path).unwrap();
+        // Store builds seal the file for this Windows account; inspect the
+        // decoded JSON so the privacy assertion holds in both editions.
+        let bytes = crate::kept::read(&path).unwrap();
+        let text = String::from_utf8(bytes).unwrap();
         assert!(text.contains("remaining_percent"));
         assert!(!text.to_ascii_lowercase().contains("email"));
         assert!(!text.to_ascii_lowercase().contains("token"));
