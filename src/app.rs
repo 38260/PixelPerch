@@ -753,6 +753,41 @@ fn arrange_panels(ids: &[PanelId], mut old: Vec<Box<dyn Panel>>, tx: &EventSende
         .collect()
 }
 
+/// Reorders panels while preserving the open tab's lifecycle. When the active
+/// panel is removed, it is closed before the replacement opens.
+fn reorder_panels(
+    ids: &[PanelId],
+    mut old: Vec<Box<dyn Panel>>,
+    tx: &EventSender,
+    cfg: &Config,
+    dev: &RenderDevice,
+    active: &mut usize,
+    expanded: bool,
+) -> Vec<Box<dyn Panel>> {
+    let old_order: Vec<PanelId> = old.iter().map(|p| p.id()).collect();
+    if old_order == ids {
+        return old;
+    }
+    let active_id = old_order.get(*active).copied();
+    let removed_active = expanded && active_id.is_some_and(|id| !ids.contains(&id));
+    let hwnd = tx.hwnd();
+    if removed_active {
+        if let Some(p) = old.get_mut(*active) {
+            let mut ctx = Ctx { cfg, tx, hwnd, dev };
+            p.on_close(&mut ctx);
+        }
+    }
+    let mut panels = arrange_panels(ids, old, tx, cfg);
+    *active = active_id.and_then(|id| panels.iter().position(|p| p.id() == id)).unwrap_or(0);
+    if removed_active {
+        if let Some(p) = panels.get_mut(*active) {
+            let mut ctx = Ctx { cfg, tx, hwnd, dev };
+            p.on_open(&mut ctx);
+        }
+    }
+    panels
+}
+
 /// The text of config.toml. Only a missing one is empty.
 fn read_config_text(path: &Path) -> io::Result<String> {
     match std::fs::read_to_string(path) {
@@ -2310,10 +2345,16 @@ impl App {
         let new_order = panel_ids(cfg);
         let old_order: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
         if new_order != old_order {
-            let active_id = old_order.get(self.active).copied();
             let old = std::mem::take(&mut self.panels);
-            self.panels = arrange_panels(&new_order, old, &self.tx, &self.cfg.current);
-            self.active = active_id.and_then(|id| self.panels.iter().position(|p| p.id() == id)).unwrap_or(0);
+            self.panels = reorder_panels(
+                &new_order,
+                old,
+                &self.tx,
+                &self.cfg.current,
+                &self.dev,
+                &mut self.active,
+                self.size == SizeClass::Expanded,
+            );
         }
         self.update_foreground_watch();
         self.tell_tabs();
@@ -3540,6 +3581,76 @@ mod tests {
         fn hover_tab(&self) -> Option<PanelId> {
             self.0
         }
+    }
+
+    struct TrackPanel {
+        id: PanelId,
+        events: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    impl Panel for TrackPanel {
+        fn id(&self) -> PanelId {
+            self.id
+        }
+        fn on_open(&mut self, _ctx: &mut Ctx) {
+            self.events.lock().unwrap().push(format!("open:{:?}", self.id));
+        }
+        fn on_close(&mut self, _ctx: &mut Ctx) {
+            self.events.lock().unwrap().push(format!("close:{:?}", self.id));
+        }
+        fn draw(&mut self, _p: &mut Painter, _area: RectF, _hits: &mut Vec<HitRegion>) {}
+        fn on_action(&mut self, _a: &Action, _ctx: &mut Ctx) -> bool {
+            false
+        }
+        fn on_event(&mut self, _e: &AppEvent, _ctx: &mut Ctx) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn removing_the_open_panel_closes_it_and_opens_the_replacement() {
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let panel = |id| Box::new(TrackPanel { id, events: events.clone() }) as Box<dyn Panel>;
+        let (tx, _) = EventSender::new(HWND::default());
+        let cfg = Config::default();
+        let _queue = crate::ui_thread().unwrap();
+        let dev = RenderDevice::new().unwrap();
+        let mut active = 1;
+        let panels = reorder_panels(
+            &[PanelId::Music],
+            vec![panel(PanelId::Music), panel(PanelId::Codex)],
+            &tx,
+            &cfg,
+            &dev,
+            &mut active,
+            true,
+        );
+        assert_eq!(active, 0);
+        assert_eq!(panels[0].id(), PanelId::Music);
+        assert_eq!(*events.lock().unwrap(), ["close:Codex", "open:Music"]);
+    }
+
+    #[test]
+    fn reordering_without_removing_the_active_panel_does_not_reopen_it() {
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let panel = |id| Box::new(TrackPanel { id, events: events.clone() }) as Box<dyn Panel>;
+        let (tx, _) = EventSender::new(HWND::default());
+        let cfg = Config::default();
+        let _queue = crate::ui_thread().unwrap();
+        let dev = RenderDevice::new().unwrap();
+        let mut active = 1;
+        let panels = reorder_panels(
+            &[PanelId::Codex, PanelId::Music],
+            vec![panel(PanelId::Music), panel(PanelId::Codex)],
+            &tx,
+            &cfg,
+            &dev,
+            &mut active,
+            true,
+        );
+        assert_eq!(active, 0);
+        assert_eq!(panels[0].id(), PanelId::Codex);
+        assert!(events.lock().unwrap().is_empty());
     }
 
     #[test]
