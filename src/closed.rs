@@ -121,21 +121,28 @@ pub struct IdlePlan {
 }
 
 fn fit_idle(w: IdleWidths, mark: f32) -> (f32, bool, bool) {
-    let room = w.width - 2.0 * w.pad;
+    let room = (w.width - 2.0 * w.pad).max(0.0);
     if w.date <= 0.0 {
-        let scale = (room / (w.time + mark)).min(1.0);
+        let scale = fit_scale(room, w.time + mark);
         return (scale, false, scale >= w.min_scale);
     }
     let all = w.time + w.gap + w.date + mark;
     if all <= room {
         return (1.0, true, true);
     }
-    let scale = room / all;
+    let scale = fit_scale(room, all);
     if scale >= w.min_scale {
         return (scale, true, true);
     }
-    let scale = (room / (w.time + mark)).min(1.0);
+    let scale = fit_scale(room, w.time + mark);
     (scale, false, scale >= w.min_scale)
+}
+
+fn fit_scale(room: f32, needed: f32) -> f32 {
+    if !room.is_finite() || !needed.is_finite() || room <= 0.0 || needed <= 0.0 {
+        return 0.0;
+    }
+    (room / needed).clamp(0.0, 1.0)
 }
 
 /// Fit the clock, optional date, and indicators without letting a secondary
@@ -154,7 +161,8 @@ pub fn plan_idle(
         }
     }
     let (scale, show_date, _) = fit_idle(widths, 0.0);
-    IdlePlan { scale, show_date, indicators: IndicatorPlan::default() }
+    let minimum = if widths.min_scale.is_finite() { widths.min_scale.clamp(0.0, 1.0) } else { 0.0 };
+    IdlePlan { scale: scale.max(minimum), show_date, indicators: IndicatorPlan::default() }
 }
 
 #[cfg(test)]
@@ -227,5 +235,14 @@ mod tests {
         assert_eq!(plan.indicators, IndicatorPlan::default());
         assert!(plan.show_date);
         assert!(plan.scale >= widths.min_scale);
+    }
+
+    #[test]
+    fn an_impossibly_narrow_area_never_produces_a_negative_scale() {
+        let widths = IdleWidths { width: 10.5, time: 60.0, date: 0.0, gap: 8.0, pad: 8.0, min_scale: 0.82 };
+        let plan = plan_idle(widths, Some((18.0, 33.0)), Some(18.0), 6.0);
+        assert!(plan.scale.is_finite());
+        assert!(plan.scale >= widths.min_scale);
+        assert_eq!(plan.indicators, IndicatorPlan::default());
     }
 }

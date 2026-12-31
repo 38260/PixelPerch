@@ -345,6 +345,34 @@ fn live_title_area(full: RectF, show_cover: bool, reserve_right: f32) -> RectF {
     live_content_area(full, false, show_cover, reserve_right)
 }
 
+fn live_clock_min_width(p: &mut Painter, middle: LiveMiddle, has_lyric: bool) -> f32 {
+    let time = clock::clock_text().0;
+    match middle {
+        LiveMiddle::Clock => {
+            let style = TextStyle { size: IDLE_TEXT * IDLE_MIN_SCALE, weight: 600, ..TextStyle::default() };
+            p.text_width(&time, &style).ceil() + 1.0 + 2.0 * IDLE_PAD * IDLE_MIN_SCALE
+        }
+        LiveMiddle::TitleAndClock => {
+            let style = live_clock_font(has_lyric).style(&crate::config::Theme::default());
+            p.text_width(&time, &style).ceil() + 11.0
+        }
+        LiveMiddle::Title | LiveMiddle::Empty => 0.0,
+    }
+}
+
+fn live_indicator_plan(
+    p: &mut Painter,
+    available: f32,
+    indicators: &[StripIndicator],
+    middle: LiveMiddle,
+    has_lyric: bool,
+) -> crate::closed::IndicatorPlan {
+    let notification = indicators.iter().find(|i| i.kind == StripIndicatorKind::Notification).map(|ind| (12.0, indicator_width(p, ind, 12.0)));
+    let calendar = indicators.iter().any(|i| i.kind == StripIndicatorKind::Calendar).then_some(12.0);
+    let indicator_room = (available - live_clock_min_width(p, middle, has_lyric)).max(0.0);
+    crate::closed::indicator_plan(indicator_room, notification, calendar, 4.0)
+}
+
 /// The lyric line sung now, if there is one with words in it.
 fn live_lyric(l: &crate::panels::Live) -> Option<&str> {
     l.lyric.as_deref().map(str::trim).filter(|s| !s.is_empty())
@@ -576,20 +604,27 @@ fn idle_fit(w: f32, tw: f32, dw: f32, mark: f32) -> (f32, bool) {
 }
 
 fn idle_fit_scaled(w: f32, tw: f32, dw: f32, mark: f32, gap: f32, pad: f32) -> (f32, bool) {
-    let room = w - 2.0 * pad;
+    let room = (w - 2.0 * pad).max(0.0);
+    let fit = |needed: f32| {
+        if !room.is_finite() || !needed.is_finite() || room <= 0.0 || needed <= 0.0 {
+            0.0
+        } else {
+            (room / needed).clamp(0.0, 1.0)
+        }
+    };
     // Only the time is wanted (#163).
     if dw <= 0.0 {
-        return ((room / (tw + mark)).min(1.0), false);
+        return (fit(tw + mark), false);
     }
     let all = tw + gap + dw + mark;
     if all <= room {
         return (1.0, true);
     }
-    let k = room / all;
+    let k = fit(all);
     if k >= IDLE_MIN_SCALE {
         return (k, true);
     }
-    ((room / (tw + mark)).min(1.0), false)
+    (fit(tw + mark), false)
 }
 
 fn make_panel(id: PanelId, tx: &EventSender) -> Box<dyn Panel> {
@@ -1484,9 +1519,8 @@ impl App {
                         let left = LIVE_PAD + if show_cover { LIVE_ART + LIVE_GAP } else { 0.0 };
                         let right = LIVE_PAD + 4.0 + LIVE_BARS_W + LIVE_GAP;
                         let available = (full.w - left - right).max(0.0);
-                        let notification = indicators.iter().find(|i| i.kind == StripIndicatorKind::Notification).map(|ind| (12.0, indicator_width(p, ind, 12.0)));
-                        let calendar = indicators.iter().any(|i| i.kind == StripIndicatorKind::Calendar).then_some(12.0);
-                        let plan = crate::closed::indicator_plan(available, notification, calendar, 4.0);
+                        let middle = live_middle(size, clock_on);
+                        let plan = live_indicator_plan(p, available, &indicators, middle, live_lyric(l).is_some());
                         let chosen: Vec<StripIndicator> = indicators
                             .iter()
                             .filter(|ind| match ind.kind {
@@ -1503,7 +1537,7 @@ impl App {
                             .collect();
                         let widths: Vec<f32> = chosen.iter().map(|ind| indicator_width(p, ind, 12.0)).collect();
                         let reserve = widths.iter().sum::<f32>() + if chosen.len() > 1 { 4.0 * (chosen.len() - 1) as f32 } else { 0.0 };
-                        match live_middle(size, clock_on) {
+                        match middle {
                             LiveMiddle::Title => draw_live_title(p, full, l, &theme, show_cover, reserve),
                             LiveMiddle::TitleAndClock => draw_live_title_and_clock(p, full, l, &theme, show_cover, reserve),
                             LiveMiddle::Clock => {
@@ -3771,6 +3805,61 @@ mod tests {
         let mid = live_title_area(full, true, 0.0);
         let (k, _) = idle_fit(mid.w, 40.0, 30.0, 0.0);
         assert!(k >= IDLE_MIN_SCALE, "the time stays readable");
+    }
+
+    #[test]
+    fn music_indicators_leave_a_readable_clock_inside_the_narrowest_island() {
+        let indicators = vec![
+            StripIndicator {
+                kind: StripIndicatorKind::Notification,
+                glyph: PanelId::Notifications.glyph(),
+                color: Rgba(255, 0, 0, 255),
+                badge: Some("9+".into()),
+            },
+            StripIndicator {
+                kind: StripIndicatorKind::Calendar,
+                glyph: PanelId::Calendar.glyph(),
+                color: Rgba(255, 0, 0, 255),
+                badge: None,
+            },
+        ];
+        crate::ui::painter::shot::take("live-clock-min-width", 140, 34, |p| {
+            let full = RectF { x: 0.0, y: 0.0, w: 140.0, h: 34.0 };
+            let available = (full.w - LIVE_PAD - LIVE_ART - LIVE_GAP - (LIVE_PAD + 4.0 + LIVE_BARS_W + LIVE_GAP)).max(0.0);
+            let middle = LiveMiddle::Clock;
+            let min_before = live_clock_min_width(p, middle, false);
+            let plan = live_indicator_plan(p, available, &indicators, middle, false);
+            let chosen: Vec<StripIndicator> = indicators
+                .iter()
+                .filter(|ind| match ind.kind {
+                    StripIndicatorKind::Notification => plan.notification,
+                    StripIndicatorKind::Calendar => plan.calendar,
+                })
+                .cloned()
+                .map(|mut ind| {
+                    if ind.kind == StripIndicatorKind::Notification && !plan.badge {
+                        ind.badge = None;
+                    }
+                    ind
+                })
+                .collect();
+            let widths: Vec<f32> = chosen.iter().map(|ind| indicator_width(p, ind, 12.0)).collect();
+            let reserve = widths.iter().sum::<f32>() + if chosen.len() > 1 { 4.0 } else { 0.0 };
+            let clock_area = live_title_area(full, true, reserve);
+            let clock_min = live_clock_min_width(p, middle, false);
+            assert!(clock_area.w + 0.01 >= clock_min, "available={} min_before={} plan={:?} widths={:?} area={} reserve={} min={}", available, min_before, plan, widths, clock_area.w, reserve, clock_min);
+            let time = clock::clock_text().0;
+            let style = TextStyle { size: IDLE_TEXT, weight: 600, ..TextStyle::default() };
+            let time_w = p.text_width(&time, &style).ceil() + 1.0;
+            let clock_plan = crate::closed::plan_idle(
+                crate::closed::IdleWidths { width: clock_area.w, time: time_w, date: 0.0, gap: IDLE_GAP, pad: IDLE_PAD, min_scale: IDLE_MIN_SCALE },
+                None,
+                None,
+                4.0,
+            );
+            assert!(clock_plan.scale.is_finite());
+            assert!(clock_plan.scale >= IDLE_MIN_SCALE);
+        });
     }
 
     #[test]
