@@ -61,6 +61,13 @@ tree started clean.
 - 清除隔离缓存后重启，从本机 Magpie 重新读取成功并生成新缓存，界面显示剩余 `0%`、`22:05` 重置和约 `1 小时 57 分钟`。
 - 未操作真实系统通知、未启用 Dock、未修改安装版数据；真实通知中心和设备相关行为继续由自动化回归覆盖。
 
+### 安装版更新记录（2026-12-31 20:10）
+
+- 已将当前 `main`（含全部 15 项修复）构建并更新到 `D:\AITools\PixelPerch\pixelperch.exe`，新进程已启动运行。
+- 安装版数据共 39 个文件，更新后与安装前备份逐文件哈希一致；`config.toml`、`notes.json`、`todos.json`、`shelf.json`、`rating.json` 和 `ddc-skip.txt` 均保持不变。
+- 安装前备份保存在 `.tmp/installed-backup-20261231-200439`，未改动 `app/data` 以外的用户数据。
+- 本次未修改版本号、未创建 GitHub Release 或 tag，推送范围为 `b47f739..ac93ac0`。
+
 ## 评审问题修复（2026-12-31）
 
 ### R01. 本机 Magpie 响应导致 Codex 额度读取失败
