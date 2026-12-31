@@ -183,7 +183,7 @@ const APPS_FOLDER: &str = r"shell:AppsFolder\";
 fn is_program_path(t: &str) -> bool {
     let b = t.as_bytes();
     let lower = t.to_ascii_lowercase();
-    b.len() > 3 && b[0].is_ascii_alphabetic() && &t[1..3] == ":\\" && (lower.ends_with(".exe") || lower.ends_with(".lnk")) && !t.contains('"')
+    b.len() > 3 && b[0].is_ascii_alphabetic() && &b[1..3] == b":\\" && (lower.ends_with(".exe") || lower.ends_with(".lnk")) && !t.contains('"')
 }
 
 /// A site's name from its host: "chat.mistral.ai" is "Mistral".
@@ -301,6 +301,16 @@ mod tests {
         assert_eq!(from_paste("just some words"), None);
         assert_eq!(from_paste("javascript:alert(1)"), None);
         assert_eq!(from_paste("https://a.com/\nhttps://b.com/"), None);
+    }
+
+    #[test]
+    fn mixed_text_is_not_a_program_path_and_never_splits_a_character() {
+        for text in ["AI课程", "a课程.exe", "A🌱.lnk", "X:中文.exe"] {
+            assert!(!opens(text));
+            assert!(from_paste(text).is_none());
+        }
+        assert!(opens(r"D:\课程\助手.exe"));
+        assert!(opens(r"C:\工具\作业.lnk"));
     }
 
     #[test]
