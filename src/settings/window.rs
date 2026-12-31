@@ -1026,7 +1026,6 @@ impl Win {
     }
 
     fn on_apps(&mut self, h: AppsHit) {
-        let cfg = &self.view.cfg;
         let add = |w: &mut Self, new: config::AiApp| match apps::apps_after_adding(&w.view.cfg, new) {
             Some(list) => {
                 w.write("ai", "apps", &crate::ai::apps_toml(&list));
@@ -1036,16 +1035,20 @@ impl Win {
         };
         match h {
             AppsHit::Show(id, show) => {
-                match apps::hidden_after(cfg, id, show) {
-                    Some(list) => self.write("ai", "hidden", &toml_array(&list)),
-                    None if !show => self.view.apps_said = Some(k!("Keep at least one assistant visible")),
-                    None => self.view.apps_said = Some(k!("The AI tab is full. Hide or remove another assistant first.")),
+                let outcome = apps::hidden_after(&self.view.cfg, id, show);
+                let failure = if show {
+                    k!("The AI tab is full. Hide or remove another assistant first.")
+                } else {
+                    k!("Keep at least one assistant visible")
+                };
+                if let Some(list) = apps_message(&mut self.view, outcome, failure) {
+                    self.write("ai", "hidden", &toml_array(&list));
                 }
             }
             AppsHit::Remove(i) => {
-                match apps::apps_after_removing(cfg, i) {
-                    Some(list) => self.write("ai", "apps", &crate::ai::apps_toml(&list)),
-                    None => self.view.apps_said = Some(k!("Keep at least one assistant visible")),
+                let outcome = apps::apps_after_removing(&self.view.cfg, i);
+                if let Some(list) = apps_message(&mut self.view, outcome, k!("Keep at least one assistant visible")) {
+                    self.write("ai", "apps", &crate::ai::apps_toml(&list));
                 }
             }
             AppsHit::Add(new) => add(self, new),
@@ -1184,6 +1187,17 @@ impl Win {
         let changes = super::model::reset_closed_changes();
         self.write_changes(&changes);
     }
+}
+
+/// Shows a failure in the AI page, or clears an older one after a successful
+/// hide, restore, add or delete.
+fn apps_message<T>(view: &mut View, outcome: Option<T>, failure: &'static str) -> Option<T> {
+    if outcome.is_some() {
+        view.apps_said = None;
+    } else {
+        view.apps_said = Some(failure);
+    }
+    outcome
 }
 
 #[derive(Clone, Copy)]
@@ -2764,6 +2778,16 @@ mod tests {
         let mut v = view("General", Pointer::default());
         v.unsaved = Some("Not saved. PixelPerch can't write to its folder: C:\\Program Files\\PixelPerch\\data".into());
         crate::ui::painter::shot::take("settings-unsaved", 900, 300, |p| v.draw(p, true, &mut Vec::new()));
+    }
+
+    #[test]
+    fn a_successful_assistant_change_clears_an_old_failure_message() {
+        let mut v = view("AI", Pointer::default());
+        v.apps_said = Some("Keep at least one assistant visible");
+        assert_eq!(apps_message(&mut v, Some(vec!["hidden"]), "The AI tab is full."), Some(vec!["hidden"]));
+        assert!(v.apps_said.is_none(), "a successful hide or delete clears the old message");
+        assert_eq!(apps_message(&mut v, None::<Vec<String>>, "Keep at least one assistant visible"), None);
+        assert_eq!(v.apps_said, Some("Keep at least one assistant visible"));
     }
 
     #[test]
