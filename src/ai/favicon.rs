@@ -27,8 +27,8 @@ pub const MAX_ICON_BYTES: usize = 256 * 1024;
 const MAX_PAGE_BYTES: usize = 256 * 1024;
 const MAX_REDIRECTS: usize = 3;
 const MAX_DECLARED_ICONS: usize = 4;
-const MAX_CACHE_FILES: usize = 64;
-const MAX_CACHE_BYTES: u64 = 4 * 1024 * 1024;
+pub const MAX_CACHE_FILES: usize = 64;
+pub const MAX_CACHE_BYTES: u64 = 4 * 1024 * 1024;
 static CACHE_IO: Mutex<()> = Mutex::new(());
 /// A failed lookup waits before it is tried again.
 pub const RETRY_AFTER: Duration = Duration::from_secs(5 * 60);

@@ -43,13 +43,53 @@ enum Cached {
     Ready(ID2D1Bitmap1),
 }
 
+struct Entry {
+    value: Cached,
+    bytes: usize,
+    used: u64,
+}
+
 struct Cache {
     epoch: u64,
-    icons: HashMap<String, Cached>,
+    icons: HashMap<String, Entry>,
+    clock: u64,
+}
+
+impl Cache {
+    fn next_use(&mut self) -> u64 {
+        self.clock = self.clock.wrapping_add(1);
+        if self.clock == 0 {
+            self.clock = 1;
+        }
+        self.clock
+    }
+
+    fn insert(&mut self, key: String, value: Cached, bytes: usize) {
+        let used = self.next_use();
+        self.icons.insert(key, Entry { value, bytes, used });
+        self.evict();
+    }
+
+    fn evict(&mut self) {
+        let mut total: usize = self.icons.values().map(|entry| entry.bytes).sum();
+        while self.icons.len() > favicon::MAX_CACHE_FILES || total > favicon::MAX_CACHE_BYTES as usize {
+            let victim = self
+                .icons
+                .iter()
+                .filter(|(_, entry)| !matches!(entry.value, Cached::Loading))
+                .min_by_key(|(_, entry)| entry.used)
+                .or_else(|| self.icons.iter().min_by_key(|(_, entry)| entry.used))
+                .map(|(key, _)| key.clone());
+            let Some(key) = victim else { break };
+            if let Some(removed) = self.icons.remove(&key) {
+                total = total.saturating_sub(removed.bytes);
+            }
+        }
+    }
 }
 
 thread_local! {
-    static CACHE: RefCell<Cache> = RefCell::new(Cache { epoch: EPOCH.load(Ordering::SeqCst), icons: HashMap::new() });
+    static CACHE: RefCell<Cache> = RefCell::new(Cache { epoch: EPOCH.load(Ordering::SeqCst), icons: HashMap::new(), clock: 0 });
     static ASK: RefCell<Option<Sender<Job>>> = const { RefCell::new(None) };
 }
 
@@ -57,6 +97,7 @@ fn sync_epoch(cache: &mut Cache) {
     let epoch = EPOCH.load(Ordering::SeqCst);
     if cache.epoch != epoch {
         cache.icons.clear();
+        cache.clock = 0;
         cache.epoch = epoch;
     }
 }
@@ -86,18 +127,23 @@ pub fn get(origin: &SiteOrigin, enabled: bool) -> Option<ID2D1Bitmap1> {
     CACHE.with_borrow_mut(|cache| {
         sync_epoch(cache);
         let now = Instant::now();
+        let used = cache.next_use();
         if let Some(entry) = cache.icons.get_mut(&key) {
-            match entry {
+            entry.used = used;
+            match &mut entry.value {
                 Cached::Ready(bitmap) => return Some(bitmap.clone()),
                 Cached::Loading => return None,
                 Cached::Failed(at) if !enabled || !favicon::should_retry(now, Some(*at)) => return None,
-                Cached::Failed(_) => *entry = Cached::Loading,
+                Cached::Failed(_) => {
+                    entry.value = Cached::Loading;
+                    entry.bytes = 0;
+                }
             }
         } else {
             if !enabled {
                 return None;
             }
-            cache.icons.insert(key.clone(), Cached::Loading);
+            cache.insert(key.clone(), Cached::Loading, 0);
         }
         let job = Job {
             origin: origin.clone(),
@@ -193,11 +239,11 @@ pub fn add(dev: &RenderDevice, origin: String, epoch: u64, size: (u32, u32), pix
         }
         match result {
             Ok(bitmap) => {
-                cache.icons.insert(origin, Cached::Ready(bitmap));
+                cache.insert(origin, Cached::Ready(bitmap), pixels.len());
             }
             Err(e) => {
                 log::debug(&format!("site icon failed: {e}"));
-                cache.icons.insert(origin, Cached::Failed(Instant::now()));
+                cache.insert(origin, Cached::Failed(Instant::now()), 0);
             }
         }
     });
@@ -206,11 +252,19 @@ pub fn add(dev: &RenderDevice, origin: String, epoch: u64, size: (u32, u32), pix
 pub fn unavailable(origin: String, epoch: u64, retry: bool) {
     CACHE.with_borrow_mut(|cache| {
         sync_epoch(cache);
-        if epoch == cache.epoch && matches!(cache.icons.get(&origin), Some(Cached::Loading)) {
+        if epoch == cache.epoch && matches!(cache.icons.get(&origin), Some(entry) if matches!(entry.value, Cached::Loading)) {
             if retry {
                 cache.icons.remove(&origin);
             } else {
-                cache.icons.insert(origin, Cached::Failed(Instant::now()));
+                let used = cache.next_use();
+                cache.icons.insert(
+                    origin,
+                    Entry {
+                        value: Cached::Failed(Instant::now()),
+                        bytes: 0,
+                        used,
+                    },
+                );
             }
         }
     });
@@ -285,16 +339,16 @@ mod tests {
         let key = origin.key();
         let epoch = EPOCH.load(Ordering::SeqCst);
         CACHE.with_borrow_mut(|cache| {
-            cache.icons.insert(key.clone(), Cached::Loading);
+            cache.insert(key.clone(), Cached::Loading, 0);
         });
         unavailable(key.clone(), epoch, true);
         CACHE.with_borrow(|cache| assert!(!cache.icons.contains_key(&key)));
 
         CACHE.with_borrow_mut(|cache| {
-            cache.icons.insert(key.clone(), Cached::Loading);
+            cache.insert(key.clone(), Cached::Loading, 0);
         });
         unavailable(key.clone(), epoch, false);
-        CACHE.with_borrow(|cache| assert!(matches!(cache.icons.get(&key), Some(Cached::Failed(_)))));
+        CACHE.with_borrow(|cache| assert!(matches!(cache.icons.get(&key), Some(Entry { value: Cached::Failed(_), .. }))));
     }
 
     #[test]
@@ -315,5 +369,30 @@ mod tests {
         assert!(!job_is_current(&job, false, 7, 4));
         assert!(!job_is_current(&job, true, 8, 4));
         assert!(!job_is_current(&job, true, 7, 5));
+    }
+
+    #[test]
+    fn memory_cache_evicts_the_least_recently_used_entry() {
+        let mut cache = Cache { epoch: 0, icons: HashMap::new(), clock: 0 };
+        for i in 0..favicon::MAX_CACHE_FILES {
+            cache.insert(format!("site-{i}"), Cached::Failed(Instant::now()), 0);
+        }
+        let kept = "site-0".to_string();
+        cache.icons.get_mut(&kept).unwrap().used = cache.next_use();
+        cache.insert("new-site".into(), Cached::Failed(Instant::now()), 0);
+        assert_eq!(cache.icons.len(), favicon::MAX_CACHE_FILES);
+        assert!(cache.icons.contains_key("site-0"));
+        assert!(!cache.icons.contains_key("site-1"));
+        assert!(cache.icons.contains_key("new-site"));
+    }
+
+    #[test]
+    fn memory_cache_evicts_entries_to_stay_within_the_byte_budget() {
+        let mut cache = Cache { epoch: 0, icons: HashMap::new(), clock: 0 };
+        cache.insert("old".into(), Cached::Failed(Instant::now()), favicon::MAX_CACHE_BYTES as usize);
+        cache.insert("new".into(), Cached::Failed(Instant::now()), 1024);
+        assert!(!cache.icons.contains_key("old"));
+        assert!(cache.icons.contains_key("new"));
+        assert!(cache.icons.values().map(|entry| entry.bytes).sum::<usize>() <= favicon::MAX_CACHE_BYTES as usize);
     }
 }
