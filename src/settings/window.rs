@@ -1776,7 +1776,13 @@ impl View {
         let alpha = if cfg.closed_opacity.is_some() && !cfg.solid { closed_theme.tint.3 } else { closed_theme.tint.3.max(0xD8) };
         let fill = Rgba(closed_theme.tint.0, closed_theme.tint.1, closed_theme.tint.2, alpha);
         p.round_rect(pill, cfg.radius_collapsed.min(h / 2.0), fill);
-        if chosen == 0 && self.cfg.components.collapsed == crate::config::CollapsedComponent::CodexQuota {
+        // Like the real closed island, the selected component replaces every
+        // idle or collapsed scene while nothing is playing. Music keeps its
+        // own layout and may still carry unread and calendar indicators.
+        let codex_component = chosen != 3
+            && self.cfg.components.collapsed == crate::config::CollapsedComponent::CodexQuota
+            && matches!(size, SizeClass::Idle | SizeClass::Collapsed);
+        if codex_component {
             let view = crate::magpie::monitor::QuotaView {
                 enabled: true,
                 waiting: false,
@@ -1810,7 +1816,9 @@ impl View {
             let ui = cfg.clock_scale() * k;
             let idle_text = preview_idle_text_size(cfg, k);
             let bold = TextStyle { size: idle_text, weight: 600, color: theme.text, ..TextStyle::default() };
-            let notification = (chosen == 1).then(|| crate::closed::notification_indicator(3, cfg.unread_display)).flatten();
+            let notification = (chosen == 1 && self.cfg.notifications.enabled)
+                .then(|| crate::closed::notification_indicator(3, cfg.unread_display))
+                .flatten();
             let calendar = (chosen == 1).then(crate::closed::calendar_indicator);
             let notif_widths = notification.as_ref().map(|ind| {
                 let icon = 12.0 * ui;
@@ -1878,7 +1886,8 @@ impl View {
             return;
         }
         if size == SizeClass::Collapsed && chosen == 1 {
-            let notification = crate::closed::notification_indicator(3, cfg.unread_display);
+            let notification =
+                self.cfg.notifications.enabled.then(|| crate::closed::notification_indicator(3, cfg.unread_display)).flatten();
             let notif_w = notification.as_ref().map(|ind| {
                 let icon = 16.0 * k;
                 let badge = ind.badge.as_ref().map(|b| (p.text_width(b, &TextStyle { size: 8.5 * k, weight: 700, ..TextStyle::default() }).ceil() + 6.0).max(13.0 * k));
@@ -1907,7 +1916,33 @@ impl View {
             let bh = (5.0 + i as f32 * 3.0) * k;
             p.round_rect(RectF { x: bars.x + i as f32 * 6.0 * k, y: bars.y + (pill.h - bh) / 2.0, w: 3.0 * k, h: bh }, 1.5 * k, theme.accent);
         }
-        let right = bars.x - 6.0 * k;
+        let available = (bars.x - 6.0 * k - left).max(0.0);
+        let notification = self
+            .cfg
+            .notifications
+            .enabled
+            .then(|| crate::closed::notification_indicator(3, cfg.unread_display))
+            .flatten();
+        let notif_widths = notification.as_ref().map(|ind| {
+            let icon = 12.0 * k;
+            let badge = ind
+                .badge
+                .as_ref()
+                .map(|badge| (p.text_width(badge, &TextStyle { size: 8.5 * k, weight: 700, ..TextStyle::default() }).ceil() + 6.0 * k).max(13.0 * k))
+                .unwrap_or(0.0);
+            let full = icon + if badge > 0.0 { 2.0 * k + badge } else { 0.0 };
+            (icon, full)
+        });
+        let calendar_w = 12.0 * k;
+        let plan = crate::closed::indicator_plan(available, notif_widths, Some(calendar_w), 4.0 * k);
+        let notif_w = if plan.notification {
+            notif_widths.map(|(icon, full)| if plan.badge { full } else { icon }).unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        let shown_calendar = if plan.calendar { calendar_w } else { 0.0 };
+        let reserve = notif_w + shown_calendar + if plan.count() == 2 { 4.0 * k } else { 0.0 };
+        let right = bars.x - 6.0 * k - reserve;
         if music_title {
             let clock_w = if music.clock { p.text_width(time, &soft).ceil() + 1.0 } else { 0.0 };
             let title = RectF { x: left, y: pill.y, w: (right - left - clock_w - if music.clock { 4.0 * k } else { 0.0 }).max(0.0), h: pill.h };
@@ -1920,6 +1955,23 @@ impl View {
         } else if music.clock {
             let tw = p.text_width(time, &soft).ceil() + 1.0;
             p.text(time, RectF { x: left + ((right - left - tw) / 2.0).max(0.0), y: pill.y, w: tw, h: pill.h }, &soft);
+        }
+        let mut ix = bars.x - 6.0 * k - reserve;
+        if let Some(ind) = notification.filter(|_| plan.notification) {
+            let badge = if plan.badge { ind.badge.as_deref() } else { None };
+            let width = if badge.is_some() { notif_w } else { 12.0 * k };
+            draw_preview_indicator(p, ind.kind, badge, RectF { x: ix, y: pill.y, w: width, h: pill.h }, k, theme);
+            ix += width + if plan.calendar { 4.0 * k } else { 0.0 };
+        }
+        if plan.calendar {
+            draw_preview_indicator(
+                p,
+                crate::closed::ClosedIndicatorKind::Calendar,
+                None,
+                RectF { x: ix, y: pill.y, w: calendar_w, h: pill.h },
+                k,
+                theme,
+            );
         }
     }
 
@@ -2655,6 +2707,34 @@ mod tests {
         v.cfg.components.collapsed = crate::config::CollapsedComponent::CodexQuota;
         let ring = preview_pixels(&mut v, 0);
         assert_ne!(clock, ring);
+    }
+
+    #[test]
+    fn preview_codex_component_replaces_notifications_and_timer_but_not_playing() {
+        let mut v = view("Appearance", Pointer::default());
+        v.cfg.components.collapsed = crate::config::CollapsedComponent::None;
+        let without: Vec<Vec<u8>> = (0..4).map(|scene| preview_pixels(&mut v, scene)).collect();
+        v.cfg.components.collapsed = crate::config::CollapsedComponent::CodexQuota;
+        for scene in 0..3 {
+            assert_ne!(preview_pixels(&mut v, scene), without[scene], "the component replaces scene {scene}");
+        }
+        assert_eq!(preview_pixels(&mut v, 3), without[3], "playing keeps the music layout");
+    }
+
+    #[test]
+    fn playing_preview_draws_unread_and_calendar_indicators() {
+        let mut v = view("Appearance", Pointer::default());
+        v.cfg.notifications.enabled = true;
+        v.cfg.island.unread_display = crate::config::UnreadDisplay::IconCount;
+        let count = preview_pixels(&mut v, 3);
+        v.cfg.island.unread_display = crate::config::UnreadDisplay::Icon;
+        let icon = preview_pixels(&mut v, 3);
+        assert_ne!(count, icon, "the count badge is drawn in the playing preview");
+        v.cfg.island.unread_display = crate::config::UnreadDisplay::Off;
+        let no_notification = preview_pixels(&mut v, 3);
+        assert_ne!(icon, no_notification, "the unread icon is drawn beside the playing title");
+        v.cfg.notifications.enabled = false;
+        assert_eq!(preview_pixels(&mut v, 3), no_notification, "disabled notifications leave only the calendar hint");
     }
 
     /// Run with NP_SHOTS set to look at the four scenes in English, Chinese and Hebrew.
