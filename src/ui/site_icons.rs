@@ -29,10 +29,12 @@ const MAX_SOURCE_SIDE: u32 = 1024;
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static EPOCH: AtomicU64 = AtomicU64::new(0);
+static SESSION: AtomicU64 = AtomicU64::new(0);
 
 struct Job {
     origin: SiteOrigin,
     epoch: u64,
+    session: u64,
 }
 
 enum Cached {
@@ -62,7 +64,19 @@ fn sync_epoch(cache: &mut Cache) {
 /// The setting controls new requests. Existing in-memory pictures can still
 /// be shown after the switch is turned off.
 pub fn set_enabled(enabled: bool) {
+    if !enabled {
+        SESSION.fetch_add(1, Ordering::SeqCst);
+    }
     ENABLED.store(enabled, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+pub fn requests_enabled() -> bool {
+    ENABLED.load(Ordering::SeqCst)
+}
+
+fn job_is_current(job: &Job, enabled: bool, session: u64, epoch: u64) -> bool {
+    enabled && session == job.session && epoch == job.epoch
 }
 
 /// A decoded website picture if ready. The first request is sent only when
@@ -85,7 +99,11 @@ pub fn get(origin: &SiteOrigin, enabled: bool) -> Option<ID2D1Bitmap1> {
             }
             cache.icons.insert(key.clone(), Cached::Loading);
         }
-        let job = Job { origin: origin.clone(), epoch: EPOCH.load(Ordering::SeqCst) };
+        let job = Job {
+            origin: origin.clone(),
+            epoch: EPOCH.load(Ordering::SeqCst),
+            session: SESSION.load(Ordering::SeqCst),
+        };
         let sent = ASK.with_borrow(|ask| ask.as_ref().is_some_and(|ask| ask.send(job).is_ok()));
         if !sent {
             cache.icons.remove(&key);
@@ -105,7 +123,14 @@ pub fn start(tx: EventSender) {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
         while let Ok(job) = asked.recv() {
-            let current = || ENABLED.load(Ordering::SeqCst) && EPOCH.load(Ordering::SeqCst) == job.epoch;
+            let current = || {
+                job_is_current(
+                    &job,
+                    ENABLED.load(Ordering::SeqCst),
+                    SESSION.load(Ordering::SeqCst),
+                    EPOCH.load(Ordering::SeqCst),
+                )
+            };
             if !current() {
                 tx.send(AppEvent::SiteIconUnavailable { origin: job.origin.key(), epoch: job.epoch, retry: true });
                 continue;
@@ -275,5 +300,18 @@ mod tests {
         let origin = SiteOrigin::parse("https://no-worker.example/").unwrap();
         assert!(get(&origin, true).is_none());
         CACHE.with_borrow(|cache| assert!(!cache.icons.contains_key(&origin.key())));
+    }
+
+    #[test]
+    fn closing_the_page_invalidates_requests_from_the_previous_session() {
+        let job = Job {
+            origin: SiteOrigin::parse("https://closed-page.example/").unwrap(),
+            epoch: 4,
+            session: 7,
+        };
+        assert!(job_is_current(&job, true, 7, 4));
+        assert!(!job_is_current(&job, false, 7, 4));
+        assert!(!job_is_current(&job, true, 8, 4));
+        assert!(!job_is_current(&job, true, 7, 5));
     }
 }

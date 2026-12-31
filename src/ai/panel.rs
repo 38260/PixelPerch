@@ -109,6 +109,7 @@ pub struct AiPanel {
     animating: bool,
     refresh_pending: bool,
     fetch_icons: bool,
+    open: bool,
 }
 
 impl Default for AiPanel {
@@ -124,6 +125,7 @@ impl Default for AiPanel {
             animating: false,
             refresh_pending: false,
             fetch_icons: false,
+            open: false,
         }
     }
 }
@@ -222,6 +224,13 @@ impl AiPanel {
             return false;
         }
         self.refresh_tiles(cfg)
+    }
+
+    fn update_fetch_icons(&mut self, fetch_icons: bool) -> bool {
+        let changed = self.fetch_icons != fetch_icons;
+        self.fetch_icons = fetch_icons;
+        crate::ui::site_icons::set_enabled(self.open && self.fetch_icons);
+        changed
     }
 
     fn finish_refresh(&mut self, ctx: &Ctx) {
@@ -339,9 +348,9 @@ impl Panel for AiPanel {
     }
 
     fn on_open(&mut self, ctx: &mut Ctx) {
+        self.open = true;
         self.tiles = tiles(&ctx.cfg.ai);
-        self.fetch_icons = ctx.cfg.ai.fetch_icons;
-        crate::ui::site_icons::set_enabled(self.fetch_icons);
+        self.update_fetch_icons(ctx.cfg.ai.fetch_icons);
         self.drag = None;
         self.refresh_pending = false;
         self.reset_motion();
@@ -355,6 +364,7 @@ impl Panel for AiPanel {
 
     fn on_close(&mut self, _ctx: &mut Ctx) {
         // Closing the tab stops queued lookups as well as new ones.
+        self.open = false;
         crate::ui::site_icons::set_enabled(false);
         self.cancel_drag();
         self.refresh_pending = false;
@@ -507,14 +517,12 @@ impl Panel for AiPanel {
         if !matches!(event, AppEvent::ConfigChanged) {
             return false;
         }
-        let setting_changed = self.fetch_icons != ctx.cfg.ai.fetch_icons;
-        self.fetch_icons = ctx.cfg.ai.fetch_icons;
-        crate::ui::site_icons::set_enabled(self.fetch_icons);
+        let setting_changed = self.update_fetch_icons(ctx.cfg.ai.fetch_icons);
         let changed = self.apply_config(&ctx.cfg.ai);
         if changed && self.tiles.iter().any(|item| matches!(item.face, Face::App(_))) {
             crate::ui::app_icons::start(ctx.tx.clone());
         }
-        if self.tiles.iter().any(|item| matches!(item.face, Face::Site(_))) {
+        if self.open && self.tiles.iter().any(|item| matches!(item.face, Face::Site(_))) {
             crate::ui::site_icons::start(ctx.tx.clone());
         }
         changed || setting_changed
@@ -541,6 +549,20 @@ mod tests {
         assert_eq!(hits.len(), super::super::LINKS.len());
         let last = hits.last().unwrap().rect;
         assert!(last.x + last.w <= AREA.w + 0.01 && last.y + last.h <= AREA.h + 0.01);
+    }
+
+    #[test]
+    fn a_closed_panel_does_not_reopen_requests_on_config_change() {
+        crate::ui::site_icons::set_enabled(false);
+        let mut panel = AiPanel::default();
+        assert!(!panel.open);
+        panel.update_fetch_icons(true);
+        assert!(!crate::ui::site_icons::requests_enabled());
+        panel.open = true;
+        panel.update_fetch_icons(true);
+        assert!(crate::ui::site_icons::requests_enabled());
+        panel.open = false;
+        crate::ui::site_icons::set_enabled(false);
     }
 
     #[test]
