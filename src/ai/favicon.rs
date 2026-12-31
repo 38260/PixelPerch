@@ -8,6 +8,7 @@
 use std::collections::HashSet;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 use windows::Win32::Networking::WinHttp::{
@@ -28,8 +29,13 @@ const MAX_REDIRECTS: usize = 3;
 const MAX_DECLARED_ICONS: usize = 4;
 const MAX_CACHE_FILES: usize = 64;
 const MAX_CACHE_BYTES: u64 = 4 * 1024 * 1024;
+static CACHE_IO: Mutex<()> = Mutex::new(());
 /// A failed lookup waits before it is tried again.
 pub const RETRY_AFTER: Duration = Duration::from_secs(5 * 60);
+
+fn cache_io() -> MutexGuard<'static, ()> {
+    CACHE_IO.lock().unwrap_or_else(|error| error.into_inner())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Scheme {
@@ -292,6 +298,20 @@ pub fn write_cache(origin: &SiteOrigin, bytes: &[u8]) -> bool {
 }
 
 fn write_cache_at(dir: &Path, origin: &SiteOrigin, bytes: &[u8]) -> bool {
+    let _guard = cache_io();
+    write_cache_at_locked(dir, origin, bytes)
+}
+
+pub fn write_cache_if(origin: &SiteOrigin, bytes: &[u8], allowed: impl FnOnce() -> bool) -> bool {
+    write_cache_if_at(&cache_dir(), origin, bytes, allowed)
+}
+
+fn write_cache_if_at(dir: &Path, origin: &SiteOrigin, bytes: &[u8], allowed: impl FnOnce() -> bool) -> bool {
+    let _guard = cache_io();
+    allowed() && write_cache_at_locked(dir, origin, bytes)
+}
+
+fn write_cache_at_locked(dir: &Path, origin: &SiteOrigin, bytes: &[u8]) -> bool {
     if bytes.is_empty() || bytes.len() > MAX_ICON_BYTES {
         return false;
     }
@@ -352,7 +372,11 @@ fn evict_cache(dir: &Path, max_files: usize, max_bytes: u64) {
 /// Removes only this module's cache files and its interrupted temporary
 /// writes. Other files in the data folder are never touched.
 pub fn clear_cache() -> usize {
-    let dir = cache_dir();
+    clear_cache_at(&cache_dir())
+}
+
+fn clear_cache_at(dir: &Path) -> usize {
+    let _guard = cache_io();
     let Ok(entries) = std::fs::read_dir(&dir) else { return 0 };
     let mut removed = 0;
     for entry in entries.flatten() {
@@ -1008,6 +1032,55 @@ mod tests {
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no pasted path or credentials creates extra files");
         assert!(!write_cache_at(&dir, &origin, &[]));
         assert_eq!(read_cache_at(&dir, &origin).as_deref(), Some(&b"decoded-source-bytes"[..]));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn clearing_cache_waits_for_a_write_and_removes_its_file() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::mpsc;
+
+        let dir = std::env::temp_dir().join(format!("pixelperch-favicon-clear-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let origin = origin();
+        let path = dir.join(cache_file_name(&origin));
+        let write_dir = dir.clone();
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let writer = std::thread::spawn(move || {
+            let _guard = cache_io();
+            entered_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            assert!(write_cache_at_locked(&write_dir, &origin, b"icon"));
+        });
+        entered_rx.recv().unwrap();
+        let cleared = Arc::new(AtomicBool::new(false));
+        let done = cleared.clone();
+        let clear_dir = dir.clone();
+        let clearer = std::thread::spawn(move || {
+            clear_cache_at(&clear_dir);
+            done.store(true, Ordering::SeqCst);
+        });
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(!cleared.load(Ordering::SeqCst), "clear waits while the writer owns the cache");
+        release_tx.send(()).unwrap();
+        writer.join().unwrap();
+        clearer.join().unwrap();
+        assert!(cleared.load(Ordering::SeqCst));
+        assert!(!path.exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_cancelled_write_does_not_create_a_cache_file() {
+        let dir = std::env::temp_dir().join(format!("pixelperch-favicon-cancelled-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let origin = origin();
+        assert!(!write_cache_if_at(&dir, &origin, b"icon", || false));
+        assert!(!dir.join(cache_file_name(&origin)).exists());
         let _ = std::fs::remove_dir_all(dir);
     }
 

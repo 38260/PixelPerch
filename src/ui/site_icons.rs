@@ -123,7 +123,7 @@ pub fn start(tx: EventSender) {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
         while let Ok(job) = asked.recv() {
-            let current = || {
+            let mut current = || {
                 job_is_current(
                     &job,
                     ENABLED.load(Ordering::SeqCst),
@@ -145,11 +145,13 @@ pub fn start(tx: EventSender) {
                     let _ = std::fs::remove_file(favicon::cache_path(&job.origin));
                 }
                 decoded = WinHttpFetcher::new().and_then(|mut fetcher| {
-                    let fetched = favicon::fetch_site_icon(&job.origin, &mut fetcher, current, decode_favicon)?;
+                    let fetched = favicon::fetch_site_icon(&job.origin, &mut fetcher, &mut current, decode_favicon)?;
                     if !current() {
                         return None;
                     }
-                    favicon::write_cache(&job.origin, &fetched.bytes);
+                    if !favicon::write_cache_if(&job.origin, &fetched.bytes, current) {
+                        return None;
+                    }
                     Some(fetched.value)
                 });
             }
@@ -217,8 +219,8 @@ pub fn unavailable(origin: String, epoch: u64, retry: bool) {
 /// Clears both the on-disk cache and the in-memory pictures. An in-flight
 /// answer from before the clear is discarded by the epoch check.
 pub fn clear_cache() {
-    let _ = favicon::clear_cache();
     EPOCH.fetch_add(1, Ordering::SeqCst);
+    let _ = favicon::clear_cache();
     CACHE.with_borrow_mut(|cache| sync_epoch(cache));
 }
 
