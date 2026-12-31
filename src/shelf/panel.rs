@@ -626,6 +626,8 @@ impl Panel for ShelfPanel {
 
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
         self.area = area;
+        self.tile_rects.clear();
+        self.handles.clear();
         if let Some(convert) = self.dragged {
             self.draw_zones(p, area, convert);
             return;
@@ -966,6 +968,24 @@ mod tests {
         assert!(s.group_scroll > 0.0);
         assert_eq!(s.scroll, tile_scroll);
         assert!(s.group_scroll <= s.group_content_h - s.group_h);
+    }
+
+    #[test]
+    fn an_empty_group_clears_hidden_tile_handles_from_the_previous_view() {
+        let mut s = grouped();
+        s.groups.push(Group { id: 3, name: "Empty".into() });
+        let area = RectF { x: 0.0, y: 0.0, w: 520.0, h: 260.0 };
+        let mut hits = Vec::new();
+        shot::take("shelf-group-before-empty", 520, 260, |p| s.draw(p, area, &mut hits));
+        assert!(!s.handles.is_empty());
+        assert!(hits.iter().any(|hit| matches!(hit.action, Action::Shelf(ShelfAction::Handle(_)))));
+
+        s.view = GroupView::Group(3);
+        hits.clear();
+        shot::take("shelf-empty-group", 520, 260, |p| s.draw(p, area, &mut hits));
+        assert!(s.handles.is_empty());
+        assert!(s.tile_rects.is_empty());
+        assert!(!hits.iter().any(|hit| matches!(hit.action, Action::Shelf(ShelfAction::Handle(_) | ShelfAction::Show(_)))));
     }
 
     fn filled(p: &mut Painter) -> ShelfPanel {
