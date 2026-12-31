@@ -195,6 +195,14 @@ fn zones(area: RectF, convert: bool) -> (RectF, Option<RectF>) {
     (RectF { w, ..area }, Some(RectF { x: area.x + w + GAP, w: area.w - w - GAP, ..area }))
 }
 
+fn visible_part(rect: RectF, clip: RectF) -> Option<RectF> {
+    let left = rect.x.max(clip.x);
+    let top = rect.y.max(clip.y);
+    let right = (rect.x + rect.w).min(clip.x + clip.w);
+    let bottom = (rect.y + rect.h).min(clip.y + clip.h);
+    (right > left && bottom > top).then_some(RectF { x: left, y: top, w: right - left, h: bottom - top })
+}
+
 /// A glyph, a title and a line below it, in the middle of `r`.
 /// How wide the Copy / Move switch is: each half fits the longer word.
 fn switch_w(p: &Painter) -> f32 {
@@ -550,7 +558,7 @@ impl ShelfPanel {
         }
     }
 
-    fn draw_tile(&mut self, p: &mut Painter, r: RectF, i: &Item, hits: &mut Vec<HitRegion>) {
+    fn draw_tile(&mut self, p: &mut Painter, r: RectF, clip: RectF, i: &Item, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
         let gone = self.gone.contains(&i.path);
         let dragging = self.drag.as_ref().is_some_and(|d| d.path == i.path);
@@ -570,7 +578,9 @@ impl ShelfPanel {
         let handle = RectF { x: r.x + 3.0, y: r.y + 3.0, w: 20.0, h: 20.0 };
         p.icon(GLYPH_DRAG, handle, 9.0, theme.subtext);
         hits.push(HitRegion { rect: handle, action: Action::Shelf(ShelfAction::Handle(i.path.clone())), drag: false });
-        self.handles.push((handle, i.path.clone()));
+        if let Some(visible) = visible_part(handle, clip) {
+            self.handles.push((visible, i.path.clone()));
+        }
         let x = RectF { x: r.x + r.w - 21.0, y: r.y + 1.0, w: 20.0, h: 20.0 };
         p.icon(GLYPH_REMOVE, x, 8.0, theme.subtext);
         hits.push(HitRegion { rect: x, action: Action::Shelf(ShelfAction::Remove(i.path.clone())), drag: false });
@@ -590,10 +600,10 @@ impl ShelfPanel {
         for (n, index) in visible.into_iter().enumerate() {
             let (col, row) = ((n % across) as f32, (n / across) as f32);
             let t = RectF { x: r.x + col * (w + GAP), y: r.y + row * (TILE_H + GAP) - self.scroll, w, h: TILE_H };
-            if t.y + t.h > r.y && t.y < r.y + r.h {
+            if let Some(visible) = visible_part(t, r) {
                 let item = self.items[index].clone();
-                self.tile_rects.push((t, item.path.clone()));
-                self.draw_tile(p, t, &item, &mut mine);
+                self.tile_rects.push((visible, item.path.clone()));
+                self.draw_tile(p, t, r, &item, &mut mine);
             }
         }
         p.pop_clip();
@@ -891,6 +901,23 @@ mod tests {
         });
         assert!(s.finish_drag(true));
         assert_eq!(s.items, before);
+    }
+
+    #[test]
+    fn scrolled_tiles_do_not_leave_hidden_handles_or_drop_targets() {
+        let mut s = grouped();
+        s.view = GroupView::All;
+        let area = RectF { x: 0.0, y: 0.0, w: 520.0, h: 122.0 };
+        s.scroll = 25.0;
+        let mut hits = Vec::new();
+        shot::take("shelf-scrolled-handles", 520, 122, |p| s.draw(p, area, &mut hits));
+        let tiles_top = area.y + HEAD + s.group_h + 8.0;
+        assert!(s.handles.is_empty(), "the scrolled-away handles must not survive the clip");
+        assert!(!s.tile_rects.is_empty(), "the visible tile area still has targets");
+        assert!(s.handles.iter().all(|(r, _)| r.y >= tiles_top && r.y + r.h <= area.y + area.h + 0.01));
+        assert!(s.tile_rects.iter().all(|(r, _)| r.y >= tiles_top && r.y + r.h <= area.y + area.h + 0.01));
+        let group_hits: Vec<RectF> = hits.iter().filter(|h| matches!(h.action, Action::Shelf(ShelfAction::View(_)))).map(|h| h.rect).collect();
+        assert!(s.handles.iter().all(|(handle, _)| group_hits.iter().all(|group| visible_part(*handle, *group).is_none())));
     }
 
     #[test]
