@@ -634,6 +634,20 @@ fn tab_on_open(popup: Option<&PopupKind>, ids: &[PanelId], active: usize) -> usi
     }
 }
 
+fn hover_target(panels: &[Box<dyn Panel>], cfg: &Config) -> Option<PanelId> {
+    if !cfg.notifications.enabled {
+        return None;
+    }
+    panels.iter().find_map(|p| p.hover_tab())
+}
+
+fn tab_on_hover(popup: Option<&PopupKind>, target: Option<PanelId>, ids: &[PanelId], active: usize) -> usize {
+    if matches!(popup, Some(PopupKind::Notification { .. })) {
+        return ids.iter().position(|i| *i == PanelId::Notifications).unwrap_or(active);
+    }
+    target.and_then(|id| ids.iter().position(|i| *i == id)).unwrap_or(active)
+}
+
 /// Whether `popup` may show: a notification not while Windows wants quiet.
 /// `quiet` asks Windows, so only when it matters.
 fn popup_allowed(popup: &PopupKind, quiet: impl FnOnce() -> bool) -> bool {
@@ -1134,7 +1148,7 @@ impl App {
             }
             if self.size.is_popup() {
                 if opens_on_hover(self.cfg.current.island.open_on) && self.cursor_inside() {
-                    self.expand();
+                    self.open_from_closed_on_hover();
                 } else {
                     self.close_popup();
                 }
@@ -1724,6 +1738,15 @@ impl App {
         let ids: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
         let active = self.active;
         self.active = tab_on_open(self.current_popup(Self::now_ms()), &ids, active);
+        self.expand();
+    }
+
+    fn open_from_closed_on_hover(&mut self) {
+        self.pick_first_tab();
+        let ids: Vec<PanelId> = self.panels.iter().map(|p| p.id()).collect();
+        let active = self.active;
+        let target = hover_target(&self.panels, &self.cfg.current);
+        self.active = tab_on_hover(self.current_popup(Self::now_ms()), target, &ids, active);
         self.expand();
     }
 
@@ -2378,7 +2401,7 @@ impl App {
         // The pointer on its way to click the question doesn't open the island over it.
         let asking = self.popups.current(now) == Some(&PopupKind::Rate);
         if !asking && opens_on_hover(self.cfg.current.island.open_on) && self.dwell.update(inside, now, delay) {
-            self.open_from_closed();
+            self.open_from_closed_on_hover();
             return;
         }
         if !self.waiting.is_empty() {
@@ -3385,6 +3408,26 @@ mod tests {
         }
     }
 
+    struct HoverPanel(Option<PanelId>);
+
+    impl Panel for HoverPanel {
+        fn id(&self) -> PanelId {
+            PanelId::Notifications
+        }
+        fn on_open(&mut self, _ctx: &mut Ctx) {}
+        fn on_close(&mut self, _ctx: &mut Ctx) {}
+        fn draw(&mut self, _p: &mut Painter, _area: RectF, _hits: &mut Vec<HitRegion>) {}
+        fn on_action(&mut self, _a: &Action, _ctx: &mut Ctx) -> bool {
+            false
+        }
+        fn on_event(&mut self, _e: &AppEvent, _ctx: &mut Ctx) -> bool {
+            false
+        }
+        fn hover_tab(&self) -> Option<PanelId> {
+            self.0
+        }
+    }
+
     #[test]
     fn countdown_only_replaces_the_date_when_chosen() {
         assert_eq!(closed_countdown(true, Some("08:25".into())).as_deref(), Some("08:25"));
@@ -3871,6 +3914,22 @@ mod tests {
         assert_eq!(tab_on_open(Some(&PopupKind::Error("x".into())), &ids, 0), 0, "other popups keep the tab");
         assert_eq!(tab_on_open(None, &ids, 0), 0);
         assert_eq!(tab_on_open(Some(&notice("a.b")), &[PanelId::Music], 0), 0, "no tab to show it in");
+    }
+
+    #[test]
+    fn hover_prefers_a_notification_then_unread_then_the_old_tab() {
+        let ids = [PanelId::Music, PanelId::Notifications];
+        assert_eq!(tab_on_hover(Some(&notice("a.b")), Some(PanelId::Music), &ids, 0), 1, "the showing banner wins");
+        assert_eq!(tab_on_hover(None, Some(PanelId::Notifications), &ids, 0), 1);
+        assert_eq!(tab_on_hover(None, None, &ids, 0), 0, "no unread keeps the previous tab");
+        assert_eq!(tab_on_hover(None, Some(PanelId::Notifications), &[PanelId::Music], 0), 0, "no tab to open");
+
+        let panels: Vec<Box<dyn Panel>> = vec![Box::new(HoverPanel(Some(PanelId::Notifications)))];
+        let mut cfg = Config::default();
+        assert_eq!(hover_target(&panels, &cfg), Some(PanelId::Notifications));
+        cfg.notifications.enabled = false;
+        assert_eq!(hover_target(&panels, &cfg), None);
+        assert_eq!(hover_target(&[Box::new(HoverPanel(None))], &Config::default()), None);
     }
 
     #[test]

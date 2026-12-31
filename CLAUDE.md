@@ -144,6 +144,11 @@ theme when absent and is ignored by solid closed backgrounds. Settings,
 Appearance shows a shared four-scene preview and a Restore collapsed settings
 button. That reset changes only closed keys across `[island]` and `[music]`
 through one validated text write and removes the opacity override.
+The notifications panel keeps unread notification IDs in memory, adds only
+fresh filtered items while closed, removes IDs missing from the latest
+snapshot, and clears them on open. `Panel::hover_tab` lets normal hover and
+hover after a banner choose Notifications before the previous tab. Click,
+hotkey and banner clicks keep their own behavior.
 Clicking a Todo title edits it in the top `TextBox`; the checkbox only toggles
 done. Editing a title never parses a date. The separate due editor accepts
 `YYYY-MM-DD HH:MM` (including past dates) or the calendar's upcoming-time
