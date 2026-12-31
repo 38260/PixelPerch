@@ -2474,6 +2474,24 @@ mod tests {
         }
     }
 
+    /// Run with NP_SHOTS set to look at the four scenes in English, Chinese and Hebrew.
+    #[test]
+    #[ignore = "pictures to look at"]
+    fn picture_collapsed_preview_languages() {
+        use crate::i18n::{Lang, set};
+        for (lang, code) in [(Lang::En, "en"), (Lang::ZhCn, "zh"), (Lang::He, "he")] {
+            set(lang);
+            let mut v = view("Appearance", Pointer::default());
+            let row = v.pages[v.page].rows.iter().position(|r| matches!(r.control, Control::ClosedPreview)).expect("preview row");
+            v.open_search_hit(SearchHit { page: v.page, row: Some(row) });
+            for scene in 0..4 {
+                v.preview_scene = scene;
+                drawn(&format!("settings-collapsed-{code}-{scene}"), &v);
+            }
+        }
+        set(Lang::En);
+    }
+
     #[test]
     fn the_collapsed_group_offers_a_reset_button() {
         let mut v = view("Appearance", Pointer::default());
