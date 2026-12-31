@@ -523,6 +523,9 @@ impl ShelfPanel {
             DropTarget::Group(GroupView::Group(id)) => (Some(id), None),
             DropTarget::Group(GroupView::All) => return true,
             DropTarget::Tile { path, after } => {
+                if same(&path, &drag.path) {
+                    return true;
+                }
                 let Some(item) = self.items.iter().find(|i| same(&i.path, &path)) else { return true };
                 let group = self.effective_group(item);
                 let before = if after { self.next_in_group(&path, group) } else { Some(path) };
@@ -897,6 +900,18 @@ mod tests {
         assert_eq!(s.items, before);
         s.drag = Some(GroupDrag {
             path: "D:/b".into(),
+            target: Some(DropTarget::Tile { path: "D:/a".into(), after: true }),
+        });
+        assert!(s.finish_drag(true));
+        assert_eq!(s.items, before);
+    }
+
+    #[test]
+    fn dropping_a_tile_on_its_own_lower_half_keeps_interleaved_groups() {
+        let mut s = grouped();
+        let before = s.items.clone();
+        s.drag = Some(GroupDrag {
+            path: "D:/a".into(),
             target: Some(DropTarget::Tile { path: "D:/a".into(), after: true }),
         });
         assert!(s.finish_drag(true));
