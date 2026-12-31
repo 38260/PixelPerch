@@ -112,22 +112,14 @@ fn layout_dnd_button(left_end: f32, right_edge: f32, y: f32, h: f32, label_w: f3
     }
 }
 
-/// The badge on the closed island counts at most this many (#73).
-const BADGE_MOST: usize = 9;
-
-/// Unread notifications after `fresh` new ones: they add up while the tab
-/// is closed, and are all seen while it is open.
-fn unread_after(unread: usize, fresh: usize, open: bool) -> usize {
-    if open { 0 } else { unread + fresh }
-}
-
-/// The small count on the closed island; none while all are read.
-fn unread_badge(n: usize) -> Option<String> {
-    match n {
-        0 => None,
-        n if n > BADGE_MOST => Some(format!("{BADGE_MOST}+")),
-        n => Some(n.to_string()),
+/// Keep only unread IDs that still exist, add fresh ones while closed.
+fn unread_after(previous: &HashSet<u32>, fresh: &[u32], kept: &HashSet<u32>, open: bool) -> HashSet<u32> {
+    if open {
+        return HashSet::new();
     }
+    let mut out: HashSet<u32> = previous.intersection(kept).copied().collect();
+    out.extend(fresh.iter().copied().filter(|id| kept.contains(id)));
+    out
 }
 
 /// A card in view as last drawn: all of it, and the part the list shows.
@@ -165,8 +157,10 @@ pub struct NotifPanel {
     access: Access,
     listener: Option<Listener>,
     primed: bool,
-    /// New notifications since the tab was last open.
-    unread: usize,
+    /// IDs of new notifications still present since the tab was last open.
+    unread: HashSet<u32>,
+    /// Whether the Notifications tab is switched on in configuration.
+    enabled: bool,
     is_open: bool,
     scroll: f32,
     clear_armed: Option<u64>,
@@ -194,7 +188,8 @@ impl NotifPanel {
             access: if identity { Access::Waiting } else { Access::NoIdentity },
             listener: identity.then(|| Listener::start(ctx_tx.clone())),
             primed: false,
-            unread: 0,
+            unread: HashSet::new(),
+            enabled: true,
             is_open: false,
             scroll: 0.0,
             clear_armed: None,
@@ -271,8 +266,9 @@ impl NotifPanel {
                 aumid: i.aumid.clone(),
             }));
         }
-        self.unread = unread_after(self.unread, fresh.len(), self.is_open);
         let ids: HashSet<u32> = kept.iter().map(|i| i.id).collect();
+        let fresh_ids: Vec<u32> = fresh.iter().map(|i| i.id).collect();
+        self.unread = unread_after(&self.unread, &fresh_ids, &ids, self.is_open);
         self.store.sync(&ids);
         for i in kept {
             self.store.upsert(i);
@@ -295,6 +291,7 @@ impl NotifPanel {
 
     fn dismiss(&mut self, id: u32) {
         self.store.remove(id);
+        self.unread.remove(&id);
         self.dismissed.mark(id, tick_ms());
         if let Some(l) = &self.listener {
             l.dismiss(id);
@@ -404,7 +401,7 @@ impl Panel for NotifPanel {
 
     fn on_open(&mut self, _ctx: &mut Ctx) {
         self.is_open = true;
-        self.unread = 0;
+        self.unread.clear();
         self.refresh_dnd();
     }
 
@@ -513,7 +510,7 @@ impl Panel for NotifPanel {
                 self.clear_armed = None;
                 let ids = self.store.clear();
                 self.dismissed.mark_all(ids.iter().copied(), tick_ms());
-                self.unread = 0;
+                self.unread.clear();
                 if let Some(l) = &self.listener {
                     l.dismiss_all(ids);
                 }
@@ -526,15 +523,31 @@ impl Panel for NotifPanel {
         match e {
             AppEvent::NotificationAccess(ok) => {
                 self.access = if *ok { Access::Allowed } else { Access::Denied };
+                if !*ok {
+                    self.unread.clear();
+                }
                 self.refresh_dnd();
                 true
             }
             AppEvent::Identity(how) if *how != Outcome::Done => {
                 self.access = Access::NoIdentity;
+                self.unread.clear();
+                true
+            }
+            AppEvent::ConfigChanged => {
+                let enabled = ctx.cfg.notifications.enabled;
+                if self.enabled == enabled {
+                    return false;
+                }
+                self.enabled = enabled;
+                if !enabled {
+                    self.unread.clear();
+                }
                 true
             }
             AppEvent::Notifications(items) if ctx.cfg.notifications.enabled => {
                 self.access = Access::Allowed;
+                self.enabled = true;
                 self.take_list(items, ctx);
                 true
             }
@@ -593,12 +606,19 @@ impl Panel for NotifPanel {
     }
 
     fn strip_indicator(&self) -> Option<StripIndicator> {
-        crate::closed::unread_badge(self.unread).map(|n| StripIndicator {
+        if !self.enabled || self.access != Access::Allowed {
+            return None;
+        }
+        crate::closed::unread_badge(self.unread.len()).map(|n| StripIndicator {
             kind: crate::panels::StripIndicatorKind::Notification,
             glyph: PanelId::Notifications.glyph(),
             color: DANGER,
             badge: Some(n),
         })
+    }
+
+    fn hover_tab(&self) -> Option<PanelId> {
+        (self.enabled && self.access == Access::Allowed && !self.unread.is_empty()).then_some(PanelId::Notifications)
     }
 }
 
@@ -646,7 +666,8 @@ mod tests {
             access: Access::Allowed,
             listener: None,
             primed: true,
-            unread: 0,
+            unread: HashSet::new(),
+            enabled: true,
             is_open: false,
             scroll: 0.0,
             clear_armed: None,
@@ -703,18 +724,50 @@ mod tests {
 
     #[test]
     fn new_notifications_add_up_until_the_tab_is_opened() {
-        assert_eq!(unread_after(0, 2, false), 2);
-        assert_eq!(unread_after(2, 1, false), 3);
-        assert_eq!(unread_after(3, 4, true), 0, "seen while the tab is open");
+        let previous = HashSet::from([1, 2]);
+        let kept = HashSet::from([2, 3]);
+        let got = unread_after(&previous, &[3], &kept, false);
+        assert_eq!(got, HashSet::from([2, 3]), "removed IDs leave and fresh IDs join");
+        assert!(unread_after(&previous, &[3], &kept, true).is_empty(), "seen while the tab is open");
     }
 
     #[test]
     fn the_unread_badge_is_a_small_number() {
         // #73: a count instead of a big red dot.
-        assert_eq!(unread_badge(0), None);
-        assert_eq!(unread_badge(3).as_deref(), Some("3"));
-        assert_eq!(unread_badge(9).as_deref(), Some("9"));
-        assert_eq!(unread_badge(12).as_deref(), Some("9+"));
+        assert_eq!(crate::closed::unread_badge(0), None);
+        assert_eq!(crate::closed::unread_badge(3).as_deref(), Some("3"));
+        assert_eq!(crate::closed::unread_badge(9).as_deref(), Some("9"));
+        assert_eq!(crate::closed::unread_badge(12).as_deref(), Some("9+"));
+    }
+
+    #[test]
+    fn unread_ids_follow_the_filtered_snapshot_and_clear_when_open() {
+        let mut panel = panel_for_test();
+        panel.primed = false;
+        panel.apply_snapshot(&[n(1, "Mail")], 1_000, &[], false, true, false, &mut |_| Allowed::Banner);
+        assert!(panel.unread.is_empty(), "the first list is not new");
+        panel.apply_snapshot(&[n(1, "Mail"), n(2, "Chat"), n(3, "Slack")], 1_100, &[], false, true, false, &mut |_| Allowed::Banner);
+        assert_eq!(panel.unread, HashSet::from([2, 3]));
+        panel.apply_snapshot(&[n(1, "Mail"), n(3, "Slack")], 1_200, &[], false, true, false, &mut |_| Allowed::Banner);
+        assert_eq!(panel.unread, HashSet::from([3]), "an item removed in Windows leaves the count");
+        panel.is_open = true;
+        panel.apply_snapshot(&[n(1, "Mail"), n(3, "Slack"), n(4, "Mail")], 1_300, &[], false, true, false, &mut |_| Allowed::Banner);
+        assert!(panel.unread.is_empty(), "new arrivals while open are already seen");
+    }
+
+    #[test]
+    fn unread_is_hidden_without_access_or_when_notifications_are_off() {
+        let mut panel = panel_for_test();
+        panel.unread.insert(3);
+        assert!(panel.strip_indicator().is_some());
+        panel.access = Access::Denied;
+        assert_eq!(panel.strip_indicator(), None);
+        panel.access = Access::Allowed;
+        panel.enabled = false;
+        assert_eq!(panel.strip_indicator(), None);
+        assert_eq!(panel.hover_tab(), None);
+        panel.enabled = true;
+        assert_eq!(panel.hover_tab(), Some(PanelId::Notifications));
     }
 
     #[test]
@@ -753,7 +806,7 @@ mod tests {
         // Simulate Clear All at t=2000.
         let ids = panel.store.clear();
         panel.dismissed.mark_all(ids, 2_000);
-        panel.unread = 0;
+        panel.unread.clear();
 
         // Stale snapshot arrives 50ms later with the cleared IDs: must NOT reappear or pop up.
         panel.apply_snapshot(&[n(1, "Mail"), n(2, "Chat")], 2_050, &[], false, true, false, &mut |_| Allowed::Banner);
@@ -786,7 +839,7 @@ mod tests {
         panel.apply_snapshot(&items, 1_000, &[], false, true, true, &mut |_| Allowed::Banner);
         assert!(panel.popups.is_empty(), "DND must suppress popup banners");
         assert_eq!(panel.store.items.len(), 2, "items still appear quietly in the list");
-        assert_eq!(panel.unread, 2);
+        assert_eq!(panel.unread.len(), 2);
 
         // When DND turns off, a brand-new notification pops up normally.
         let more = [n(1, "Mail"), n(2, "Chat"), n(3, "Slack")];

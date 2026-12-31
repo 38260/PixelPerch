@@ -176,6 +176,11 @@ pub trait Panel {
     fn strip_indicator(&self) -> Option<StripIndicator> {
         None
     }
+    /// A tab that hovering the closed island should open first, when this
+    /// panel has something waiting for the person.
+    fn hover_tab(&self) -> Option<PanelId> {
+        None
+    }
     /// How often the open panel needs redrawing (e.g. a moving seek wave);
     /// `None` when it only changes on events.
     fn tick_ms(&self) -> Option<u32> {

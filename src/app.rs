@@ -597,11 +597,14 @@ fn make_panel(id: PanelId, tx: &EventSender) -> Box<dyn Panel> {
 
 /// Indicators that may show while closed, in priority order. The display
 /// mode only changes what is drawn, never the panel's unread state.
-fn closed_indicators(panels: &[Box<dyn Panel>], cfg: &crate::config::IslandCfg) -> Vec<StripIndicator> {
+fn closed_indicators(panels: &[Box<dyn Panel>], cfg: &Config) -> Vec<StripIndicator> {
     let mut out: Vec<StripIndicator> = panels.iter().filter_map(|p| p.strip_indicator()).collect();
-    out.retain(|i| i.kind != StripIndicatorKind::Notification || cfg.unread_display != crate::config::UnreadDisplay::Off);
+    out.retain(|i| {
+        i.kind != StripIndicatorKind::Notification
+            || (cfg.notifications.enabled && cfg.island.unread_display != crate::config::UnreadDisplay::Off)
+    });
     for ind in &mut out {
-        if ind.kind == StripIndicatorKind::Notification && cfg.unread_display == crate::config::UnreadDisplay::Icon {
+        if ind.kind == StripIndicatorKind::Notification && cfg.island.unread_display == crate::config::UnreadDisplay::Icon {
             ind.badge = None;
         }
     }
@@ -1403,7 +1406,7 @@ impl App {
         let clock_scale = self.cfg.current.island.clock_scale();
         let show_cover = self.cfg.current.music.show_cover;
         let panels = &mut self.panels;
-        let indicators = closed_indicators(panels, &self.cfg.current.island);
+        let indicators = closed_indicators(panels, &self.cfg.current);
         let countdown = closed_countdown(self.cfg.current.island.countdown_replaces_date, panels.iter().find_map(|p| p.countdown()));
         let mut hits = Vec::new();
         let mut shapes = Vec::new();
@@ -3404,19 +3407,23 @@ mod tests {
         let notification = StripIndicator { kind: StripIndicatorKind::Notification, glyph: '\u{EA8F}', color: crate::config::Rgba(255, 0, 0, 255), badge: Some("9+".into()) };
         let calendar = StripIndicator { kind: StripIndicatorKind::Calendar, glyph: '\u{E787}', color: crate::config::Rgba(255, 0, 0, 255), badge: None };
         let panels: Vec<Box<dyn Panel>> = vec![Box::new(OneIndicator(Some(calendar.clone()))), Box::new(OneIndicator(Some(notification.clone())))];
-        let mut cfg = crate::config::IslandCfg::default();
+        let mut cfg = Config::default();
         let all = closed_indicators(&panels, &cfg);
         assert_eq!(all.iter().map(|i| i.kind).collect::<Vec<_>>(), [StripIndicatorKind::Notification, StripIndicatorKind::Calendar]);
         assert_eq!(all[0].badge.as_deref(), Some("9+"));
 
-        cfg.unread_display = crate::config::UnreadDisplay::Icon;
+        cfg.island.unread_display = crate::config::UnreadDisplay::Icon;
         let icon = closed_indicators(&panels, &cfg);
         assert_eq!(icon.len(), 2);
         assert_eq!(icon[0].badge, None);
 
-        cfg.unread_display = crate::config::UnreadDisplay::Off;
+        cfg.island.unread_display = crate::config::UnreadDisplay::Off;
         let off = closed_indicators(&panels, &cfg);
-        assert_eq!(off, [calendar]);
+        assert_eq!(off, [calendar.clone()]);
+
+        cfg.island.unread_display = crate::config::UnreadDisplay::IconCount;
+        cfg.notifications.enabled = false;
+        assert_eq!(closed_indicators(&panels, &cfg), [calendar]);
     }
 
     #[test]
