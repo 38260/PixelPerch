@@ -15,6 +15,8 @@ use crate::ui::hit::{Action, HitRegion};
 use crate::ui::painter::{Align, Painter, TextStyle};
 
 const REFRESH: Duration = Duration::from_secs(60);
+const RETRY_FIRST: Duration = Duration::from_secs(10);
+const RETRY_MAX: Duration = Duration::from_secs(60);
 const RADIUS: f32 = 16.0;
 const TILE_ALPHA: u8 = 0x12;
 const GLYPH_CODEX: char = '\u{E756}';
@@ -37,6 +39,7 @@ pub struct CodexPanel {
     waiting: bool,
     generation: u64,
     last_request: Option<Instant>,
+    failures: u32,
     state: State,
 }
 
@@ -48,8 +51,28 @@ impl Default for CodexPanel {
             waiting: false,
             generation: 0,
             last_request: None,
+            failures: 0,
             state: State::Disabled,
         }
+    }
+}
+
+fn retry_delay(failures: u32) -> Duration {
+    match failures {
+        0 | 1 => RETRY_FIRST,
+        2 => Duration::from_secs(20),
+        3 => Duration::from_secs(40),
+        _ => RETRY_MAX,
+    }
+}
+
+fn automatic_due(last_request: Option<Instant>, now: Instant, state: &State, failures: u32) -> bool {
+    let Some(last) = last_request else { return true };
+    let elapsed = now.saturating_duration_since(last);
+    match state {
+        State::Ready(_) => elapsed >= REFRESH,
+        State::Error(_) => elapsed >= retry_delay(failures),
+        State::Loading | State::Disabled => false,
     }
 }
 
@@ -100,8 +123,8 @@ fn draw_message(p: &mut Painter, r: RectF, title: &str, sub: Option<&str>, theme
 }
 
 impl CodexPanel {
-    fn refresh(&mut self, ctx: &mut Ctx) {
-        if self.waiting || !self.enabled {
+    fn refresh(&mut self, ctx: &mut Ctx, manual: bool) {
+        if self.waiting || !self.enabled || (!manual && !automatic_due(self.last_request, Instant::now(), &self.state, self.failures)) {
             return;
         }
         self.waiting = true;
@@ -117,8 +140,13 @@ impl CodexPanel {
         if let Err(e) = spawned {
             log::debug(&format!("magpie quota thread failed: {e}"));
             self.waiting = false;
+            self.failures = self.failures.saturating_add(1);
             self.state = State::Error(Trouble::Unreachable);
         }
+    }
+
+    fn refresh_automatic(&mut self, ctx: &mut Ctx) {
+        self.refresh(ctx, false);
     }
 }
 
@@ -131,7 +159,7 @@ impl Panel for CodexPanel {
         self.open = true;
         self.enabled = ctx.cfg.magpie.enabled;
         if self.enabled {
-            self.refresh(ctx);
+            self.refresh_automatic(ctx);
         } else {
             self.state = State::Disabled;
         }
@@ -142,16 +170,16 @@ impl Panel for CodexPanel {
     }
 
     fn on_tick(&mut self, ctx: &mut Ctx) {
-        if !self.open || !self.enabled || self.waiting || !matches!(self.state, State::Ready(_)) {
+        if !self.open || !self.enabled || self.waiting {
             return;
         }
-        if self.last_request.is_none_or(|at| at.elapsed() >= REFRESH) {
-            self.refresh(ctx);
+        if automatic_due(self.last_request, Instant::now(), &self.state, self.failures) {
+            self.refresh_automatic(ctx);
         }
     }
 
     fn tick_ms(&self) -> Option<u32> {
-        (self.open && self.enabled && matches!(self.state, State::Ready(_))).then_some(1000)
+        (self.open && self.enabled && !self.waiting).then_some(1000)
     }
 
     fn draw(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) {
@@ -214,7 +242,7 @@ impl Panel for CodexPanel {
 
     fn on_action(&mut self, action: &Action, ctx: &mut Ctx) -> bool {
         if matches!(action, Action::Codex(CodexAction::Refresh)) && self.enabled && !self.waiting {
-            self.refresh(ctx);
+            self.refresh(ctx, true);
             return true;
         }
         false
@@ -228,9 +256,11 @@ impl Panel for CodexPanel {
                 if !self.enabled {
                     self.generation = self.generation.wrapping_add(1);
                     self.waiting = false;
+                    self.last_request = None;
+                    self.failures = 0;
                     self.state = State::Disabled;
                 } else if !was && self.open {
-                    self.refresh(ctx);
+                    self.refresh_automatic(ctx);
                 }
                 true
             }
@@ -240,8 +270,14 @@ impl Panel for CodexPanel {
                     self.state = State::Disabled;
                 } else {
                     self.state = match result {
-                        Ok(q) => State::Ready(q.clone()),
-                        Err(t) => State::Error(*t),
+                        Ok(q) => {
+                            self.failures = 0;
+                            State::Ready(q.clone())
+                        }
+                        Err(t) => {
+                            self.failures = self.failures.saturating_add(1);
+                            State::Error(*t)
+                        }
                     };
                 }
                 true
@@ -279,5 +315,42 @@ mod tests {
             panel.draw(p, RectF { x: 0.0, y: 0.0, w: 560.0, h: 202.0 }, &mut hits);
         });
         assert!(hits.iter().any(|h| matches!(h.action, Action::Codex(CodexAction::Refresh))));
+    }
+
+    #[test]
+    fn automatic_refresh_stays_rate_limited_when_the_page_is_reopened() {
+        let now = Instant::now();
+        let state = State::Ready(CodexQuota {
+            used_percent: 22.0,
+            resets_at: Utc::now(),
+            read_at: None,
+        });
+        assert!(!automatic_due(Some(now), now + Duration::from_secs(59), &state, 0));
+        assert!(automatic_due(Some(now), now + REFRESH, &state, 0));
+        let mut panel = CodexPanel {
+            open: true,
+            enabled: true,
+            last_request: Some(now),
+            state,
+            ..CodexPanel::default()
+        };
+        panel.open = false;
+        panel.open = true;
+        assert!(!automatic_due(panel.last_request, now + Duration::from_secs(10), &panel.state, panel.failures));
+    }
+
+    #[test]
+    fn failed_requests_retry_with_a_bounded_backoff() {
+        assert_eq!(retry_delay(1), Duration::from_secs(10));
+        assert_eq!(retry_delay(2), Duration::from_secs(20));
+        assert_eq!(retry_delay(3), Duration::from_secs(40));
+        assert_eq!(retry_delay(4), RETRY_MAX);
+        assert_eq!(retry_delay(100), RETRY_MAX);
+        let now = Instant::now();
+        let error = State::Error(Trouble::Unreachable);
+        assert!(!automatic_due(Some(now), now + Duration::from_secs(9), &error, 1));
+        assert!(automatic_due(Some(now), now + Duration::from_secs(10), &error, 1));
+        let panel = CodexPanel { open: true, enabled: true, last_request: Some(now), failures: 1, state: error, ..CodexPanel::default() };
+        assert_eq!(panel.tick_ms(), Some(1000), "an error keeps polling so recovery needs no page change");
     }
 }
