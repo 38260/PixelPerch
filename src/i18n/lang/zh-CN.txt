@@ -862,3 +862,16 @@ Search settings	搜索设置
 No matching settings	没有匹配的设置
 Default	默认
 Enter a number of 0 or more	请输入不小于 0 的数字
+Collapsed state	收起时
+Preview and controls for the closed island	收起状态的预览和设置
+Countdown replaces date	倒计时替换日期
+Show a running timer instead of the date	用正在运行的计时替换日期
+Unread notifications	未读通知
+How unread notifications appear on the closed island	未读通知在收起灵动岛上的显示方式
+Icon and count	图标和数量
+Icon only	仅图标
+Closed opacity	收起时不透明度
+Follows the theme until adjusted	未调整前跟随主题
+Show cover	显示封面
+Show the album cover while music plays	音乐播放时显示专辑封面
+Playing	播放中

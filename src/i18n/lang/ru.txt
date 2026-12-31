@@ -862,3 +862,16 @@ Search settings	Поиск по настройкам
 No matching settings	Подходящих настроек нет
 Default	По умолчанию
 Enter a number of 0 or more	Введите число от 0 и больше
+Collapsed state	Свёрнутое состояние
+Preview and controls for the closed island	Предпросмотр и настройки свёрнутого острова
+Countdown replaces date	Обратный отсчёт вместо даты
+Show a running timer instead of the date	Показывать работающий таймер вместо даты
+Unread notifications	Непрочитанные уведомления
+How unread notifications appear on the closed island	Как непрочитанные уведомления отображаются на свёрнутом острове
+Icon and count	Значок и количество
+Icon only	Только значок
+Closed opacity	Прозрачность в свёрнутом состоянии
+Follows the theme until adjusted	Следует теме до изменения
+Show cover	Показывать обложку
+Show the album cover while music plays	Показывать обложку альбома во время воспроизведения
+Playing	Воспроизведение

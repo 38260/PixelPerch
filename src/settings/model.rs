@@ -57,6 +57,8 @@ pub enum Control {
     Language,
     /// The icons by the clock: on the dock, or under "^" (#399).
     TrayIcons,
+    /// A visual preview of the closed island's chosen state.
+    ClosedPreview,
 }
 
 pub struct Row {
@@ -96,6 +98,7 @@ impl Control {
                 | Control::AiAdd
                 | Control::Player
                 | Control::TrayIcons
+                | Control::ClosedPreview
         )
     }
 }
@@ -243,6 +246,38 @@ pub fn pages() -> Vec<Page> {
                 ),
                 row(k!("Keep room for the island"), k!("Maximised and snapped windows stop below it"), toggle("island", "reserve", |c| c.island.reserve)),
                 row(k!("Thin line thickness"), k!("How thick the line is over maximised windows"), slider("island", "slim_h", SLIM_H_MIN, SLIM_H_MAX, 1.0, "", |c| c.island.slim_h.clamp(SLIM_H_MIN, SLIM_H_MAX))),
+                row(k!("Language"), k!("Of the words in the island, the dock and Settings"), Control::Language).apart(),
+            ],
+        },
+        Page {
+            title: k!("Appearance"),
+            glyph: '\u{E790}',
+            subtitle: k!("Theme, shape and size of the island"),
+            colour: Rgba(0xC9, 0x4F, 0xE0, 0xFF),
+            rows: vec![
+                row(k!("Theme"), k!("Colours of the island"), Control::Themes),
+                row(
+                    k!("Windows accent colour"),
+                    k!("Themes without an accent of their own use it, and follow when it changes"),
+                    toggle("general", "windows_accent", |c| c.general.windows_accent),
+                ),
+                row(
+                    k!("Opacity"),
+                    k!("Lower shows more of what is behind the island and the dock"),
+                    slider("island", "opacity", crate::config::OPACITY_MIN, 100.0, 5.0, "%", |c| c.active_theme().opacity()),
+                ),
+                row(
+                    k!("Shape"),
+                    k!("Hanging joins the top edge like a laptop notch"),
+                    Control::Choice {
+                        table: "island",
+                        key: "shape",
+                        options: &[("hanging", k!("Hanging")), ("floating", k!("Floating"))],
+                        get: |c| if c.island.shape == Shape::Hanging { "hanging" } else { "floating" },
+                    },
+                ),
+                row(k!("Gap from top"), k!("Floating shape only"), slider("island", "top_offset", 0.0, TOP_OFFSET_WIDE_MAX, 1.0, " DIP", |c| c.island.top_offset)),
+                row(k!("Collapsed state"), k!("Preview and controls for the closed island"), Control::ClosedPreview),
                 row(
                     k!("When nothing is playing"),
                     k!("What the closed island shows"),
@@ -257,7 +292,7 @@ pub fn pages() -> Vec<Page> {
                             Idle::Hidden => "hidden",
                         },
                     },
-                ).apart(),
+                ),
                 row(
                     k!("Date on the island's clock"),
                     k!("Shown beside the time; Windows means your short date"),
@@ -281,54 +316,60 @@ pub fn pages() -> Vec<Page> {
                     },
                 ),
                 row(
-                    k!("Thin line while music plays"),
-                    k!("The closed island stays a thin line; hover it to see the music"),
-                    toggle("island", "music_line", |c| c.island.music_line),
+                    k!("Countdown replaces date"),
+                    k!("Show a running timer instead of the date"),
+                    toggle("island", "countdown_replaces_date", |c| c.island.countdown_replaces_date),
                 ),
                 row(
-                    k!("Song title on the closed island"),
-                    k!("Wider while music plays, with the title and artist beside the cover"),
-                    toggle("island", "music_title", |c| c.island.music_title),
-                ),
-                row(k!("Language"), k!("Of the words in the island, the dock and Settings"), Control::Language),
-            ],
-        },
-        Page {
-            title: k!("Appearance"),
-            glyph: '\u{E790}',
-            subtitle: k!("Theme, shape and size of the island"),
-            colour: Rgba(0xC9, 0x4F, 0xE0, 0xFF),
-            rows: vec![
-                row(k!("Theme"), k!("Colours of the island"), Control::Themes),
-                row(
-                    k!("Windows accent colour"),
-                    k!("Themes without an accent of their own use it, and follow when it changes"),
-                    toggle("general", "windows_accent", |c| c.general.windows_accent),
-                ),
-                row(
-                    k!("Opacity"),
-                    k!("Lower shows more of what is behind the island and the dock"),
-                    slider("island", "opacity", crate::config::OPACITY_MIN, 100.0, 5.0, "%", |c| c.active_theme().opacity()),
-                ),
-                row(k!("Solid when closed"), k!("Windows behind don't show through; music colours still do"), toggle("island", "solid", |c| c.island.solid)),
-                row(
-                    k!("Shape"),
-                    k!("Hanging joins the top edge like a laptop notch"),
+                    k!("Unread notifications"),
+                    k!("How unread notifications appear on the closed island"),
                     Control::Choice {
                         table: "island",
-                        key: "shape",
-                        options: &[("hanging", k!("Hanging")), ("floating", k!("Floating"))],
-                        get: |c| if c.island.shape == Shape::Hanging { "hanging" } else { "floating" },
+                        key: "unread_display",
+                        options: &[("icon_count", k!("Icon and count")), ("icon", k!("Icon only")), ("off", k!("Off"))],
+                        get: |c| match c.island.unread_display {
+                            crate::config::UnreadDisplay::IconCount => "icon_count",
+                            crate::config::UnreadDisplay::Icon => "icon",
+                            crate::config::UnreadDisplay::Off => "off",
+                        },
                     },
                 ),
                 row(k!("Closed width"), "", slider("island", "collapsed_w", 140.0, 320.0, 2.0, "", |c| c.island.collapsed_w)).apart(),
                 row(k!("Closed height"), "", slider("island", "collapsed_h", 26.0, 44.0, 1.0, "", |c| c.island.collapsed_h)),
                 row(k!("Clock size"), "", slider("island", "clock_size", crate::config::CLOCK_SIZE_MIN, crate::config::CLOCK_SIZE_MAX, 5.0, "%", |c| c.island.clock_size)),
-                row(k!("Open width"), "", slider("island", "expanded_w", OPEN_WIDTH_MIN, 800.0, 10.0, "", |c| c.island.expanded_w)),
+                row(k!("Closed corners"), "", slider("island", "radius_collapsed", 4.0, 22.0, 1.0, "", |c| c.island.radius_collapsed)),
+                row(k!("Solid when closed"), k!("Windows behind don't show through; music colours still do"), toggle("island", "solid", |c| c.island.solid)),
+                row(
+                    k!("Closed opacity"),
+                    k!("Follows the theme until adjusted"),
+                    slider("island", "closed_opacity", crate::config::OPACITY_MIN, 100.0, 1.0, "%", |c| {
+                        c.island.closed_opacity.unwrap_or_else(|| c.active_theme().opacity())
+                    }),
+                ),
+                row(
+                    k!("Thin line while music plays"),
+                    k!("The closed island stays a thin line; hover it to see the music"),
+                    toggle("island", "music_line", |c| c.island.music_line),
+                ).apart(),
+                row(
+                    k!("Song title on the closed island"),
+                    k!("Wider while music plays, with the title and artist beside the cover"),
+                    toggle("island", "music_title", |c| c.island.music_title),
+                ),
+                row(
+                    k!("Show cover"),
+                    k!("Show the album cover while music plays"),
+                    toggle("music", "show_cover", |c| c.music.show_cover),
+                ),
+                row(k!("Clock while music plays"), k!("On the closed island, between the cover and the bars"), toggle("music", "clock", |c| c.music.clock)),
+                row(
+                    k!("Lyrics on closed island"),
+                    k!("Show the current line on the closed island while playing"),
+                    toggle("music", "closed_lyrics", |c| c.music.closed_lyrics),
+                ),
+                row(k!("Open width"), "", slider("island", "expanded_w", OPEN_WIDTH_MIN, 800.0, 10.0, "", |c| c.island.expanded_w)).apart(),
                 row(k!("Open height"), "", slider("island", "expanded_h", 200.0, 400.0, 10.0, "", |c| c.island.expanded_h)),
-                row(k!("Closed corners"), "", slider("island", "radius_collapsed", 4.0, 22.0, 1.0, "", |c| c.island.radius_collapsed)).apart(),
                 row(k!("Open corners"), "", slider("island", "radius_expanded", 12.0, 40.0, 1.0, "", |c| c.island.radius_expanded)),
-                row(k!("Gap from top"), k!("Floating shape only"), slider("island", "top_offset", 0.0, TOP_OFFSET_WIDE_MAX, 1.0, " DIP", |c| c.island.top_offset)),
             ],
         },
         Page {
@@ -686,17 +727,11 @@ pub fn pages() -> Vec<Page> {
                     toggle("music", "lyrics", |c| c.music.lyrics),
                 ),
                 row(
-                    k!("Lyrics on closed island"),
-                    k!("Show the current line on the closed island while playing"),
-                    toggle("music", "closed_lyrics", |c| c.music.closed_lyrics),
-                ),
-                row(
                     k!("Pin lyrics over maximised windows"),
                     k!("Keep closed-island lyrics visible instead of shrinking to a thin line"),
                     toggle("music", "pin_closed_lyrics", |c| c.music.pin_closed_lyrics),
                 ),
                 row(k!("Island in the music's colour"), k!("While something plays"), toggle("music", "tint", |c| c.music.tint)),
-                row(k!("Clock while music plays"), k!("On the closed island, between the cover and the bars"), toggle("music", "clock", |c| c.music.clock)),
                 row(k!("Only icons on the buttons"), k!("Under the record: the apps' icons, without their names"), toggle("music", "icons_only", |c| c.music.icons_only)),
                 row(k!("Player to follow"), k!("When several apps have music, the island shows this one"), Control::Player),
             ],
@@ -802,7 +837,7 @@ mod tests {
                 let parsed = crate::config::parse(&text);
                 assert!(parsed.is_ok(), "{table}.{key} = {value}: {:?}", parsed.err());
                 // Until it is moved, the opacity shown is the theme's own.
-                if key == "opacity" {
+                if key == "opacity" || key == "closed_opacity" {
                     assert_eq!(parsed.unwrap().active_theme().tint, c.active_theme().tint);
                     continue;
                 }
@@ -876,9 +911,10 @@ mod tests {
 
     #[test]
     fn rows_are_grouped_into_cards() {
-        assert_eq!(cards_of("General"), [0..3, 3..4, 4..10, 10..14, 14..15]);
-        // The theme cards stand alone; sizes and corners each have their own card.
-        assert_eq!(cards_of("Appearance"), [0..1, 1..5, 5..10, 10..13]);
+        assert_eq!(cards_of("General"), [0..3, 3..4, 4..10, 10..11]);
+        // The preview and theme cards stand alone; collapsed content,
+        // collapsed appearance, playing options and open geometry follow.
+        assert_eq!(cards_of("Appearance"), [0..1, 1..5, 5..6, 6..10, 10..16, 16..21, 21..24]);
         let behaviour = cards_of("Behaviour");
         assert_eq!((behaviour.len(), behaviour[0].clone()), (1, 0..5));
         assert_eq!(cards_of("Data & about"), [0..1, 1..2, 2..3]);

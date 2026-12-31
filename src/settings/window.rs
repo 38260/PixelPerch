@@ -49,7 +49,7 @@ use super::widgets::{self, INSET, Look, Pointer, R_CARD, R_CONTROL, WHITE, faint
 use crate::backup;
 use crate::config::{self, Config, Rgba, Theme};
 use crate::i18n::{tr, trf};
-use crate::layout::RectF;
+use crate::layout::{RectF, SizeClass, island_size_dip};
 use crate::log;
 use crate::render::device::RenderDevice;
 use crate::update::Status;
@@ -193,6 +193,7 @@ enum Hit {
     Cal(CalHit),
     Apps(AppsHit),
     Tray(TrayHit),
+    ClosedScene(usize),
 }
 
 /// Looks again while a calendar link is being checked.
@@ -264,6 +265,8 @@ struct View {
     highlight: Option<(usize, usize, Instant)>,
     /// A typed numeric setting, with the value it started with.
     number: Option<NumberEdit>,
+    /// Which closed-island example the preview shows.
+    preview_scene: usize,
 }
 
 struct NumberEdit {
@@ -495,7 +498,7 @@ impl Win {
             content,
             surface,
             text: TextCache::default(),
-            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None, number: None },
+            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None, number: None, preview_scene: 0 },
             hits: Vec::new(),
             finger: None,
             tracking: false,
@@ -997,6 +1000,9 @@ impl Win {
             Hit::Discord => shell_open(crate::update::DISCORD),
             Hit::CheckUpdate => crate::update::check_now(),
             Hit::InstallUpdate => crate::update::ask_install(),
+            Hit::ClosedScene(scene) => {
+                self.view.preview_scene = scene.min(3);
+            }
             Hit::Slider(i, track) => {
                 unsafe {
                     SetCapture(self.hwnd);
@@ -1379,6 +1385,7 @@ impl View {
     fn row_height(&self, r: &Row) -> f32 {
         match r.control {
             Control::TrayIcons => tray::height(&self.tray, self.content_w()),
+            Control::ClosedPreview => 184.0,
             _ => row_height(r, self.content_w(), &self.cfg),
         }
     }
@@ -1606,6 +1613,7 @@ impl View {
                 tray::draw(p, &self.ptr, r, &self.tray, &self.cfg.taskbar, &mut got);
                 hits.extend(got.into_iter().map(|(r, h)| (r, Hit::Tray(h))));
             }
+            Control::ClosedPreview => self.draw_closed_preview(p, r, hits),
             Control::AiAssistants | Control::AiAdd | Control::Player => {
                 let mut got = Vec::new();
                 match row.control {
@@ -1629,6 +1637,156 @@ impl View {
         if has_desc {
             let d = TextStyle { size: 12.0, color: faint(0xA8), ..TextStyle::default() };
             p.text(tr(row.desc), RectF { x: r.x + INSET, y: top + 21.0, w, h: 18.0 }, &d);
+        }
+    }
+
+    /// A compact, fictional rendering of the closed island. It uses the same
+    /// size and indicator decisions as the real pill, without starting music
+    /// or reading notifications.
+    fn draw_closed_preview(&self, p: &mut Painter, r: RectF, hits: &mut Vec<(RectF, Hit)>) {
+        let labels = [tr("Clock"), tr("Notifications"), tr("Timer"), tr("Playing")];
+        let chosen = self.preview_scene.min(3);
+        let x = r.x + INSET;
+        let segs = widgets::segments(p, &self.ptr, x, r.y + 74.0, &labels, Some(chosen));
+        for (i, rect) in segs.into_iter().enumerate() {
+            hits.push((rect, Hit::ClosedScene(i)));
+        }
+
+        let stage = RectF { x: r.x + INSET, y: r.y + 94.0, w: r.w - 2.0 * INSET, h: 78.0 };
+        p.round_rect(stage, R_CARD - 4.0, faint(0x08));
+
+        let cfg = &self.cfg.island;
+        let music = &self.cfg.music;
+        let size = match chosen {
+            3 if cfg.music_line => SizeClass::Slim,
+            3 if cfg.music_title || music.closed_lyrics => SizeClass::Music,
+            3 => SizeClass::Collapsed,
+            _ if cfg.idle == crate::config::Idle::Line => SizeClass::Slim,
+            _ if cfg.idle == crate::config::Idle::Hidden => return,
+            _ if cfg.idle == crate::config::Idle::Pill => SizeClass::Collapsed,
+            _ => SizeClass::Idle,
+        };
+        let (mut w, mut h) = island_size_dip(cfg, size);
+        let k = ((stage.w - 24.0) / w).min((stage.h - 16.0) / h).min(1.0);
+        w *= k;
+        h *= k;
+        let pill = RectF { x: stage.x + (stage.w - w) / 2.0, y: stage.y + (stage.h - h) / 2.0, w, h };
+        let theme = self.cfg.active_theme();
+        if size == SizeClass::Slim {
+            let line = RectF { x: pill.x, y: pill.y + (pill.h - (cfg.slim_h * k).max(2.0)) / 2.0, w: pill.w, h: (cfg.slim_h * k).max(2.0) };
+            p.round_rect(line, line.h / 2.0, Rgba(theme.tint.0, theme.tint.1, theme.tint.2, 0xD8));
+            return;
+        }
+        let fill = Rgba(theme.tint.0, theme.tint.1, theme.tint.2, theme.tint.3.max(0xD8));
+        p.round_rect(pill, cfg.radius_collapsed.min(h / 2.0), fill);
+
+        let text_size = (12.5 * k).clamp(8.0, 12.5);
+        let bold = TextStyle { size: text_size, weight: 600, color: theme.text, ..TextStyle::default() };
+        let soft = TextStyle { size: text_size, color: theme.subtext, ..TextStyle::default() };
+        let accent = TextStyle { size: text_size, color: theme.accent, ..TextStyle::default() };
+        let time = "14:30";
+        let date = match cfg.clock_date {
+            crate::config::ClockDate::None => "",
+            crate::config::ClockDate::Weekday => "Wed",
+            crate::config::ClockDate::Day => "Wed 16 Dec",
+            crate::config::ClockDate::Short => "16/12/2026",
+            crate::config::ClockDate::Iso => "2026-12-16",
+        };
+        let timer = chosen == 2 && cfg.countdown_replaces_date;
+        let date = if timer { "08:25" } else { date };
+        let day_style = if timer { &accent } else { &soft };
+
+        if size == SizeClass::Idle {
+            let notification = (chosen == 1).then(|| crate::closed::notification_indicator(3, cfg.unread_display)).flatten();
+            let calendar = (chosen == 1).then(crate::closed::calendar_indicator);
+            let notif_widths = notification.as_ref().map(|ind| {
+                let icon = 12.0 * k;
+                let full = ind
+                    .badge
+                    .as_ref()
+                    .map(|badge| (p.text_width(badge, &TextStyle { size: 8.5 * k, weight: 700, ..TextStyle::default() }).ceil() + 6.0).max(13.0 * k))
+                    .unwrap_or(icon);
+                (icon, full)
+            });
+            let time_w = p.text_width(time, &bold).ceil() + 1.0;
+            let date_w = if date.is_empty() { 0.0 } else { p.text_width(date, day_style).ceil() + 1.0 };
+            let plan = crate::closed::plan_idle(
+                crate::closed::IdleWidths { width: pill.w, time: time_w, date: date_w, gap: 8.0 * k, pad: 8.0 * k, min_scale: 0.82 },
+                notif_widths,
+                calendar.as_ref().map(|_| 12.0 * k),
+                4.0 * k,
+            );
+            let mut shown_date = if plan.show_date { date } else { "" };
+            if timer && !cfg.countdown_replaces_date {
+                shown_date = "";
+            }
+            let time_style = TextStyle { size: text_size * plan.scale, weight: 600, color: theme.text, ..TextStyle::default() };
+            let day_style = TextStyle { size: text_size * plan.scale, color: if timer { theme.accent } else { theme.subtext }, ..TextStyle::default() };
+            let time_w = p.text_width(time, &time_style).ceil() + 1.0;
+            let date_w = if shown_date.is_empty() { 0.0 } else { p.text_width(shown_date, &day_style).ceil() + 1.0 };
+            let notif_w = plan.indicators.notification.then(|| {
+                notif_widths.map(|(icon, full)| if plan.indicators.badge { full } else { icon }).unwrap_or(0.0)
+            }).unwrap_or(0.0);
+            let cal_w = if plan.indicators.calendar { 12.0 * k } else { 0.0 };
+            let mark = notif_w + cal_w + if plan.indicators.count() == 2 { 4.0 * k } else { 0.0 };
+            let mut tx = pill.x + ((pill.w - time_w - (if date_w > 0.0 { 8.0 * plan.scale } else { 0.0 }) - date_w - mark) / 2.0).max(8.0 * k);
+            p.text(time, RectF { x: tx, y: pill.y, w: time_w, h: pill.h }, &time_style);
+            tx += time_w;
+            if date_w > 0.0 {
+                tx += 8.0 * plan.scale;
+                p.text(shown_date, RectF { x: tx, y: pill.y, w: date_w, h: pill.h }, &day_style);
+                tx += date_w;
+            }
+            if let Some(ind) = notification.filter(|_| plan.indicators.notification) {
+                let badge = if plan.indicators.badge { ind.badge.as_deref() } else { None };
+                let width = if badge.is_some() { notif_w } else { 12.0 * k };
+                draw_preview_indicator(p, ind.kind, badge, RectF { x: tx + 2.0 * k, y: pill.y, w: width, h: pill.h }, k, theme);
+                tx += width + 2.0 * k;
+            }
+            if plan.indicators.calendar {
+                draw_preview_indicator(p, crate::closed::ClosedIndicatorKind::Calendar, None, RectF { x: tx + 2.0 * k, y: pill.y, w: 12.0 * k, h: pill.h }, k, theme);
+            }
+            return;
+        }
+
+        if size == SizeClass::Collapsed && chosen != 1 && chosen != 3 {
+            return;
+        }
+        if size == SizeClass::Collapsed && chosen == 1 {
+            let notification = crate::closed::notification_indicator(3, cfg.unread_display);
+            if let Some(ind) = notification {
+                let badge = ind.badge.as_deref();
+                let width = badge.map(|b| (p.text_width(b, &TextStyle { size: 8.5 * k, weight: 700, ..TextStyle::default() }).ceil() + 6.0).max(13.0 * k)).unwrap_or(12.0 * k);
+                draw_preview_indicator(p, ind.kind, badge, RectF { x: pill.x + pill.w - width - 10.0 * k, y: pill.y, w: width, h: pill.h }, k, theme);
+            }
+            return;
+        }
+
+        // Playing: cover, title/clock, bars, and the same music options as the island.
+        let mut left = pill.x + 7.0 * k;
+        if music.show_cover {
+            let art = RectF { x: left, y: pill.y + (pill.h - 22.0 * k) / 2.0, w: 22.0 * k, h: 22.0 * k };
+            p.round_rect(art, 5.0 * k, Rgba(theme.accent.0, theme.accent.1, theme.accent.2, 0x88));
+            left += 31.0 * k;
+        }
+        let bars = RectF { x: pill.x + pill.w - 26.5 * k, y: pill.y, w: 19.5 * k, h: pill.h };
+        for i in 0..3 {
+            let bh = (5.0 + i as f32 * 3.0) * k;
+            p.round_rect(RectF { x: bars.x + i as f32 * 6.0 * k, y: bars.y + (pill.h - bh) / 2.0, w: 3.0 * k, h: bh }, 1.5 * k, theme.accent);
+        }
+        let right = bars.x - 6.0 * k;
+        if cfg.music_title || music.closed_lyrics {
+            let clock_w = if music.clock { p.text_width(time, &soft).ceil() + 1.0 } else { 0.0 };
+            let title = RectF { x: left, y: pill.y, w: (right - left - clock_w - if music.clock { 4.0 * k } else { 0.0 }).max(0.0), h: pill.h };
+            if title.w > 12.0 * k {
+                p.text(if music.closed_lyrics { "Current lyric line" } else { "Song title" }, title, &bold);
+            }
+            if music.clock {
+                p.text(time, RectF { x: right - clock_w, y: pill.y, w: clock_w, h: pill.h }, &soft);
+            }
+        } else if music.clock {
+            let tw = p.text_width(time, &soft).ceil() + 1.0;
+            p.text(time, RectF { x: right - tw, y: pill.y, w: tw, h: pill.h }, &soft);
         }
     }
 
@@ -1853,6 +2011,33 @@ fn themes_in_row(w: f32) -> usize {
     ((w - 2.0 * INSET + SWATCH_GAP) / (SWATCH_W + SWATCH_GAP)).max(1.0) as usize
 }
 
+fn draw_preview_indicator(
+    p: &mut Painter,
+    kind: crate::closed::ClosedIndicatorKind,
+    badge: Option<&str>,
+    slot: RectF,
+    scale: f32,
+    theme: &Theme,
+) {
+    if let Some(text) = badge {
+        let st = TextStyle { size: 8.5 * scale, weight: 700, color: Rgba(0x10, 0x10, 0x12, 0xFF), align: Align::Center, ..TextStyle::default() };
+        let w = (p.text_width(text, &st).ceil() + 6.0).max(13.0 * scale);
+        let r = RectF { x: slot.x, y: slot.y + (slot.h - 13.0 * scale) / 2.0, w, h: 13.0 * scale };
+        p.round_rect(r, r.h / 2.0, theme.accent);
+        p.text(text, r, &st);
+        return;
+    }
+    let glyph = match kind {
+        crate::closed::ClosedIndicatorKind::Notification => crate::panels::PanelId::Notifications.glyph(),
+        crate::closed::ClosedIndicatorKind::Calendar => crate::panels::PanelId::Calendar.glyph(),
+    };
+    let color = match kind {
+        crate::closed::ClosedIndicatorKind::Notification => theme.accent,
+        crate::closed::ClosedIndicatorKind::Calendar => theme.accent,
+    };
+    p.icon(glyph, RectF { w: 12.0 * scale, ..slot }, 10.0 * scale, color);
+}
+
 fn row_height(r: &Row, w: f32, cfg: &Config) -> f32 {
     match r.control {
         Control::Themes => 66.0 + cfg.themes.len().div_ceil(themes_in_row(w)) as f32 * SWATCH_STEP,
@@ -1868,6 +2053,7 @@ fn row_height(r: &Row, w: f32, cfg: &Config) -> f32 {
         }
         Control::Calendars => calendars::height(feeds::feeds().len()),
         Control::Language => language_height(w),
+        Control::ClosedPreview => 184.0,
         _ if r.desc.is_empty() => ROW_H,
         _ => ROW_DESC_H,
     }
@@ -2070,7 +2256,7 @@ mod tests {
     fn view(title: &str, ptr: Pointer) -> View {
         let pages = pages();
         let page = pages.iter().position(|p| p.title == title).expect("page");
-        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr, size: (W, H), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None, number: None };
+        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr, size: (W, H), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None, number: None, preview_scene: 0 };
         v.clamp_scroll();
         v
     }
@@ -2200,8 +2386,7 @@ mod tests {
     fn the_gap_row_has_a_slider_editable_value_and_default_button() {
         let mut v = view("Appearance", Pointer::default());
         let row = v.pages[v.page].rows.iter().position(|row| matches!(row.control, Control::Slider { key: "top_offset", .. })).expect("gap row");
-        v.scroll = 1.0e6;
-        v.clamp_scroll();
+        v.open_search_hit(SearchHit { page: v.page, row: Some(row) });
         let hits = drawn("settings-top-gap", &v);
         assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Slider(i, _) if *i == row)));
         assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Number(i) if *i == row)));
@@ -2212,6 +2397,24 @@ mod tests {
         v.number = Some(NumberEdit { row, field: Field::typed("48"), original: "8".into() });
         let hits = drawn("settings-top-gap-edit", &v);
         assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Number(i) if *i == row)));
+    }
+
+    #[test]
+    fn the_collapsed_preview_offers_four_scenes() {
+        let mut v = view("Appearance", Pointer::default());
+        let row = v.pages[v.page].rows.iter().position(|r| matches!(r.control, Control::ClosedPreview)).expect("preview row");
+        v.open_search_hit(SearchHit { page: v.page, row: Some(row) });
+        let hits = drawn("settings-collapsed-preview", &v);
+        let scenes: Vec<usize> = hits.iter().filter_map(|(_, hit)| match hit {
+            Hit::ClosedScene(i) => Some(*i),
+            _ => None,
+        }).collect();
+        assert_eq!(scenes, [0, 1, 2, 3]);
+        for scene in 0..4 {
+            v.preview_scene = scene;
+            let hits = drawn(&format!("settings-collapsed-preview-{scene}"), &v);
+            assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::ClosedScene(i) if *i == scene)));
+        }
     }
 
     #[test]

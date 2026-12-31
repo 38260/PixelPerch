@@ -862,3 +862,16 @@ Search settings	सेटिंग्स खोजें
 No matching settings	कोई मिलती सेटिंग नहीं
 Default	डिफ़ॉल्ट
 Enter a number of 0 or more	0 या उससे बड़ी संख्या दर्ज करें
+Collapsed state	संकुचित स्थिति
+Preview and controls for the closed island	संकुचित आइलैंड का पूर्वावलोकन और नियंत्रण
+Countdown replaces date	काउंटडाउन तारीख की जगह लेता है
+Show a running timer instead of the date	तारीख की जगह चल रहा टाइमर दिखाएँ
+Unread notifications	अपठित सूचनाएँ
+How unread notifications appear on the closed island	संकुचित आइलैंड पर अपठित सूचनाएँ कैसे दिखें
+Icon and count	आइकन और संख्या
+Icon only	केवल आइकन
+Closed opacity	संकुचित अपारदर्शिता
+Follows the theme until adjusted	समायोजित होने तक थीम का अनुसरण करता है
+Show cover	कवर दिखाएँ
+Show the album cover while music plays	संगीत चलने पर एल्बम कवर दिखाएँ
+Playing	चल रहा है

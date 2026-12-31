@@ -862,3 +862,16 @@ Search settings	Pesquisar configurações
 No matching settings	Nenhuma configuração correspondente
 Default	Padrão
 Enter a number of 0 or more	Digite um número de 0 ou mais
+Collapsed state	Estado recolhido
+Preview and controls for the closed island	Prévia e controles da ilha recolhida
+Countdown replaces date	Contagem regressiva substitui a data
+Show a running timer instead of the date	Mostrar um temporizador em andamento no lugar da data
+Unread notifications	Notificações não lidas
+How unread notifications appear on the closed island	Como as notificações não lidas aparecem na ilha recolhida
+Icon and count	Ícone e quantidade
+Icon only	Somente ícone
+Closed opacity	Opacidade recolhida
+Follows the theme until adjusted	Segue o tema até ser ajustada
+Show cover	Mostrar capa
+Show the album cover while music plays	Mostrar a capa do álbum enquanto a música toca
+Playing	Tocando

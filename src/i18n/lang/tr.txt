@@ -862,3 +862,16 @@ Search settings	Ayarlarda ara
 No matching settings	Eşleşen ayar yok
 Default	Varsayılan
 Enter a number of 0 or more	0 veya daha büyük bir sayı girin
+Collapsed state	Daraltılmış durum
+Preview and controls for the closed island	Daraltılmış adanın önizlemesi ve denetimleri
+Countdown replaces date	Geri sayım tarihin yerini alır
+Show a running timer instead of the date	Tarih yerine çalışan zamanlayıcıyı göster
+Unread notifications	Okunmamış bildirimler
+How unread notifications appear on the closed island	Okunmamış bildirimlerin daraltılmış adada görünümü
+Icon and count	Simge ve sayı
+Icon only	Yalnızca simge
+Closed opacity	Daraltılmış saydamlık
+Follows the theme until adjusted	Ayarlanana kadar temayı izler
+Show cover	Kapağı göster
+Show the album cover while music plays	Müzik çalarken albüm kapağını göster
+Playing	Çalıyor

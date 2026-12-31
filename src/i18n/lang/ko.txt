@@ -862,3 +862,16 @@ Search settings	설정 검색
 No matching settings	일치하는 설정 없음
 Default	기본값
 Enter a number of 0 or more	0 이상의 숫자를 입력하세요
+Collapsed state	접힌 상태
+Preview and controls for the closed island	접힌 상태의 미리 보기와 설정
+Countdown replaces date	카운트다운으로 날짜 대체
+Show a running timer instead of the date	실행 중인 타이머를 날짜 대신 표시
+Unread notifications	읽지 않은 알림
+How unread notifications appear on the closed island	접힌 아일랜드에 읽지 않은 알림 표시 방식
+Icon and count	아이콘과 개수
+Icon only	아이콘만
+Closed opacity	접힌 상태 불투명도
+Follows the theme until adjusted	조정하기 전까지 테마 따르기
+Show cover	표지 표시
+Show the album cover while music plays	음악 재생 중 앨범 표지 표시
+Playing	재생 중

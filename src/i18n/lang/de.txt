@@ -862,3 +862,16 @@ Search settings	Einstellungen durchsuchen
 No matching settings	Keine passenden Einstellungen
 Default	Standard
 Enter a number of 0 or more	Gib eine Zahl ab 0 ein
+Collapsed state	Eingeklappter Zustand
+Preview and controls for the closed island	Vorschau und Einstellungen für die geschlossene Insel
+Countdown replaces date	Countdown ersetzt Datum
+Show a running timer instead of the date	Laufenden Timer statt des Datums anzeigen
+Unread notifications	Ungelesene Benachrichtigungen
+How unread notifications appear on the closed island	Darstellung ungelesener Benachrichtigungen auf der geschlossenen Insel
+Icon and count	Symbol und Anzahl
+Icon only	Nur Symbol
+Closed opacity	Deckkraft im eingeklappten Zustand
+Follows the theme until adjusted	Folgt dem Design, bis sie angepasst wird
+Show cover	Cover anzeigen
+Show the album cover while music plays	Albumcover während der Wiedergabe anzeigen
+Playing	Wiedergabe

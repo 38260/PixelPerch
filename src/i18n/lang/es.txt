@@ -862,3 +862,16 @@ Search settings	Buscar en la configuración
 No matching settings	No hay ajustes coincidentes
 Default	Predeterminado
 Enter a number of 0 or more	Introduce un número de 0 o más
+Collapsed state	Estado contraído
+Preview and controls for the closed island	Vista previa y controles de la isla contraída
+Countdown replaces date	La cuenta atrás sustituye la fecha
+Show a running timer instead of the date	Mostrar un temporizador en curso en lugar de la fecha
+Unread notifications	Notificaciones sin leer
+How unread notifications appear on the closed island	Cómo se muestran las notificaciones sin leer en la isla contraída
+Icon and count	Icono y cantidad
+Icon only	Solo icono
+Closed opacity	Opacidad contraída
+Follows the theme until adjusted	Sigue el tema hasta que se ajuste
+Show cover	Mostrar portada
+Show the album cover while music plays	Mostrar la portada del álbum mientras suena música
+Playing	Reproduciendo

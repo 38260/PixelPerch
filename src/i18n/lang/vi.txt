@@ -862,3 +862,16 @@ Search settings	Tìm cài đặt
 No matching settings	Không có cài đặt phù hợp
 Default	Mặc định
 Enter a number of 0 or more	Nhập số từ 0 trở lên
+Collapsed state	Trạng thái thu gọn
+Preview and controls for the closed island	Xem trước và điều khiển đảo thu gọn
+Countdown replaces date	Đồng hồ đếm ngược thay thế ngày
+Show a running timer instead of the date	Hiển thị bộ đếm đang chạy thay cho ngày
+Unread notifications	Thông báo chưa đọc
+How unread notifications appear on the closed island	Cách hiển thị thông báo chưa đọc trên đảo thu gọn
+Icon and count	Biểu tượng và số lượng
+Icon only	Chỉ biểu tượng
+Closed opacity	Độ mờ khi thu gọn
+Follows the theme until adjusted	Theo chủ đề cho đến khi điều chỉnh
+Show cover	Hiển thị bìa
+Show the album cover while music plays	Hiển thị bìa album khi phát nhạc
+Playing	Đang phát

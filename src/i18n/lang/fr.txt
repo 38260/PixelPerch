@@ -862,3 +862,16 @@ Search settings	Rechercher dans les paramètres
 No matching settings	Aucun paramètre correspondant
 Default	Par défaut
 Enter a number of 0 or more	Saisissez un nombre supérieur ou égal à 0
+Collapsed state	État replié
+Preview and controls for the closed island	Aperçu et réglages de l’îlot replié
+Countdown replaces date	Le compte à rebours remplace la date
+Show a running timer instead of the date	Afficher un minuteur en cours à la place de la date
+Unread notifications	Notifications non lues
+How unread notifications appear on the closed island	Affichage des notifications non lues sur l’îlot replié
+Icon and count	Icône et nombre
+Icon only	Icône seule
+Closed opacity	Opacité repliée
+Follows the theme until adjusted	Suit le thème jusqu’à modification
+Show cover	Afficher la pochette
+Show the album cover while music plays	Afficher la pochette de l’album pendant la lecture
+Playing	Lecture

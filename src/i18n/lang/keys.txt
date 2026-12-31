@@ -105,10 +105,12 @@ Close all windows
 Close window
 Closed corners
 Closed height
+Closed opacity
 Closed width
 Closing…
 Cloud storage
 Cloudy
+Collapsed state
 Color filters
 Colors
 Colours of the island
@@ -131,6 +133,7 @@ Couldn't keep a copy of your own wallpaper, so nothing was changed
 Couldn't save the picture
 Couldn't save the picture: {}
 Couldn't save the task
+Countdown replaces date
 Counts an app's new notifications on its icon
 Ctrl+Print Screen
 Ctrl+Shift+S
@@ -196,6 +199,7 @@ Folder with 1 item
 Folder with 10,000 items or more
 Folder with {} items
 Follow mouse
+Follows the theme until adjusted
 Fonts
 For the weather in the Widgets tab
 Force end
@@ -245,7 +249,10 @@ How long volume, caps lock… popups stay
 How quickly the island opens and closes
 How thick the dock is
 How thick the line is over maximised windows
+How unread notifications appear on the closed island
 IME mode
+Icon and count
+Icon only
 Icon size
 Icon zoom
 Icons by the clock
@@ -497,6 +504,7 @@ PixelPerch's own has your pins, all apps, your account and power
 PixelPerch's own keeps its history apart from the island's
 Player doesn't report progress
 Player to follow
+Playing
 Point at the closed island, or click it
 Pop up when Windows' banners are off
 Popup time
@@ -504,6 +512,7 @@ Popups
 Power and battery
 Power plans
 Press Enter to save
+Preview and controls for the closed island
 Preview files with Space
 Printers and scanners
 Privacy and security
@@ -572,12 +581,15 @@ Settings, notes, tasks and reminders in one file
 Shape
 Show Windows taskbar
 Show Windows' taskbar
+Show a running timer instead of the date
+Show cover
 Show desktop
 Show hidden icons
 Show in folder
 Show it
 Show notch
 Show notifications
+Show the album cover while music plays
 Show the current line on the closed island while playing
 Show tray icon
 Showers
@@ -722,6 +734,7 @@ Unknown title
 Unpin from Start
 Unpin from taskbar
 Unread badges
+Unread notifications
 Until {}
 Untitled window
 Up to 8 calendars can be followed.

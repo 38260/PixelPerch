@@ -863,3 +863,16 @@ Search settings	חיפוש בהגדרות
 No matching settings	אין הגדרות תואמות
 Default	ברירת מחדל
 Enter a number of 0 or more	הזן מספר של 0 או יותר
+Collapsed state	מצב מכווץ
+Preview and controls for the closed island	תצוגה מקדימה ובקרות של האי המכווץ
+Countdown replaces date	ספירה לאחור מחליפה את התאריך
+Show a running timer instead of the date	הצג טיימר פעיל במקום התאריך
+Unread notifications	התראות שלא נקראו
+How unread notifications appear on the closed island	איך התראות שלא נקראו מוצגות באי המכווץ
+Icon and count	סמל וכמות
+Icon only	סמל בלבד
+Closed opacity	אטימות במצב מכווץ
+Follows the theme until adjusted	עוקב אחר הערכת הנושא עד לשינוי
+Show cover	הצג עטיפה
+Show the album cover while music plays	הצג את עטיפת האלבום בזמן השמעת מוזיקה
+Playing	מתנגן

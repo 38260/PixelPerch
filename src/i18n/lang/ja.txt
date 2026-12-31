@@ -862,3 +862,16 @@ Search settings	設定を検索
 No matching settings	一致する設定はありません
 Default	既定
 Enter a number of 0 or more	0 以上の数値を入力してください
+Collapsed state	折りたたみ時
+Preview and controls for the closed island	閉じた状態のプレビューと設定
+Countdown replaces date	カウントダウンを日付の代わりに表示
+Show a running timer instead of the date	実行中のタイマーを日付の代わりに表示
+Unread notifications	未読通知
+How unread notifications appear on the closed island	閉じた状態での未読通知の表示方法
+Icon and count	アイコンと件数
+Icon only	アイコンのみ
+Closed opacity	折りたたみ時の不透明度
+Follows the theme until adjusted	変更するまでテーマに従う
+Show cover	カバーを表示
+Show the album cover while music plays	音楽再生中にアルバムカバーを表示
+Playing	再生中
