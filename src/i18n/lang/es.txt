@@ -894,3 +894,10 @@ Walls	Fondos
 Clip	Portapapeles
 Alerts	Avisos
 Shelf	Estante
+Fetch website icons	Obtener iconos de sitios web
+For websites in the AI tab; asks only their own address for an icon	Para sitios web de la pestaña IA; solo pide un icono a su propia dirección
+Website icon cache	Caché de iconos de sitios web
+Icons saved on this PC from website addresses	Iconos de direcciones web guardados en este equipo
+When on, only websites shown in the AI tab are contacted.	Si está activado, solo se contacta con los sitios mostrados en la pestaña IA.
+Requests stay on each site's own address; icons are saved in data/favicons.	Las solicitudes permanecen en la dirección de cada sitio; los iconos se guardan en data/favicons.
+Clear icon cache	Borrar caché de iconos

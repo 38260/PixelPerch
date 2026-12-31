@@ -86,6 +86,7 @@ Clear
 Clear all
 Clear all?
 Clear group
+Clear icon cache
 Clear sky
 Clear unpinned?
 Clear?
@@ -192,6 +193,7 @@ Every screen
 Everything that changed in each version
 Export
 Extend
+Fetch website icons
 Fetched from LRCLIB using only the song title and artist
 File shelf
 Files
@@ -210,6 +212,7 @@ Follow mouse
 Follows the theme until adjusted
 Fonts
 For the weather in the Widgets tab
+For websites in the AI tab; asks only their own address for an icon
 Force end
 Forest
 Found 1 event in {} ✓
@@ -269,6 +272,7 @@ Icon zoom
 Icons by the clock
 Icons grow under the pointer
 Icons on a side dock
+Icons saved on this PC from website addresses
 Images
 In Explorer and on the desktop; arrow keys go on, Space or Esc closes
 In {} days
@@ -552,6 +556,7 @@ Remove PixelPerch
 Remove PixelPerch from this PC?
 Removing. Windows may ask for your permission…
 Rename
+Requests stay on each site's own address; icons are saved in data/favicons.
 Reset only the closed island options
 Rest the pointer on the island at the top of the screen to open it. It starts with Windows; that and everything else is in its Settings.
 Restart
@@ -780,6 +785,7 @@ Wallpapers
 Walls
 Weather
 Website
+Website icon cache
 Weekday
 What drops down from the island
 What the closed island shows
@@ -789,6 +795,7 @@ What's new
 Whatever you start shows up here
 When a network connects or disconnects
 When nothing is playing
+When on, only websites shown in the AI tab are contacted.
 When several apps have music, the island shows this one
 Where PixelPerch goes
 Where things are kept, and the version

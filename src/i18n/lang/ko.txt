@@ -894,3 +894,10 @@ Walls	배경
 Clip	클립
 Alerts	알림
 Shelf	선반
+Fetch website icons	웹사이트 아이콘 가져오기
+For websites in the AI tab; asks only their own address for an icon	AI 탭의 웹사이트용이며 아이콘은 해당 사이트 자체 주소에만 요청합니다
+Website icon cache	웹사이트 아이콘 캐시
+Icons saved on this PC from website addresses	이 PC에 저장된 웹사이트 주소의 아이콘
+When on, only websites shown in the AI tab are contacted.	켜면 AI 탭에 표시된 웹사이트에만 연결합니다.
+Requests stay on each site's own address; icons are saved in data/favicons.	요청은 각 사이트 자체 주소에만 머물며 아이콘은 data/favicons에 저장됩니다.
+Clear icon cache	아이콘 캐시 지우기

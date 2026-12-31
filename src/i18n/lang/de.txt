@@ -894,3 +894,10 @@ Walls	Hintergründe
 Clip	Ablage
 Alerts	Hinweise
 Shelf	Ablage
+Fetch website icons	Website-Symbole abrufen
+For websites in the AI tab; asks only their own address for an icon	Für Websites im KI-Tab; fragt nur deren eigene Adresse nach einem Symbol
+Website icon cache	Website-Symbolcache
+Icons saved on this PC from website addresses	Auf diesem PC gespeicherte Website-Symbole
+When on, only websites shown in the AI tab are contacted.	Wenn aktiv, werden nur im KI-Tab gezeigte Websites kontaktiert.
+Requests stay on each site's own address; icons are saved in data/favicons.	Anfragen bleiben auf der jeweiligen Website-Adresse; Symbole liegen in data/favicons.
+Clear icon cache	Symbolcache leeren

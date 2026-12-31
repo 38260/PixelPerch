@@ -894,3 +894,10 @@ Walls	Обои
 Clip	Буфер
 Alerts	Уведомления
 Shelf	Полка
+Fetch website icons	Загружать значки сайтов
+For websites in the AI tab; asks only their own address for an icon	Для сайтов на вкладке ИИ; запрашивает значок только по собственному адресу сайта
+Website icon cache	Кэш значков сайтов
+Icons saved on this PC from website addresses	Значки веб-адресов, сохранённые на этом ПК
+When on, only websites shown in the AI tab are contacted.	Если включено, связь идёт только с сайтами, показанными на вкладке ИИ.
+Requests stay on each site's own address; icons are saved in data/favicons.	Запросы остаются на адресе каждого сайта; значки сохраняются в data/favicons.
+Clear icon cache	Очистить кэш значков

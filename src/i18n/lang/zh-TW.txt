@@ -894,3 +894,10 @@ Walls	桌布
 Clip	剪貼
 Alerts	通知
 Shelf	檔案架
+Fetch website icons	取得網站圖示
+For websites in the AI tab; asks only their own address for an icon	僅用於 AI 頁中的網站；只向網站自身位址要求圖示
+Website icon cache	網站圖示快取
+Icons saved on this PC from website addresses	儲存在本機的網站圖示
+When on, only websites shown in the AI tab are contacted.	開啟後，只會連絡 AI 頁中顯示的網站。
+Requests stay on each site's own address; icons are saved in data/favicons.	要求僅造訪各網站自身的位址；圖示儲存在 data/favicons。
+Clear icon cache	清除圖示快取

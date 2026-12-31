@@ -2040,6 +2040,13 @@ impl App {
                 crate::ui::app_icons::add(&self.dev, aumid, size, &pixels);
                 self.redraw();
             }
+            AppEvent::SiteIcon { origin, epoch, size, pixels } => {
+                crate::ui::site_icons::add(&self.dev, origin, epoch, size, &pixels);
+                self.redraw();
+            }
+            AppEvent::SiteIconUnavailable { origin, epoch, retry } => {
+                crate::ui::site_icons::unavailable(origin, epoch, retry);
+            }
             AppEvent::Update(s) => self.on_update(s),
             AppEvent::Identity(ref how) => {
                 self.on_identity(how);

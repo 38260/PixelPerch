@@ -492,6 +492,9 @@ pub struct AiCfg {
     pub order: Vec<String>,
     /// Added ones, after the built-in ones.
     pub apps: Vec<AiApp>,
+    /// Fetch website icons on demand. Off at first: the user chooses when
+    /// websites may receive requests from PixelPerch.
+    pub fetch_icons: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Default)]
@@ -1664,5 +1667,12 @@ dodge = \"off\"").unwrap().island.dodge, Dodge::Off);
     fn show_on_notification_defaults_off_and_parses() {
         assert!(!parse("").unwrap().taskbar.show_on_notification);
         assert!(parse("[taskbar]\nshow_on_notification = true\n").unwrap().taskbar.show_on_notification);
+    }
+
+    #[test]
+    fn website_icon_requests_default_off_and_parse_opt_in() {
+        assert!(!parse("").unwrap().ai.fetch_icons);
+        assert!(!parse("[ai]\napps = []\n").unwrap().ai.fetch_icons);
+        assert!(parse("[ai]\nfetch_icons = true\n").unwrap().ai.fetch_icons);
     }
 }

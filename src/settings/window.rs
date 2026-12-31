@@ -1055,6 +1055,9 @@ impl Win {
                 }
             }
             AppsHit::Player(id) => self.write("music", "player", &toml_string(&id)),
+            AppsHit::ClearFavicons => {
+                crate::ui::site_icons::clear_cache();
+            }
         }
     }
 
@@ -1655,11 +1658,12 @@ impl View {
                 hits.extend(got.into_iter().map(|(r, h)| (r, Hit::Tray(h))));
             }
             Control::ClosedPreview => self.draw_closed_preview(p, r, hits),
-            Control::AiAssistants | Control::AiAdd | Control::Player => {
+            Control::AiAssistants | Control::AiAdd | Control::AiFavicons | Control::Player => {
                 let mut got = Vec::new();
                 match row.control {
                     Control::AiAssistants => apps::draw_assistants(p, &self.ptr, r, &self.cfg, &mut got),
                     Control::AiAdd => apps::draw_add(p, &self.ptr, r, &self.cfg, self.apps_said.map(tr), &mut got),
+                    Control::AiFavicons => apps::draw_favicons(p, &self.ptr, r, &mut got),
                     _ => apps::draw_player(p, &self.ptr, r, &self.cfg, &mut got),
                 }
                 hits.extend(got.into_iter().map(|(r, h)| (r, Hit::Apps(h))));
@@ -2100,6 +2104,7 @@ fn row_height(r: &Row, w: f32, cfg: &Config) -> f32 {
         Control::Themes => 66.0 + cfg.themes.len().div_ceil(themes_in_row(w)) as f32 * SWATCH_STEP,
         Control::AiAssistants => apps::assistants_height(cfg, w),
         Control::AiAdd => apps::add_height(cfg, w),
+        Control::AiFavicons => apps::favicons_height(),
         Control::Player => apps::player_height(cfg, w),
         Control::Muted | Control::Skipped => 100.0,
         Control::DataFolder => 150.0,

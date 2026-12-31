@@ -1,8 +1,9 @@
 //! The AI tab: the well-known assistants a click away, and the user's own
 //! (#27), apps on this PC or websites. A tile only opens the page or starts
-//! the app; PixelPerch itself sends them nothing.
+//! the app. Website icons are optional and off by default; see `favicon`.
 
 pub mod panel;
+pub mod favicon;
 
 use crate::config::{AiApp, AiCfg};
 use crate::settings::edit::toml_string;
@@ -50,8 +51,8 @@ pub enum Face {
     Brand(Brand),
     /// The app's own icon, read from this.
     App(String),
-    /// A website the user added.
-    Site,
+    /// A website the user added, identified by its source.
+    Site(favicon::SiteOrigin),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -139,7 +140,11 @@ pub fn tiles(cfg: &AiCfg) -> Vec<Tile> {
                 key: app_order_key(&app.target),
                 name: app.name.chars().take(MAX_NAME).collect(),
                 target: app.target.clone(),
-                face: if is_site(&app.target) { Face::Site } else { Face::App(app.target.clone()) },
+                face: if let Some(origin) = favicon::SiteOrigin::parse(&app.target) {
+                    Face::Site(origin)
+                } else {
+                    Face::App(app.target.clone())
+                },
             }),
             _ => None,
         })
@@ -157,8 +162,7 @@ pub fn has_room(cfg: &AiCfg) -> bool {
 }
 
 pub fn is_site(target: &str) -> bool {
-    let t = target.to_ascii_lowercase();
-    (t.starts_with("https://") || t.starts_with("http://")) && site_host(target).is_some()
+    favicon::SiteOrigin::parse(target).is_some()
 }
 
 /// Whether `target` is something a tile may open: a web page, a Start app
@@ -182,15 +186,6 @@ fn is_program_path(t: &str) -> bool {
     b.len() > 3 && b[0].is_ascii_alphabetic() && &t[1..3] == ":\\" && (lower.ends_with(".exe") || lower.ends_with(".lnk")) && !t.contains('"')
 }
 
-/// The host of an `http(s)://` link, when it looks like one.
-fn site_host(url: &str) -> Option<&str> {
-    let rest = url.split_once("://")?.1;
-    let host = rest.split(['/', '?', '#']).next()?;
-    let host = host.rsplit('@').next()?.split(':').next()?;
-    let ok = host.contains('.') && !host.starts_with('.') && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
-    ok.then_some(host)
-}
-
 /// A site's name from its host: "chat.mistral.ai" is "Mistral".
 fn site_name(host: &str) -> String {
     let labels: Vec<&str> = host.split('.').collect();
@@ -206,8 +201,8 @@ pub fn from_paste(text: &str) -> Option<AiApp> {
     if t.contains(['\r', '\n']) {
         return None;
     }
-    if is_site(t) {
-        return Some(AiApp { name: site_name(site_host(t)?), target: t.to_string() });
+    if let Some(origin) = favicon::SiteOrigin::parse(t) {
+        return Some(AiApp { name: site_name(&origin.host), target: t.to_string() });
     }
     if !is_program_path(t) || !std::path::Path::new(t).is_file() {
         return None;
@@ -277,7 +272,7 @@ mod tests {
         assert_eq!(t.len(), 14);
         assert!(!t.iter().any(|t| t.name == "Poe" || t.name == "Grok"));
         assert_eq!(t[12].face, Face::App(r"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude".into()));
-        assert_eq!(t[13].face, Face::Site);
+        assert!(matches!(t[13].face, Face::Site(_)));
     }
 
     #[test]
@@ -370,5 +365,23 @@ mod tests {
         let saved = ["chatgpt", "poe", "claude"].map(String::from);
         let shown = ["claude", "chatgpt", "gemini"].map(String::from);
         assert_eq!(reordered(&saved, &shown), ["claude", "poe", "chatgpt", "gemini"]);
+    }
+
+    #[test]
+    fn website_faces_keep_their_own_origin_after_reordering() {
+        let first = app("First", "https://one.example.com/chat");
+        let second = app("Second", "https://one.example.com:8443/chat");
+        let cfg = AiCfg {
+            hidden: LINKS.iter().map(|link| link.id.to_string()).collect(),
+            order: vec![app_order_key(&second.target), app_order_key(&first.target)],
+            apps: vec![first, second],
+            ..Default::default()
+        };
+        let list = tiles(&cfg);
+        let Face::Site(second_origin) = &list[0].face else { panic!("second is a site") };
+        let Face::Site(first_origin) = &list[1].face else { panic!("first is a site") };
+        assert_eq!(second_origin.key(), "https://one.example.com:8443");
+        assert_eq!(first_origin.key(), "https://one.example.com:443");
+        assert_ne!(favicon::cache_file_name(first_origin), favicon::cache_file_name(second_origin));
     }
 }

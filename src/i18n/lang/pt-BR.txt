@@ -894,3 +894,10 @@ Walls	Papéis de parede
 Clip	Área de transferência
 Alerts	Alertas
 Shelf	Prateleira
+Fetch website icons	Buscar ícones de sites
+For websites in the AI tab; asks only their own address for an icon	Para sites da aba IA; pede um ícone somente ao endereço do próprio site
+Website icon cache	Cache de ícones de sites
+Icons saved on this PC from website addresses	Ícones de endereços de sites salvos neste PC
+When on, only websites shown in the AI tab are contacted.	Quando ativado, só sites exibidos na aba IA são contatados.
+Requests stay on each site's own address; icons are saved in data/favicons.	As solicitações ficam no endereço de cada site; os ícones são salvos em data/favicons.
+Clear icon cache	Limpar cache de ícones

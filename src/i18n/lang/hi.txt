@@ -894,3 +894,10 @@ Walls	वॉलपेपर
 Clip	क्लिप
 Alerts	अलर्ट
 Shelf	शेल्फ़
+Fetch website icons	वेबसाइट आइकन लाएँ
+For websites in the AI tab; asks only their own address for an icon	AI टैब की वेबसाइटों के लिए; आइकन केवल उनके अपने पते से माँगता है
+Website icon cache	वेबसाइट आइकन कैश
+Icons saved on this PC from website addresses	इस PC पर सहेजे गए वेबसाइट पते के आइकन
+When on, only websites shown in the AI tab are contacted.	चालू होने पर केवल AI टैब में दिखाई देने वाली वेबसाइटों से संपर्क होता है।
+Requests stay on each site's own address; icons are saved in data/favicons.	अनुरोध हर साइट के अपने पते पर ही रहते हैं; आइकन data/favicons में सहेजे जाते हैं।
+Clear icon cache	आइकन कैश साफ़ करें

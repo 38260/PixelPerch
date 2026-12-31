@@ -895,3 +895,10 @@ Walls	רקעים
 Clip	לוח
 Alerts	התראות
 Shelf	מדף
+Fetch website icons	אחזור סמלי אתרים
+For websites in the AI tab; asks only their own address for an icon	עבור אתרים בכרטיסיית AI; מבקש סמל רק מהכתובת של האתר עצמו
+Website icon cache	מטמון סמלי אתרים
+Icons saved on this PC from website addresses	סמלים של כתובות אתרים שנשמרו במחשב הזה
+When on, only websites shown in the AI tab are contacted.	כאשר מופעל, נוצר קשר רק עם אתרים המוצגים בכרטיסיית AI.
+Requests stay on each site's own address; icons are saved in data/favicons.	הבקשות נשארות בכתובת של כל אתר; הסמלים נשמרים ב-data/favicons.
+Clear icon cache	ניקוי מטמון הסמלים

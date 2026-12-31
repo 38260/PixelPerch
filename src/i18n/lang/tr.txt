@@ -894,3 +894,10 @@ Walls	Duvar kağıtları
 Clip	Kopya
 Alerts	Uyarılar
 Shelf	Raf
+Fetch website icons	Web sitesi simgelerini getir
+For websites in the AI tab; asks only their own address for an icon	Yapay zekâ sekmesindeki siteler için; simgeyi yalnızca sitenin kendi adresinden ister
+Website icon cache	Web sitesi simge önbelleği
+Icons saved on this PC from website addresses	Bu bilgisayarda saklanan web adresi simgeleri
+When on, only websites shown in the AI tab are contacted.	Açıkken yalnızca yapay zekâ sekmesinde gösterilen sitelerle iletişim kurulur.
+Requests stay on each site's own address; icons are saved in data/favicons.	İstekler her sitenin kendi adresinde kalır; simgeler data/favicons içinde saklanır.
+Clear icon cache	Simge önbelleğini temizle

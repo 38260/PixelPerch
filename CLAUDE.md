@@ -445,6 +445,19 @@ it.
   clipboard text is sealed with DPAPI.
 - **Nothing goes online unasked** except the look for updates, which has a
   switch. New services need a row in the README's "What goes online".
+- **Website icons in the AI tab are opt-in** (`[ai] fetch_icons`, off at
+  first). Only user-added website tiles ask for one. The source is the scheme,
+  normalized host and effective port, never the pasted path, query or
+  credentials. Requests are same-origin only: `/favicon.ico` first, then the
+  site's root page and its declared `rel="icon"` links. WinHTTP has cookies and
+  automatic redirects disabled; every redirect is checked before it is
+  followed, with a small hop, time, byte and decoded-dimension limit. Decoding
+  happens on the `site-icons` background thread, while the UI thread uploads
+  the bitmap and redraws. Files live in `data/favicons` under hashed names, at
+  most 64 files and 4 MB; memory hits avoid requests, duplicates share one
+  lookup, failures wait five minutes, closing the tab or switch stops new
+  requests, and Clear icon cache removes both disk and memory copies. Built-in
+  brand marks and local app icons keep their existing paths.
 - **No Task Manager or File Explorer of our own** (owner, 2026-12-22). The
   island's Task Manager tab stays as it is; no full window replacing Windows'
   one, and no file manager replacing Explorer. Decline such pull requests.
@@ -513,7 +526,7 @@ it.
   than once a day (#193: each change downloads a picture, for every user);
   popups for the keyboard language, devices, Num Lock or the camera (#242: each
   is one more thing to watch all the time); lyrics from files or players (#243);
-  downloaded icons for websites in the AI tab (#249); a see-through island
+  a see-through island
   (#198); a second window (#152), a tour (#153), Spotify playlists (#155); window
   animations and magnification (#222, #224 to #230); and snow.
 - **Declined in the days before 1.4.0:** a button per window ("never combine",

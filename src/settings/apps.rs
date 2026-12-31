@@ -25,6 +25,8 @@ pub enum AppsHit {
     Paste,
     /// The player to follow; "" = the one playing.
     Player(String),
+    /// Remove website icons kept in the local cache.
+    ClearFavicons,
 }
 
 /// From the row's top to the first chip; chips' least width, height and gap.
@@ -123,7 +125,12 @@ pub fn hidden_after(cfg: &Config, id: &str, show: bool) -> Option<Vec<String>> {
     } else {
         cfg.ai.hidden.iter().cloned().chain([id.to_string()]).collect()
     };
-    let left = crate::config::AiCfg { hidden: list.clone(), apps: cfg.ai.apps.clone(), order: cfg.ai.order.clone() };
+    let left = crate::config::AiCfg {
+        hidden: list.clone(),
+        apps: cfg.ai.apps.clone(),
+        order: cfg.ai.order.clone(),
+        fetch_icons: cfg.ai.fetch_icons,
+    };
     (show || !ai::tiles(&left).is_empty()).then_some(list)
 }
 
@@ -272,6 +279,20 @@ pub fn draw_player(p: &mut Painter, ptr: &Pointer, r: RectF, cfg: &Config, hits:
     if list.is_empty() {
         note(p, r, top + CHIP_H + GAP, tr("Apps show up here once they play something."));
     }
+}
+
+pub fn favicons_height() -> f32 {
+    TOP + 2.0 * LINE_H + GAP + BUTTON_H + BOTTOM
+}
+
+/// Explains the website icon setting and clears only PixelPerch's local
+/// icon cache. The network toggle itself is the ordinary switch above.
+pub fn draw_favicons(p: &mut Painter, ptr: &Pointer, r: RectF, hits: &mut Vec<(RectF, AppsHit)>) {
+    let top = r.y + TOP;
+    note(p, r, top, tr("When on, only websites shown in the AI tab are contacted."));
+    note(p, r, top + LINE_H, tr("Requests stay on each site's own address; icons are saved in data/favicons."));
+    let button = widgets::button(p, ptr, r.x + INSET, top + 2.0 * LINE_H + GAP, tr("Clear icon cache"));
+    hits.push((button, AppsHit::ClearFavicons));
 }
 
 #[cfg(test)]

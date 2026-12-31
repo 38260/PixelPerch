@@ -894,3 +894,10 @@ Walls	壁紙
 Clip	クリップ
 Alerts	通知
 Shelf	シェルフ
+Fetch website icons	ウェブサイトのアイコンを取得
+For websites in the AI tab; asks only their own address for an icon	AI タブのウェブサイト用。各サイト自身のアドレスにだけアイコンを問い合わせます
+Website icon cache	ウェブサイトのアイコン キャッシュ
+Icons saved on this PC from website addresses	この PC に保存されたウェブサイトのアイコン
+When on, only websites shown in the AI tab are contacted.	オンにすると、AI タブに表示されるウェブサイトにだけ接続します。
+Requests stay on each site's own address; icons are saved in data/favicons.	リクエストは各サイト自身のアドレス内に限られ、アイコンは data/favicons に保存されます。
+Clear icon cache	アイコン キャッシュを削除

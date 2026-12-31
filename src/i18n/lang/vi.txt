@@ -894,3 +894,10 @@ Walls	Hình nền
 Clip	Clipboard
 Alerts	Thông báo
 Shelf	Kệ
+Fetch website icons	Tải biểu tượng trang web
+For websites in the AI tab; asks only their own address for an icon	Cho các trang web trong thẻ AI; chỉ hỏi biểu tượng ở địa chỉ của chính trang đó
+Website icon cache	Bộ nhớ đệm biểu tượng trang web
+Icons saved on this PC from website addresses	Biểu tượng từ địa chỉ trang web được lưu trên PC này
+When on, only websites shown in the AI tab are contacted.	Khi bật, chỉ liên hệ các trang web hiển thị trong thẻ AI.
+Requests stay on each site's own address; icons are saved in data/favicons.	Yêu cầu chỉ đến địa chỉ của từng trang; biểu tượng được lưu trong data/favicons.
+Clear icon cache	Xóa bộ nhớ đệm biểu tượng

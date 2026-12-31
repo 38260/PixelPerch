@@ -51,6 +51,8 @@ pub enum Control {
     AiAssistants,
     /// Assistants found on this PC, and Paste link.
     AiAdd,
+    /// Website icon cache controls and local-data explanation.
+    AiFavicons,
     /// The music player the island follows.
     Player,
     /// The languages as chips (`general.language`).
@@ -98,6 +100,7 @@ impl Control {
                 | Control::Language
                 | Control::AiAssistants
                 | Control::AiAdd
+                | Control::AiFavicons
                 | Control::Player
                 | Control::TrayIcons
                 | Control::ClosedPreview
@@ -716,6 +719,12 @@ pub fn pages() -> Vec<Page> {
             rows: vec![
                 row(k!("Assistants"), k!("Click one to show or hide it in the AI tab"), Control::AiAssistants),
                 row(k!("Add your own"), k!("AI apps on this PC, a website, or any program"), Control::AiAdd),
+                row(
+                    k!("Fetch website icons"),
+                    k!("For websites in the AI tab; asks only their own address for an icon"),
+                    toggle("ai", "fetch_icons", |c| c.ai.fetch_icons),
+                ).apart(),
+                row(k!("Website icon cache"), k!("Icons saved on this PC from website addresses"), Control::AiFavicons),
             ],
         },
         Page {

@@ -108,6 +108,7 @@ pub struct AiPanel {
     last_step: Option<Instant>,
     animating: bool,
     refresh_pending: bool,
+    fetch_icons: bool,
 }
 
 impl Default for AiPanel {
@@ -122,6 +123,7 @@ impl Default for AiPanel {
             last_step: None,
             animating: false,
             refresh_pending: false,
+            fetch_icons: false,
         }
     }
 }
@@ -226,8 +228,12 @@ impl AiPanel {
         if !std::mem::take(&mut self.refresh_pending) {
             return;
         }
-        if self.refresh_tiles(&ctx.cfg.ai) && self.tiles.iter().any(|item| matches!(item.face, Face::App(_))) {
+        let changed = self.refresh_tiles(&ctx.cfg.ai);
+        if changed && self.tiles.iter().any(|item| matches!(item.face, Face::App(_))) {
             crate::ui::app_icons::start(ctx.tx.clone());
+        }
+        if self.tiles.iter().any(|item| matches!(item.face, Face::Site(_))) {
+            crate::ui::site_icons::start(ctx.tx.clone());
         }
     }
 
@@ -317,7 +323,10 @@ impl AiPanel {
                 Some(bmp) => p.scaled_image(&bmp, logo),
                 None => p.icon(GLYPH_APP, logo, 22.0 + lift, theme.subtext),
             },
-            Face::Site => p.icon(GLYPH_SITE, logo, 22.0 + lift, theme.text),
+            Face::Site(origin) => match crate::ui::site_icons::get(origin, self.fetch_icons) {
+                Some(bmp) => p.scaled_image(&bmp, logo),
+                None => p.icon(GLYPH_SITE, logo, 22.0 + lift, theme.text),
+            },
         }
         let name = TextStyle { size: 11.0, weight: 600, color: theme.text, align: Align::Center, ..TextStyle::default() };
         p.text(&item.name, RectF { y: y + logo_size + SPACE, h: LABEL_H, ..rect }, &name);
@@ -331,15 +340,22 @@ impl Panel for AiPanel {
 
     fn on_open(&mut self, ctx: &mut Ctx) {
         self.tiles = tiles(&ctx.cfg.ai);
+        self.fetch_icons = ctx.cfg.ai.fetch_icons;
+        crate::ui::site_icons::set_enabled(self.fetch_icons);
         self.drag = None;
         self.refresh_pending = false;
         self.reset_motion();
         if self.tiles.iter().any(|item| matches!(item.face, Face::App(_))) {
             crate::ui::app_icons::start(ctx.tx.clone());
         }
+        if self.tiles.iter().any(|item| matches!(item.face, Face::Site(_))) {
+            crate::ui::site_icons::start(ctx.tx.clone());
+        }
     }
 
     fn on_close(&mut self, _ctx: &mut Ctx) {
+        // Closing the tab stops queued lookups as well as new ones.
+        crate::ui::site_icons::set_enabled(false);
         self.cancel_drag();
         self.refresh_pending = false;
         self.reset_motion();
@@ -491,11 +507,17 @@ impl Panel for AiPanel {
         if !matches!(event, AppEvent::ConfigChanged) {
             return false;
         }
+        let setting_changed = self.fetch_icons != ctx.cfg.ai.fetch_icons;
+        self.fetch_icons = ctx.cfg.ai.fetch_icons;
+        crate::ui::site_icons::set_enabled(self.fetch_icons);
         let changed = self.apply_config(&ctx.cfg.ai);
         if changed && self.tiles.iter().any(|item| matches!(item.face, Face::App(_))) {
             crate::ui::app_icons::start(ctx.tx.clone());
         }
-        changed
+        if self.tiles.iter().any(|item| matches!(item.face, Face::Site(_))) {
+            crate::ui::site_icons::start(ctx.tx.clone());
+        }
+        changed || setting_changed
     }
 }
 

@@ -1,6 +1,6 @@
 # Privacy
 
-Last changed: 28 December 2026. This is for PixelPerch from the Microsoft Store
+Last changed: 31 December 2026. This is for PixelPerch from the Microsoft Store
 and from GitHub.
 
 **In short:** PixelPerch has no account, no advertising and no tracking. Its
@@ -20,6 +20,7 @@ PC.
 | Your desktop's picture | for the colours of the "Wallpaper" theme, and at the top of the dock's own Start | not saved |
 | Notes and reminders you write | to show them and remind you | until you delete them; reminders until a week after their time |
 | The link of each calendar you follow | to show its events | until you remove it, always encrypted for your Windows account; the events are not saved |
+| Website icons for links in the AI tab, if you turn on "Fetch website icons" | to show a website's own icon instead of the generic page symbol | at most 64 files and 4 MB in `favicons`, until you clear the icon cache or delete the data folder |
 | Files you put on the shelf | to drag them out again | only where they are, not the files |
 | Screenshots you take, wallpapers you pick | to show and use them | until you delete them |
 | The last things you opened from Search, and from the dock's own Start and Search if you use them | to offer them again | the last 10 of each |
@@ -48,6 +49,7 @@ last five restores.
 | [Wallhaven](https://wallhaven.cc), [Picsum](https://picsum.photos), [Bing](https://www.bing.com) | in the Wallpapers tab, and once a day with "Daily" on | the section you look at |
 | [LRCLIB](https://lrclib.net) | while music plays, with "Synced lyrics" on (off at first) | the song's title and artist |
 | Your calendar's service (Google Calendar, Outlook, Todoist) | every half hour, once you pasted a calendar's link in Settings | a request for that calendar, by its link |
+| A website in your AI tab | only when "Fetch website icons" is on (off at first) | a request to that site's own address for `/favicon.ico` and, if needed, its home page and a same-address icon. PixelPerch does not send the path, query or credentials from the link you pasted |
 | Google | only when you pick "Search the web for …", in your browser | the words you typed |
 | GitHub | only the copy from GitHub: every hour, with "Look for updates" on | a request for the newest version |
 
@@ -68,6 +70,7 @@ but not who you are.
 - Take back the access to notifications in Windows' Settings, under Privacy &
   security, Notifications.
 - Delete single entries or everything in each tab, or delete the data folder.
+- Turn off "Fetch website icons" in **Settings, AI** to stop new website requests, and use **Clear icon cache** there to remove the saved icons.
 - Uninstalling the copy from the Store deletes its data, screenshots too: copy
   the ones you want to keep first. The one from GitHub asks whether to.
 
