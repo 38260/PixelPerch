@@ -922,3 +922,5 @@ Collapsed component	Компонент свёрнутого состояния
 Codex quota ring	Кольцо квоты Codex
 Click to show again	Нажмите, чтобы снова показать
 Hidden assistants	Скрытые помощники
+AI tab name	Название вкладки ИИ
+Shown under the AI tab icon. Leave empty for the default.	Показывается под значком вкладки ИИ. Оставьте пустым для названия по умолчанию.

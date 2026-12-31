@@ -10,6 +10,7 @@ What changed in each version of PixelPerch, newest first: the notes of each rele
 - **Remaining Codex quota**: the Codex tab, its progress bar and the optional closed-island ring now show the remaining percentage instead of the used percentage, so the text and both indicators always agree.
 - **Five-hour quota cache**: a successful Magpie reading is reused for five hours, or until the current window resets if sooner. It survives tab switches and restarts, refreshes automatically at expiry, and manual refresh still works immediately. The small cache contains only the remaining percentage, reset time, read time and cache deadline.
 - **Several brightness adjustments**: brightness popups can keep up to four recent adjustment rows visible together. A continuous change updates the newest row, while a later adjustment adds another row and the island grows to fit.
+- **Custom AI tab name**: rename the short label under the AI tab's icon in **Settings, Tabs**. Leave it empty to keep the translated default.
 
 ## Fixes
 - Expired, reset, failed or disabled Codex quota readings are discarded instead of being reused, and the Store copy keeps the cache encrypted for your Windows account.

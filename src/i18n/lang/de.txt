@@ -922,3 +922,5 @@ Collapsed component	Komponente im eingeklappten Zustand
 Codex quota ring	Codex-Kontingentring
 Click to show again	Zum erneuten Anzeigen klicken
 Hidden assistants	Ausgeblendete Assistenten
+AI tab name	Name des KI-Tabs
+Shown under the AI tab icon. Leave empty for the default.	Unter dem Symbol des KI-Tabs angezeigt. Leer lassen für die Standardbezeichnung.

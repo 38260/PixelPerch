@@ -761,7 +761,7 @@ AI apps on this PC, a website, or any program	此電腦上的 AI 應用程式、
 Add a task, e.g. Pay rent friday	新增待辦，例如：週五交房租
 Add your own	新增你自己的
 Apps show up here once they play something.	應用程式播放內容後會顯示在這裡。
-Assistants	助手
+Assistants	直达
 Automatic	自動
 Click one to show or hide it in the AI tab	點選助手即可在 AI 索引標籤中顯示或隱藏該助手
 Click to add	點選新增
@@ -922,3 +922,5 @@ Collapsed component	收起狀態元件
 Codex quota ring	Codex 額度環
 Click to show again	點擊重新顯示
 Hidden assistants	已隱藏的助手
+AI tab name	AI 分頁名稱
+Shown under the AI tab icon. Leave empty for the default.	顯示在 AI 分頁圖示下方，留空則使用預設名稱。

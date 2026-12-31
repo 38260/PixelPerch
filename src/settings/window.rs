@@ -110,6 +110,7 @@ const SEARCH_CARD_H: f32 = 62.0;
 const SEARCH_GAP: f32 = 8.0;
 const SEARCH_GROUP_GAP: f32 = 18.0;
 const VALUE_TEXT_W: f32 = 64.0;
+const TAB_NAME_W: f32 = 190.0;
 const TOP_OFFSET_FALLBACK_MAX: f32 = 10_000.0;
 
 fn parse_top_offset(text: &str) -> Option<f32> {
@@ -160,7 +161,7 @@ const MAX_LATER: usize = 64;
 enum Hit {
     Search,
     SearchResult(SearchHit),
-    Number(usize),
+    Edit(usize),
     ResetTopOffset,
     ResetClosed,
     Nav(usize),
@@ -264,13 +265,20 @@ struct View {
     nav_scroll: f32,
     /// A search result's row, until the light fades.
     highlight: Option<(usize, usize, Instant)>,
-    /// A typed numeric setting, with the value it started with.
-    number: Option<NumberEdit>,
+    /// An inline text edit, with the value it started with.
+    edit: Option<EditState>,
     /// Which closed-island example the preview shows.
     preview_scene: usize,
 }
 
-struct NumberEdit {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EditKind {
+    TopOffset,
+    TabName,
+}
+
+struct EditState {
+    kind: EditKind,
     row: usize,
     field: Field,
     original: String,
@@ -508,7 +516,7 @@ impl Win {
             content,
             surface,
             text: TextCache::default(),
-            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None, number: None, preview_scene: 0 },
+            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None, edit: None, preview_scene: 0 },
             hits: Vec::new(),
             finger: None,
             tracking: false,
@@ -534,7 +542,7 @@ impl Win {
             WM_ACTIVATE => {
                 if wparam.0 == 0 {
                     self.view.search.let_go();
-                    if let Some(edit) = &mut self.view.number {
+                    if let Some(edit) = &mut self.view.edit {
                         edit.field.let_go();
                     }
                     self.text_cursor.lost_keyboard(self.hwnd);
@@ -626,14 +634,14 @@ impl Win {
             }
             WM_CHAR => {
                 let Some(c) = crate::app::joined(&mut self.half_char, wparam.0 as u16) else { return Some(LRESULT(0)) };
-                if self.view.number.is_some() {
+                if self.view.edit.is_some() {
                     if c == '\r' || c == '\n' {
-                        self.commit_number();
+                        self.commit_edit();
                     } else if c == '\u{1b}' {
-                        self.view.cancel_number();
+                        self.view.cancel_edit();
                         self.redraw();
                     } else {
-                        if let Some(edit) = &mut self.view.number {
+                        if let Some(edit) = &mut self.view.edit {
                             edit.field.on_char(c, self.hwnd);
                         }
                         self.view.unsaved = None;
@@ -662,12 +670,12 @@ impl Win {
                 let lp = LPARAM(lparam.0 & !(ISC_SHOWUICOMPOSITIONWINDOW as isize));
                 return Some(unsafe { DefWindowProcW(self.hwnd, msg, wparam, lp) });
             }
-            WM_IME_STARTCOMPOSITION if self.view.search.active() => {
+            WM_IME_STARTCOMPOSITION if self.view.search.active() || self.view.editing_tab_name() => {
                 self.ime_typed.clear();
                 self.text_cursor.composing(self.hwnd, true);
                 return Some(LRESULT(0));
             }
-            WM_IME_COMPOSITION if self.view.search.active() => {
+            WM_IME_COMPOSITION if self.view.search.active() || self.view.editing_tab_name() => {
                 let flags = lparam.0 as u32;
                 if flags & GCS_RESULTSTR.0 != 0 {
                     let done = crate::app::ime_string(self.hwnd, GCS_RESULTSTR);
@@ -682,7 +690,7 @@ impl Win {
                 }
                 return Some(LRESULT(0));
             }
-            WM_IME_ENDCOMPOSITION if self.view.search.active() => {
+            WM_IME_ENDCOMPOSITION if self.view.search.active() || self.view.editing_tab_name() => {
                 self.ime_retype("");
                 self.text_cursor.composing(self.hwnd, false);
                 return Some(LRESULT(0));
@@ -690,7 +698,7 @@ impl Win {
             WM_IME_REQUEST if self.text_cursor.answer(self.hwnd, wparam.0, lparam) => return Some(LRESULT(1)),
             WM_KILLFOCUS => {
                 self.view.search.let_go();
-                if let Some(edit) = &mut self.view.number {
+                if let Some(edit) = &mut self.view.edit {
                     edit.field.let_go();
                 }
                 self.text_cursor.lost_keyboard(self.hwnd);
@@ -767,6 +775,19 @@ impl Win {
 
     fn ime_retype(&mut self, want: &str) {
         let (back, add) = crate::app::ime_steps(&self.ime_typed, want);
+        if self.view.editing_tab_name() {
+            if let Some(edit) = &mut self.view.edit {
+                for _ in 0..back {
+                    edit.field.on_char('\u{8}', self.hwnd);
+                }
+                for c in add.chars() {
+                    edit.field.on_char(c, self.hwnd);
+                }
+            }
+            self.ime_typed = want.to_string();
+            self.redraw();
+            return;
+        }
         for _ in 0..back {
             self.view.search.on_char('\u{8}', self.hwnd);
         }
@@ -778,23 +799,34 @@ impl Win {
         self.redraw();
     }
 
-    fn commit_number(&mut self) {
-        let Some(edit) = self.view.number.as_ref() else { return };
+    fn commit_edit(&mut self) {
+        let Some(edit) = self.view.edit.as_ref() else { return };
+        let kind = edit.kind;
         let text = edit.field.text.trim().to_string();
-        match number_action(&text, &edit.original) {
-            Ok(Some(value)) => {
-                self.view.cancel_number();
-                self.write("island", "top_offset", &number_text(value));
+        let original = edit.original.clone();
+        match kind {
+            EditKind::TabName => {
+                self.view.cancel_edit();
+                if text != original {
+                    self.write("ai", "tab_name", &toml_string(&text));
+                }
                 self.redraw();
             }
-            Ok(None) => {
-                self.view.cancel_number();
-                self.redraw();
-            }
-            Err(()) => {
-                self.view.unsaved = Some(tr("Enter a number of 0 or more").into());
-                self.redraw();
-            }
+            EditKind::TopOffset => match number_action(&text, &original) {
+                Ok(Some(value)) => {
+                    self.view.cancel_edit();
+                    self.write("island", "top_offset", &number_text(value));
+                    self.redraw();
+                }
+                Ok(None) => {
+                    self.view.cancel_edit();
+                    self.redraw();
+                }
+                Err(()) => {
+                    self.view.unsaved = Some(tr("Enter a number of 0 or more").into());
+                    self.redraw();
+                }
+            },
         }
     }
 
@@ -909,8 +941,8 @@ impl Win {
         if !matches!(hit, Hit::Search) {
             self.view.search.let_go();
         }
-        if !matches!(hit, Hit::Number(_)) {
-            self.view.cancel_number();
+        if !matches!(hit, Hit::Edit(_)) {
+            self.view.cancel_edit();
         }
         match hit {
             Hit::Search => {
@@ -929,8 +961,8 @@ impl Win {
                 self.redraw();
                 return;
             }
-            Hit::Number(i) => {
-                if self.view.begin_number(i, self.hwnd) {
+            Hit::Edit(i) => {
+                if self.view.begin_edit(i, self.hwnd) {
                     self.redraw();
                 }
                 return;
@@ -1298,6 +1330,10 @@ impl View {
         !self.search.text.trim().is_empty()
     }
 
+    fn editing_tab_name(&self) -> bool {
+        matches!(self.edit, Some(EditState { kind: EditKind::TabName, .. }))
+    }
+
     fn search_hits(&self) -> Vec<SearchHit> {
         search_pages(&self.pages, &self.search.text)
     }
@@ -1366,25 +1402,38 @@ impl View {
         crate::layout::effective_top_offset(&island, scale, top, bottom)
     }
 
-    fn begin_number(&mut self, row: usize, hwnd: HWND) -> bool {
-        if self.number.as_ref().is_some_and(|edit| edit.row == row) {
-            self.number.as_mut().expect("editing").field.focus(hwnd);
+    fn begin_edit(&mut self, row: usize, hwnd: HWND) -> bool {
+        if self.edit.as_ref().is_some_and(|edit| edit.row == row) {
+            self.edit.as_mut().expect("editing").field.focus(hwnd);
             return true;
         }
-        if self.slider_of(row).is_none_or(|(_, key, ..)| key != "top_offset") {
-            return false;
+        self.cancel_edit();
+        let control = self.pages.get(self.page).and_then(|page| page.rows.get(row)).map(|row| &row.control);
+        match control {
+            Some(Control::Slider { key: "top_offset", .. }) => {
+                let text = number_text(self.effective_top_offset(self.cfg.island.top_offset));
+                let mut field = Field::with_room(24);
+                field.text = text.clone();
+                field.focus(hwnd);
+                self.edit = Some(EditState { kind: EditKind::TopOffset, row, field, original: text });
+                self.unsaved = None;
+                true
+            }
+            Some(Control::TabName) => {
+                let text = self.cfg.ai.tab_name.clone();
+                let mut field = Field::with_room(config::TAB_NAME_MAX);
+                field.text = text.clone();
+                field.focus(hwnd);
+                self.edit = Some(EditState { kind: EditKind::TabName, row, field, original: text });
+                self.unsaved = None;
+                true
+            }
+            _ => false,
         }
-        let text = number_text(self.effective_top_offset(self.cfg.island.top_offset));
-        let mut field = Field::with_room(24);
-        field.text = text.clone();
-        field.focus(hwnd);
-        self.number = Some(NumberEdit { row, field, original: text });
-        self.unsaved = None;
-        true
     }
 
-    fn cancel_number(&mut self) {
-        if let Some(mut edit) = self.number.take() {
+    fn cancel_edit(&mut self) {
+        if let Some(mut edit) = self.edit.take() {
             edit.field.let_go();
             self.unsaved = None;
         }
@@ -1626,6 +1675,7 @@ impl View {
             Control::Slider { key: "top_offset", .. } => SLIDER_W + 8.0 + widgets::button_w(p, tr("Default")) + 10.0 + VALUE_TEXT_W,
             Control::Slider { .. } => SLIDER_W + VALUE_W,
             Control::ResetClosed => widgets::button_w(p, tr("Restore collapsed settings")),
+            Control::TabName => TAB_NAME_W,
             _ => 0.0,
         }
     }
@@ -1678,6 +1728,7 @@ impl View {
                 widgets::button(p, &self.ptr, r.x, r.y, label);
                 hits.push((r, Hit::ResetClosed));
             }
+            Control::TabName => self.draw_tab_name(p, right, cy, i, hits),
             Control::Themes => self.draw_themes(p, r, hits),
             Control::Muted => {
                 let hint = tr("None. Use the bell-off button on a notification to mute its app.");
@@ -1995,7 +2046,7 @@ impl View {
             let reset_w = widgets::button_w(p, tr("Default"));
             let reset = RectF { x: track.x - reset_w - 8.0, y: cy - 15.0, w: reset_w, h: 30.0 };
             let value = RectF { x: reset.x - 10.0 - VALUE_TEXT_W, y: cy - 12.0, w: VALUE_TEXT_W, h: 24.0 };
-            if let Some(edit) = self.number.as_ref().filter(|edit| edit.row == i) {
+            if let Some(edit) = self.edit.as_ref().filter(|edit| edit.row == i) {
                 p.round_rect(value, R_CONTROL, faint(0x1C));
                 p.round_rect_stroke(value, R_CONTROL, 1.0, faint(0x38));
                 edit.field.draw(p, RectF { y: cy - 9.0, h: 18.0, ..value }, "", 12.0);
@@ -2004,13 +2055,33 @@ impl View {
             }
             widgets::button(p, &self.ptr, reset.x, reset.y, tr("Default"));
             hits.push((reset, Hit::ResetTopOffset));
-            hits.push((value, Hit::Number(i)));
+            hits.push((value, Hit::Edit(i)));
         } else {
             p.text(&format!("{}{unit}", slider_toml(v, step)), RectF { x: track.x - VALUE_W, y: cy - 9.0, w: VALUE_W - 16.0, h: 18.0 }, &st);
         }
         if !disabled {
             hits.push((hit, Hit::Slider(i, track)));
         }
+    }
+
+    fn draw_tab_name(&self, p: &mut Painter, right: f32, cy: f32, i: usize, hits: &mut Vec<(RectF, Hit)>) {
+        let box_ = RectF { x: right - TAB_NAME_W, y: cy - 15.0, w: TAB_NAME_W, h: 30.0 };
+        p.round_rect(box_, R_CONTROL, faint(0x1C));
+        p.round_rect_stroke(box_, R_CONTROL, 1.0, faint(0x38));
+        let text_rect = RectF { x: box_.x + 10.0, y: cy - 9.0, w: box_.w - 20.0, h: 18.0 };
+        if let Some(edit) = self.edit.as_ref().filter(|edit| edit.row == i && edit.kind == EditKind::TabName) {
+            edit.field.draw(p, text_rect, "", 13.0);
+        } else {
+            let custom = self.cfg.ai.custom_tab_name();
+            let text = custom.unwrap_or_else(|| tr(crate::panels::PanelId::Ai.tab_title()));
+            let style = TextStyle {
+                size: 13.0,
+                color: if custom.is_some() { p.theme.text } else { p.theme.subtext },
+                ..TextStyle::default()
+            };
+            p.text(text, text_rect, &style);
+        }
+        hits.push((box_, Hit::Edit(i)));
     }
 
     fn draw_themes(&self, p: &mut Painter, r: RectF, hits: &mut Vec<(RectF, Hit)>) {
@@ -2461,7 +2532,7 @@ mod tests {
     fn view(title: &str, ptr: Pointer) -> View {
         let pages = pages();
         let page = pages.iter().position(|p| p.title == title).expect("page");
-        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr, size: (W, H), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None, number: None, preview_scene: 0 };
+        let mut v = View { pages, page, cfg: Config::default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr, size: (W, H), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None, edit: None, preview_scene: 0 };
         v.clamp_scroll();
         v
     }
@@ -2616,14 +2687,14 @@ mod tests {
     fn cancelling_a_number_edit_clears_its_validation_error_only() {
         let mut v = view("Appearance", Pointer::default());
         let row = v.pages[v.page].rows.iter().position(|row| matches!(row.control, Control::Slider { key: "top_offset", .. })).expect("gap row");
-        v.number = Some(NumberEdit { row, field: Field::typed("abc"), original: "8".into() });
+        v.edit = Some(EditState { kind: EditKind::TopOffset, row, field: Field::typed("abc"), original: "8".into() });
         v.unsaved = Some(tr("Enter a number of 0 or more").into());
-        v.cancel_number();
-        assert!(v.number.is_none());
+        v.cancel_edit();
+        assert!(v.edit.is_none());
         assert!(v.unsaved.is_none(), "cancelling removes the number error");
 
         v.unsaved = Some("Not saved. Disk is full.".into());
-        v.cancel_number();
+        v.cancel_edit();
         assert_eq!(v.unsaved.as_deref(), Some("Not saved. Disk is full."), "a save error stays");
     }
 
@@ -2634,14 +2705,32 @@ mod tests {
         v.open_search_hit(SearchHit { page: v.page, row: Some(row) });
         let hits = drawn("settings-top-gap", &v);
         assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Slider(i, _) if *i == row)));
-        assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Number(i) if *i == row)));
+        assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Edit(i) if *i == row)));
         assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::ResetTopOffset)));
         for (rect, hit) in &hits {
             assert!(rect.x >= 0.0 && rect.x + rect.w <= W + 0.01, "{hit:?} at {rect:?}");
         }
-        v.number = Some(NumberEdit { row, field: Field::typed("48"), original: "8".into() });
+        v.edit = Some(EditState { kind: EditKind::TopOffset, row, field: Field::typed("48"), original: "8".into() });
         let hits = drawn("settings-top-gap-edit", &v);
-        assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Number(i) if *i == row)));
+        assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Edit(i) if *i == row)));
+    }
+
+    #[test]
+    fn the_tabs_page_offers_an_editable_ai_tab_name() {
+        let mut v = view("Tabs", Pointer::default());
+        let row = v.pages[v.page].rows.iter().position(|row| matches!(row.control, Control::TabName)).expect("AI tab name row");
+        v.open_search_hit(SearchHit { page: v.page, row: Some(row) });
+        let hits = drawn("settings-tab-name", &v);
+        assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Edit(i) if *i == row)));
+        assert!(v.begin_edit(row, HWND::default()));
+        assert!(v.editing_tab_name());
+        v.edit.as_mut().expect("editing").field.text = "课程".into();
+        let hits = drawn("settings-tab-name-edit", &v);
+        assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Edit(i) if *i == row)));
+        v.cancel_edit();
+        assert!(!v.editing_tab_name());
+        v.cfg.ai.tab_name = "课程".into();
+        drawn("settings-tab-name-custom", &v);
     }
 
     #[test]

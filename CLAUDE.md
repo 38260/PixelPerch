@@ -749,7 +749,10 @@ New in 1.4.0 (2026-12-22):
   the unchecked ones there without using a tile. An open tab follows config
   changes unless a tile is being dragged, and waits until the drag ends. The
   last visible assistant cannot be hidden and showing another at the 21-tile
-  limit is refused instead of displacing a visible tile.
+  limit is refused instead of displacing a visible tile. `[ai] tab_name` is the
+  optional label under the AI icon; Settings, Tabs edits it as a one-line field
+  of at most 12 characters, empty restores the translated default, and the open
+  island picks up changes with the rest of the config.
 - **Calendar and weather:** a calendar that failed is tried again after one
   minute, then ever later up to the usual half hour (`RETRY` in
   `calendar/feeds.rs`), and the weather asks which place of a name is meant (#294).

@@ -1485,6 +1485,7 @@ impl App {
         let date = self.cfg.current.island.clock_date;
         let clock_scale = self.cfg.current.island.clock_scale();
         let show_cover = self.cfg.current.music.show_cover;
+        let ai_tab_label = self.cfg.current.ai.custom_tab_name();
         let panels = &mut self.panels;
         let indicators = closed_indicators(panels, &self.cfg.current);
         let countdown = closed_countdown(self.cfg.current.island.countdown_replaces_date, panels.iter().find_map(|p| p.countdown()));
@@ -1499,7 +1500,7 @@ impl App {
             match size {
                 SizeClass::Expanded => {
                     p.keep_shapes();
-                    let area = draw_tabs(p, full, &order, order[active], &mut hits);
+                    let area = draw_tabs(p, full, &order, order[active], ai_tab_label, &mut hits);
                     if matches!(update::status(), Status::Ready(_)) {
                         draw_update(p, full, order.len(), &mut hits);
                     }

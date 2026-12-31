@@ -14,6 +14,7 @@ A task needs some words
 A thin strip at the end of the dock
 AI
 AI apps on this PC, a website, or any program
+AI tab name
 About this PC
 Accent colour
 Accessibility
@@ -635,6 +636,7 @@ Show the current line on the closed island while playing
 Show tray icon
 Showers
 Shown beside the time; Windows means your short date
+Shown under the AI tab icon. Leave empty for the default.
 Shown when you have more than one; a click switches
 Shows when it's muted or in use; a click opens its settings
 Shrink to a thin line so it never covers tabs

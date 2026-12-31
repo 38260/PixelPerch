@@ -922,3 +922,5 @@ Collapsed component	Daraltılmış bileşen
 Codex quota ring	Codex kota halkası
 Click to show again	Yeniden göstermek için tıklayın
 Hidden assistants	Gizli asistanlar
+AI tab name	Yapay zeka sekmesi adı
+Shown under the AI tab icon. Leave empty for the default.	Yapay zeka sekmesi simgesinin altında gösterilir. Varsayılan ad için boş bırakın.

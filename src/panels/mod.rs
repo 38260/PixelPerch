@@ -124,7 +124,7 @@ impl PanelId {
         match self {
             PanelId::Music => k!("Music"),
             PanelId::Search => k!("Search"),
-            PanelId::Ai => k!("AI"),
+            PanelId::Ai => k!("Assistants"),
             PanelId::Codex => k!("Codex"),
             PanelId::Calendar => k!("Agenda"),
             PanelId::Todo => k!("Todo"),

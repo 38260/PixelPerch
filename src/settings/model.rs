@@ -33,6 +33,8 @@ pub enum Control {
     Slider { table: &'static str, key: &'static str, min: f32, max: f32, step: f32, unit: &'static str, get: fn(&Config) -> f32 },
     /// One tab on or off (the top-level `panels` list).
     Panel(&'static str),
+    /// The custom name under the AI tab's icon (`ai.tab_name`).
+    TabName,
     /// Theme cards with colour swatches (top-level `theme`).
     Themes,
     /// Apps whose copies the clipboard skips, as chips; × keeps them again.
@@ -666,6 +668,11 @@ pub fn pages() -> Vec<Page> {
                 .iter()
                 .filter_map(|name| PanelId::from_config_name(name).map(|id| row(id.title(), panel_words(id), Control::Panel(name))))
                 .chain([
+                    row(
+                        k!("AI tab name"),
+                        k!("Shown under the AI tab icon. Leave empty for the default."),
+                        Control::TabName,
+                    ).apart(),
                     row(
                         k!("Search key"),
                         k!("Opens the Search tab from any app"),

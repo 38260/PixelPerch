@@ -495,6 +495,20 @@ pub struct AiCfg {
     /// Fetch website icons on demand. Off at first: the user chooses when
     /// websites may receive requests from PixelPerch.
     pub fetch_icons: bool,
+    /// Optional name shown under the AI tab's icon. Empty keeps the
+    /// translated default.
+    pub tab_name: String,
+}
+
+/// Longest custom name accepted in Settings (Unicode characters).
+pub const TAB_NAME_MAX: usize = 12;
+
+impl AiCfg {
+    /// The custom label when it has visible, printable text.
+    pub fn custom_tab_name(&self) -> Option<&str> {
+        let name = self.tab_name.trim();
+        (!name.is_empty() && !name.chars().any(char::is_control)).then_some(name)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Default)]
@@ -1702,6 +1716,16 @@ dodge = \"off\"").unwrap().island.dodge, Dodge::Off);
         assert!(!parse("").unwrap().ai.fetch_icons);
         assert!(!parse("[ai]\napps = []\n").unwrap().ai.fetch_icons);
         assert!(parse("[ai]\nfetch_icons = true\n").unwrap().ai.fetch_icons);
+    }
+
+    #[test]
+    fn the_ai_tab_name_defaults_empty_and_uses_a_printable_override() {
+        assert_eq!(parse("").unwrap().ai.custom_tab_name(), None);
+        let custom = parse("[ai]\ntab_name = \"  直达  \"\n").unwrap();
+        assert_eq!(custom.ai.tab_name, "  直达  ");
+        assert_eq!(custom.ai.custom_tab_name(), Some("直达"));
+        assert_eq!(parse("[ai]\ntab_name = \" \\t \"\n").unwrap().ai.custom_tab_name(), None);
+        assert_eq!(parse("[ai]\ntab_name = \"a\\nb\"\n").unwrap().ai.custom_tab_name(), None);
     }
 
     #[test]

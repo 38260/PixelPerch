@@ -71,7 +71,14 @@ pub fn tab_dot_rect(full: RectF, tabs: usize, index: usize, mirrored: Option<f32
 /// Draws each tab's icon and short name in the top row (the active one
 /// bright; its dot is the compositor's, see `tab_dot_rect`) and returns the
 /// remaining area.
-pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelId, hits: &mut Vec<HitRegion>) -> RectF {
+pub fn draw_tabs(
+    p: &mut Painter,
+    full: RectF,
+    order: &[PanelId],
+    active: PanelId,
+    ai_label: Option<&str>,
+    hits: &mut Vec<HitRegion>,
+) -> RectF {
     let (mut x, step) = row(full, order.len());
     let theme = p.theme.clone();
     for &id in order {
@@ -83,7 +90,8 @@ pub fn draw_tabs(p: &mut Painter, full: RectF, order: &[PanelId], active: PanelI
         p.light_as(RectF { x: icon.x + 1.0, w: icon.w - 2.0, ..icon }, TAB_LIGHT_R);
         let label = RectF { x: x + 1.0, y: full.y + 26.0, w: (step - 2.0).max(0.0), h: 14.0 };
         let style = TextStyle { size: TAB_LABEL_SIZE, weight: if selected { 600 } else { 400 }, color, align: Align::Center, ..TextStyle::default() };
-        p.text(tr(id.tab_title()), label, &style);
+        let text = if id == PanelId::Ai { ai_label.unwrap_or_else(|| tr(id.tab_title())) } else { tr(id.tab_title()) };
+        p.text(text, label, &style);
         hits.push(HitRegion { rect: r, action: Action::SelectTab(id), drag: false });
         x += step;
     }
@@ -190,12 +198,29 @@ mod tests {
         let full = RectF { x: 0.0, y: 0.0, w: 520.0, h: TAB_ROW_HEIGHT };
         let mut hits = Vec::new();
         crate::ui::painter::shot::take("tabs-520", 520, TAB_ROW_HEIGHT as u32, |p| {
-            draw_tabs(p, full, &order, order[0], &mut hits);
+            draw_tabs(p, full, &order, order[0], None, &mut hits);
         });
         assert_eq!(hits.len(), order.len());
         assert!(hits.iter().all(|h| h.rect.h >= TAB_ROW_HEIGHT - 4.0));
         assert!(hits.windows(2).all(|w| w[0].rect.x <= w[1].rect.x));
         assert!(TAB_DOT_Y + 4.0 < TAB_ROW_HEIGHT, "the dot has room below the label");
+    }
+
+    #[test]
+    fn a_custom_ai_label_changes_only_the_ai_tab_text() {
+        let order: Vec<PanelId> = crate::config::PANELS.iter().filter_map(|n| PanelId::from_config_name(n)).collect();
+        let full = RectF { x: 0.0, y: 0.0, w: 520.0, h: TAB_ROW_HEIGHT };
+        let render = |label| {
+            let dev = crate::ui::painter::shot::device();
+            crate::ui::painter::shot::drawn(&dev, (520, TAB_ROW_HEIGHT as u32), 1.0, (0, 0), Rgba(0, 0, 0, 0), |p| {
+                let mut hits = Vec::new();
+                draw_tabs(p, full, &order, PanelId::Ai, label, &mut hits);
+            })
+        };
+        let default = render(None);
+        let custom = render(Some("课程"));
+        assert_ne!(default, custom, "the custom label is drawn under the AI icon");
+        assert_eq!(render(Some("课程")), custom, "drawing is stable");
     }
 
     #[test]
@@ -210,7 +235,7 @@ mod tests {
                 let full = RectF { x: 0.0, y: 0.0, w: width, h: TAB_ROW_HEIGHT };
                 crate::ui::painter::shot::take(&format!("tabs-{code}-{width}"), width as u32, TAB_ROW_HEIGHT as u32, |p| {
                     let mut hits = Vec::new();
-                    draw_tabs(p, full, &order, order[0], &mut hits);
+                    draw_tabs(p, full, &order, order[0], None, &mut hits);
                 });
             }
         }

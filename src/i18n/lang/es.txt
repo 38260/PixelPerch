@@ -922,3 +922,5 @@ Collapsed component	Componente contraído
 Codex quota ring	Anillo de cuota de Codex
 Click to show again	Haga clic para mostrar de nuevo
 Hidden assistants	Asistentes ocultos
+AI tab name	Nombre de la pestaña de IA
+Shown under the AI tab icon. Leave empty for the default.	Se muestra bajo el icono de la pestaña de IA. Déjalo vacío para usar el nombre predeterminado.

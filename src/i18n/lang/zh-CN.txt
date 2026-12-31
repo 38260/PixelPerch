@@ -762,7 +762,7 @@ Add a task	添加待办
 Add a task, e.g. Pay rent friday	添加待办，例如：周五交房租
 Add your own	添加你自己的
 Apps show up here once they play something.	应用播放内容后会显示在这里。
-Assistants	助手
+Assistants	直达
 Automatic	自动
 Click one to show or hide it in the AI tab	点击助手即可在 AI 标签页中显示或隐藏该助手
 Click to add	点击添加
@@ -922,3 +922,5 @@ Collapsed component	收起状态组件
 Codex quota ring	Codex 额度环
 Click to show again	点击重新显示
 Hidden assistants	已隐藏的助手
+AI tab name	AI 标签名称
+Shown under the AI tab icon. Leave empty for the default.	显示在 AI 标签图标下方，留空则使用默认名称。

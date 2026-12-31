@@ -922,3 +922,5 @@ Collapsed component	접힌 상태 구성 요소
 Codex quota ring	Codex 할당량 링
 Click to show again	다시 표시하려면 클릭
 Hidden assistants	숨긴 어시스턴트
+AI tab name	AI 탭 이름
+Shown under the AI tab icon. Leave empty for the default.	AI 탭 아이콘 아래에 표시됩니다. 비워 두면 기본 이름을 사용합니다.

@@ -922,3 +922,5 @@ Collapsed component	折りたたみ時のコンポーネント
 Codex quota ring	Codex クォータリング
 Click to show again	クリックして再表示
 Hidden assistants	非表示のアシスタント
+AI tab name	AIタブの名前
+Shown under the AI tab icon. Leave empty for the default.	AIタブのアイコンの下に表示されます。空欄で既定の名前になります。

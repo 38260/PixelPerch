@@ -922,3 +922,5 @@ Collapsed component	संकुचित घटक
 Codex quota ring	Codex कोटा रिंग
 Click to show again	फिर से दिखाने के लिए क्लिक करें
 Hidden assistants	छिपे हुए सहायक
+AI tab name	AI टैब का नाम
+Shown under the AI tab icon. Leave empty for the default.	AI टैब आइकन के नीचे दिखाया जाता है। डिफ़ॉल्ट नाम के लिए खाली छोड़ें।
