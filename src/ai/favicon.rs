@@ -625,17 +625,27 @@ impl WinHttpFetcher {
             return None;
         }
         let session = Handle(raw);
-        let features = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS;
-        let ok = unsafe {
-            WinHttpSetTimeouts(session.0, 2_000, 2_500, 2_500, 2_500).is_ok()
-                && WinHttpSetOption(
-                    Some(session.0),
-                    WINHTTP_OPTION_DISABLE_FEATURE,
-                    Some(&features.to_le_bytes()),
-                )
-                .is_ok()
-        };
+        let ok = unsafe { WinHttpSetTimeouts(session.0, 2_000, 2_500, 2_500, 2_500).is_ok() };
         ok.then_some(Self { session })
+    }
+}
+
+fn restrict_request(request: *mut c_void) -> Result<(), FetchError> {
+    let features = WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS;
+    let policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    unsafe {
+        WinHttpSetOption(
+            Some(request),
+            WINHTTP_OPTION_DISABLE_FEATURE,
+            Some(&features.to_le_bytes()),
+        )
+        .map_err(|_| FetchError::Network)?;
+        WinHttpSetOption(
+            Some(request),
+            WINHTTP_OPTION_REDIRECT_POLICY,
+            Some(&policy.to_le_bytes()),
+        )
+        .map_err(|_| FetchError::Network)
     }
 }
 
@@ -725,15 +735,7 @@ impl Fetch for WinHttpFetcher {
             return Err(FetchError::Network);
         }
         let request = Handle(request_raw);
-        let policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-        unsafe {
-            WinHttpSetOption(
-                Some(request.0),
-                WINHTTP_OPTION_REDIRECT_POLICY,
-                Some(&policy.to_le_bytes()),
-            )
-        }
-        .map_err(|_| FetchError::Network)?;
+        restrict_request(request.0)?;
         let started = Instant::now();
         unsafe { WinHttpSendRequest(request.0, None, None, 0, 0, 0) }.map_err(|_| FetchError::Network)?;
         unsafe { WinHttpReceiveResponse(request.0, std::ptr::null_mut()) }.map_err(|_| FetchError::Network)?;
@@ -1007,5 +1009,26 @@ mod tests {
         assert!(!write_cache_at(&dir, &origin, &[]));
         assert_eq!(read_cache_at(&dir, &origin).as_deref(), Some(&b"decoded-source-bytes"[..]));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn real_winhttp_initializes_and_does_not_follow_redirects() {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 4096];
+            let _ = stream.read(&mut request).unwrap();
+            stream
+                .write_all(b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:9/\r\nSet-Cookie: kept=no\r\nContent-Length: 0\r\n\r\n")
+                .unwrap();
+        });
+        let mut fetcher = WinHttpFetcher::new().expect("WinHTTP should initialize");
+        let reply = fetcher.get(&format!("http://{addr}/start"), 1024).unwrap();
+        server.join().unwrap();
+        assert_eq!(reply.status, 302);
+        assert_eq!(reply.location.as_deref(), Some("http://127.0.0.1:9/"));
     }
 }
