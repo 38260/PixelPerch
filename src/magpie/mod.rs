@@ -4,6 +4,7 @@
 //! PixelPerch reads only the Codex five-hour window and never keeps account
 //! names or credentials.
 
+pub mod component;
 pub mod panel;
 pub mod monitor;
 

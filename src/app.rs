@@ -25,7 +25,7 @@ use windows::core::{HSTRING, Result, w};
 
 use crate::calendar::dates::Day;
 use crate::i18n::{tr, trf};
-use crate::config::{self, ClockDate, Config, ConfigHolder, Dodge, FollowMode, Shape};
+use crate::config::{self, ClockDate, CollapsedComponent, Config, ConfigHolder, Dodge, FollowMode, Shape};
 use crate::events::{
     AppEvent, EventSender, WM_APP_ANIM_DONE, WM_APP_EVENT, WM_APP_FOREGROUND, WM_APP_FRAME, WM_APP_FRONT, WM_APP_GPU_LOST, WM_APP_PICKER, WM_APP_PREVIEW, WM_APP_QUIT, WM_APP_SHOW, WM_APP_TRAY,
 };
@@ -672,6 +672,12 @@ fn closed_countdown(enabled: bool, countdown: Option<String>) -> Option<String> 
     enabled.then_some(countdown).flatten()
 }
 
+fn shows_codex_component(cfg: &Config, size: SizeClass, live: bool) -> bool {
+    cfg.components.collapsed == CollapsedComponent::CodexQuota
+        && !live
+        && matches!(size, SizeClass::Idle | SizeClass::Collapsed)
+}
+
 fn closed_opacity_for(size: SizeClass, solid: bool, raw: Option<f32>) -> Option<f32> {
     if solid || !matches!(size, SizeClass::Idle | SizeClass::Collapsed | SizeClass::Music) {
         return None;
@@ -874,6 +880,11 @@ impl App {
         app.resize_content()?;
         taskbar::sync(&app.cfg.current, &app.dev, &app.tx);
         crate::switcher::sync(&app.cfg.current, &app.dev);
+        crate::magpie::monitor::configure(
+            app.cfg.current.magpie.enabled,
+            app.cfg.current.components.collapsed == CollapsedComponent::CodexQuota,
+            &app.tx,
+        );
         app.update_foreground_watch();
         app.presence = app.compute_presence();
         app.place(app.rest_size(), false)?;
@@ -1477,6 +1488,7 @@ impl App {
         let panels = &mut self.panels;
         let indicators = closed_indicators(panels, &self.cfg.current);
         let countdown = closed_countdown(self.cfg.current.island.countdown_replaces_date, panels.iter().find_map(|p| p.countdown()));
+        let codex_component = shows_codex_component(&self.cfg.current, size, live.is_some());
         let mut hits = Vec::new();
         let mut shapes = Vec::new();
         let mut cursor = None;
@@ -1500,6 +1512,9 @@ impl App {
                     if let Some(c) = glow {
                         p.round_rect(full, full.h / 2.0, c);
                     }
+                }
+                SizeClass::Idle if codex_component => {
+                    crate::magpie::component::draw(p, full, &theme, &crate::magpie::monitor::view());
                 }
                 SizeClass::Idle => {
                     draw_idle(p, full, &theme, date, &indicators, countdown.clone(), clock_scale);
@@ -1559,11 +1574,15 @@ impl App {
                 // A popup on its way out has nothing left to show.
                 SizeClass::Level | SizeClass::Popup => {}
                 SizeClass::Collapsed | SizeClass::Music => {
-                    let widths: Vec<f32> = indicators.iter().map(|i| indicator_width(p, i, 16.0).max(16.0)).collect();
-                    let mut x = full.x + full.w - 14.0 - widths.iter().sum::<f32>();
-                    for (ind, w) in indicators.iter().zip(widths) {
-                        draw_indicator(p, ind, RectF { x, y: 0.0, w, h: full.h }, 11.0, theme.accent);
-                        x += w;
+                    if size == SizeClass::Collapsed && codex_component {
+                        crate::magpie::component::draw(p, full, &theme, &crate::magpie::monitor::view());
+                    } else {
+                        let widths: Vec<f32> = indicators.iter().map(|i| indicator_width(p, i, 16.0).max(16.0)).collect();
+                        let mut x = full.x + full.w - 14.0 - widths.iter().sum::<f32>();
+                        for (ind, w) in indicators.iter().zip(widths) {
+                            draw_indicator(p, ind, RectF { x, y: 0.0, w, h: full.h }, 11.0, theme.accent);
+                            x += w;
+                        }
                     }
                 }
             }
@@ -3522,6 +3541,19 @@ mod tests {
         assert_eq!(closed_countdown(true, Some("08:25".into())).as_deref(), Some("08:25"));
         assert_eq!(closed_countdown(false, Some("08:25".into())), None);
         assert_eq!(closed_countdown(true, None), None);
+    }
+
+    #[test]
+    fn the_codex_component_replaces_idle_content_only_while_nothing_plays() {
+        let mut cfg = Config::default();
+        assert!(!shows_codex_component(&cfg, SizeClass::Idle, false));
+        cfg.components.collapsed = CollapsedComponent::CodexQuota;
+        assert!(shows_codex_component(&cfg, SizeClass::Idle, false));
+        assert!(shows_codex_component(&cfg, SizeClass::Collapsed, false));
+        assert!(!shows_codex_component(&cfg, SizeClass::Idle, true));
+        assert!(!shows_codex_component(&cfg, SizeClass::Music, false));
+        assert!(!shows_codex_component(&cfg, SizeClass::Slim, false));
+        assert!(!shows_codex_component(&cfg, SizeClass::Expanded, false));
     }
 
     #[test]
