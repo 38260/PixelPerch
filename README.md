@@ -314,7 +314,9 @@ A click on a tile switches it. The **›** opens a page inside the island: Wi-Fi
 networks, Bluetooth devices, accessibility, projecting and casting. Scroll over
 the tiles for the second page. What your PC doesn't have, such as Wi-Fi on a
 desktop with a cable, is grey and comes last. On the sound page, each app has a
-volume and a mute button of its own.
+volume and a mute button of its own. Every screen whose brightness can be
+changed has its own slider in the brightness card, so you can adjust a screen
+directly; when they do not all fit, scroll inside that card.
 
 ## The dock
 

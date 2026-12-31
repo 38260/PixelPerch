@@ -33,19 +33,16 @@ pub enum Screen {
     External(usize),
 }
 
-/// The screens in the order the brightness card goes through them: the
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScreenBrightness {
+    pub screen: Screen,
+    pub brightness: Option<f32>,
+}
+
+/// The screens in the order the brightness card lists them: the
 /// built-in panel first.
 pub fn screens(built_in: bool, externals: usize) -> Vec<Screen> {
     built_in.then_some(Screen::BuiltIn).into_iter().chain((0..externals).map(Screen::External)).collect()
-}
-
-/// The next screen after `now` (the first when `now` is gone).
-pub fn next_screen(all: &[Screen], now: Option<Screen>) -> Option<Screen> {
-    let at = now.and_then(|n| all.iter().position(|s| *s == n));
-    match at {
-        Some(i) => all.get((i + 1) % all.len()).copied(),
-        None => all.first().copied(),
-    }
 }
 
 pub struct Display {
@@ -53,7 +50,7 @@ pub struct Display {
     built_in: bool,
     /// External monitors that answered DDC/CI when last looked for.
     ddc: Vec<Ddc>,
-    /// The screen the slider changes; only that one (#36).
+    /// The screen last adjusted, used as the recovery target after a miss.
     chosen: Option<Screen>,
     /// The physical identity of `chosen` when it is an external monitor, so
     /// rediscovery keeps the same target even if another monitor drops out or
@@ -75,7 +72,8 @@ impl Display {
 
     /// Looks again for the screens whose brightness can change. It talks to
     /// each external monitor, which is slow: only at the start, when a
-    /// monitor comes or goes, and when the user switches screens.
+    /// monitor comes or goes, and when a previously working screen stops
+    /// answering.
     fn find_screens(&mut self) {
         self.built_in = self.wmi.as_ref().is_some_and(|s| wmi_brightness(s).is_ok());
         let list = connected_monitors();
@@ -102,41 +100,54 @@ impl Display {
         }
     }
 
-    /// A monitor was plugged in, out or swapped: look again.
-    pub fn follow_monitors(&mut self) {
+    /// A monitor was plugged in, out or swapped: look again. True means the
+    /// screen list was rebuilt, so old positional levels must not be reused.
+    pub fn follow_monitors(&mut self) -> bool {
         let now: Vec<MonitorKey> = connected_monitors().into_iter().map(|(_, k)| k).collect();
         if now != self.monitors {
             self.find_screens();
+            true
+        } else {
+            false
         }
     }
 
-    /// The chosen screen didn't answer (its handle can go stale over sleep):
-    /// looks for the screens again, at most every half minute, and reads
-    /// the brightness again.
-    pub fn look_again(&mut self) -> Option<f32> {
+    /// Re-probes after a missed reply, at most every half minute. Handles can
+    /// go stale over sleep, so the monitor has to be found again.
+    fn retry_screens(&mut self, missing: bool) -> bool {
         let now = std::time::Instant::now();
-        if !should_look_again(self.chosen, self.looked, now) {
-            return None;
+        if !should_look_again(missing, self.looked, now) {
+            return false;
         }
         self.looked = Some(now);
         self.find_screens();
-        self.brightness()
+        true
     }
 
-    /// Like `look_again`, but also reports whether the rediscovered screen is
-    /// the same physical target that failed. Returns `None` when skipped by
-    /// cooldown (so callers keep their cached brightness).
-    pub fn look_again_same_target(&mut self) -> Option<(Option<f32>, bool)> {
-        let now = std::time::Instant::now();
-        if !should_look_again(self.chosen, self.looked, now) {
-            return None;
+    /// Reads every screen, re-probing if one stopped answering or the monitor
+    /// layout changed. The flag says the screen list was rebuilt, so callers
+    /// must replace their cached levels rather than carrying them across.
+    pub fn refresh_levels(&mut self) -> (Vec<ScreenBrightness>, bool) {
+        let mut rebuilt = self.follow_monitors();
+        let mut levels = self.levels();
+        let missing = levels.iter().any(|entry| entry.brightness.is_none());
+        if !rebuilt && self.retry_screens(missing) {
+            rebuilt = true;
+            levels = self.levels();
         }
+        (levels, rebuilt)
+    }
+
+    /// Re-probes after a failed write and reports whether the rediscovered
+    /// screen is the same physical target. `None` means the cooldown skipped
+    /// the retry, so callers keep their cached levels.
+    pub fn look_again_same_target(&mut self) -> Option<bool> {
         let before = (self.chosen.map(|s| matches!(s, Screen::BuiltIn)), self.chosen_key.clone());
-        self.looked = Some(now);
-        self.find_screens();
-        let fresh = self.brightness();
+        if !self.retry_screens(self.chosen.is_some()) {
+            return None;
+        }
         let after = (self.chosen.map(|s| matches!(s, Screen::BuiltIn)), self.chosen_key.clone());
-        Some((fresh, same_target(before, after)))
+        Some(same_target(before, after))
     }
 
     pub fn screens(&self) -> Vec<Screen> {
@@ -147,19 +158,22 @@ impl Display {
         self.chosen
     }
 
-    /// The slider goes on to the next screen.
-    pub fn switch_screen(&mut self) {
-        self.find_screens();
-        self.chosen = next_screen(&self.screens(), self.chosen);
-        self.chosen_key = self.chosen_external_key();
-    }
-
     /// The chosen screen's brightness, 0..=1.
     pub fn brightness(&self) -> Option<f32> {
-        match self.chosen? {
+        self.brightness_for(self.chosen?)
+    }
+
+    /// A particular screen's brightness, 0..=1.
+    pub fn brightness_for(&self, screen: Screen) -> Option<f32> {
+        match screen {
             Screen::BuiltIn => self.wmi.as_ref().and_then(|s| wmi_brightness(s).ok()).map(|v| f32::from(v) / 100.0),
             Screen::External(i) => self.ddc.get(i)?.get(),
         }
+    }
+
+    /// Every screen that can change, in the same order as `screens`.
+    pub fn levels(&self) -> Vec<ScreenBrightness> {
+        self.screens().into_iter().map(|screen| ScreenBrightness { screen, brightness: self.brightness_for(screen) }).collect()
     }
 
     /// Changes the chosen screen only.
@@ -170,6 +184,13 @@ impl Display {
             Some(Screen::External(i)) => self.ddc.get(i).is_some_and(|m| m.set(v)),
             None => false,
         }
+    }
+
+    /// Changes one particular screen and remembers it for recovery.
+    pub fn set_brightness_for(&mut self, screen: Screen, v: f32) -> bool {
+        self.chosen = Some(screen);
+        self.chosen_key = self.chosen_external_key();
+        self.set_brightness(v)
     }
 }
 
@@ -442,8 +463,8 @@ const LOOK_AGAIN_SECS: u64 = 30;
 
 /// Only re-probe when a previously working screen stopped answering (e.g.
 /// stale handle after sleep), not when no screen supported brightness at all.
-fn should_look_again(chosen: Option<Screen>, looked: Option<std::time::Instant>, now: std::time::Instant) -> bool {
-    chosen.is_some() && looked.is_none_or(|t| now.saturating_duration_since(t) >= std::time::Duration::from_secs(LOOK_AGAIN_SECS))
+fn should_look_again(missing: bool, looked: Option<std::time::Instant>, now: std::time::Instant) -> bool {
+    missing && looked.is_none_or(|t| now.saturating_duration_since(t) >= std::time::Duration::from_secs(LOOK_AGAIN_SECS))
 }
 
 /// A monitor that gave no answer is asked again after this long, once: it may
@@ -661,14 +682,9 @@ mod screen_tests {
     use windows::Win32::Foundation::HANDLE;
 
     #[test]
-    fn brightness_goes_through_the_screens_built_in_first() {
+    fn screens_are_listed_built_in_first() {
         let all = screens(true, 2);
         assert_eq!(all, [Screen::BuiltIn, Screen::External(0), Screen::External(1)]);
-        assert_eq!(next_screen(&all, Some(Screen::BuiltIn)), Some(Screen::External(0)));
-        assert_eq!(next_screen(&all, Some(Screen::External(1))), Some(Screen::BuiltIn), "round again");
-        // A monitor that went away: back to the first.
-        assert_eq!(next_screen(&screens(true, 0), Some(Screen::External(1))), Some(Screen::BuiltIn));
-        assert_eq!(next_screen(&[], None), None);
         assert_eq!(screens(false, 1), [Screen::External(0)]);
     }
 
@@ -852,6 +868,35 @@ mod screen_tests {
     }
 
     #[test]
+    fn all_supported_screens_report_their_own_levels() {
+        let found = |v, id: &str| Ddc {
+            target: DdcTarget { key: MonitorKey { handle: 1, device: id.into() }, physical_index: 0 },
+            monitor: PHYSICAL_MONITOR { hPhysicalMonitor: HANDLE(0xFFFF as *mut _), ..Default::default() },
+            way: Cell::new(DdcWay::HighLevel),
+            min: Cell::new(0),
+            max: Cell::new(100),
+            said: Cell::new(Some(v)),
+        };
+        let d = Display {
+            wmi: None,
+            built_in: false,
+            ddc: vec![found(0.3, "A"), found(0.7, "B")],
+            chosen: Some(Screen::External(1)),
+            chosen_key: None,
+            monitors: Vec::new(),
+            looked: None,
+        };
+        assert_eq!(
+            d.levels(),
+            [
+                ScreenBrightness { screen: Screen::External(0), brightness: Some(0.3) },
+                ScreenBrightness { screen: Screen::External(1), brightness: Some(0.7) },
+            ]
+        );
+        assert_eq!(d.brightness_for(Screen::External(1)), None, "the cached reply is used once");
+    }
+
+    #[test]
     fn an_unusable_reply_still_counts_as_an_answer() {
         assert!(!ProbeReply::NoReply.answered());
         assert!(ProbeReply::Unusable.answered());
@@ -905,15 +950,15 @@ mod screen_tests {
     }
 
     #[test]
-    fn look_again_waits_for_a_chosen_screen_and_its_cooldown() {
+    fn look_again_waits_for_a_missing_screen_and_its_cooldown() {
         let now = std::time::Instant::now();
         let old = now - std::time::Duration::from_secs(LOOK_AGAIN_SECS);
         let recent = now - std::time::Duration::from_secs(LOOK_AGAIN_SECS - 1);
-        assert!(!should_look_again(None, None, now));
-        assert!(!should_look_again(None, Some(old), now));
-        assert!(should_look_again(Some(Screen::External(0)), None, now));
-        assert!(!should_look_again(Some(Screen::External(0)), Some(recent), now));
-        assert!(should_look_again(Some(Screen::External(0)), Some(old), now));
+        assert!(!should_look_again(false, None, now));
+        assert!(!should_look_again(false, Some(old), now));
+        assert!(should_look_again(true, None, now));
+        assert!(!should_look_again(true, Some(recent), now));
+        assert!(should_look_again(true, Some(old), now));
     }
 
     #[test]
@@ -926,6 +971,8 @@ mod screen_tests {
         println!("{:?}, chosen {:?}: {:?}", d.screens(), d.chosen(), d.brightness());
         let first = d.brightness().expect("a screen that says its brightness");
         assert!((0.0..=1.0).contains(&first));
-        assert_eq!(d.look_again(), Some(first));
+        d.looked = None;
+        assert!(d.retry_screens(true));
+        assert_eq!(d.brightness(), Some(first));
     }
 }

@@ -7,6 +7,7 @@ use windows::Win32::System::SystemInformation::GetTickCount64;
 
 use super::access::AccessItem;
 use super::bluetooth;
+use super::display::{Screen, ScreenBrightness};
 use super::project::{self, ProjectMode};
 use super::service::{ControlAction, ControlsState, DetailKind, Service};
 use super::system::KEYS_CAST;
@@ -22,7 +23,7 @@ use crate::ui::painter::{Align, Painter, TextStyle};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Slider {
     Volume,
-    Brightness,
+    Brightness(Screen),
     /// The level of the app in that row of the apps list.
     App(usize),
 }
@@ -50,8 +51,6 @@ pub enum CtlAction {
     /// Dragged to a fraction; `true` when released.
     Slide(Slider, f32, bool),
     SpeakerMute,
-    /// The brightness card's screen chip: the next screen.
-    SwitchScreen,
     ShowOutputs,
     PickOutput(usize),
     /// Opens or closes the list of apps with their own levels.
@@ -319,6 +318,13 @@ const VOLUME_CARD_LOW_H: f32 = VOLUME_CARD_H - 6.0;
 const BRIGHTNESS_BODY_H: f32 = CARD_ICON + ROW_GAP + BAR_H;
 /// The least the brightness card needs, drawn close together (see `spread`).
 const BRIGHTNESS_MIN_H: f32 = CARD_ICON + BAR_H + 9.0;
+const BRIGHTNESS_MULTI_HEADER_H: f32 = 18.0;
+const BRIGHTNESS_MULTI_ROW_H: f32 = 20.0;
+const BRIGHTNESS_MULTI_PAD: f32 = 2.0;
+const BRIGHTNESS_MULTI_GAP: f32 = 1.0;
+const BRIGHTNESS_COMPACT_BAR_H: f32 = 10.0;
+const BRIGHTNESS_COMPACT_GRAB: f32 = 5.0;
+const BRIGHTNESS_PERCENT_W: f32 = 36.0;
 const CARD_RADIUS: f32 = 14.0;
 const TILE_RADIUS: f32 = 10.0;
 const LABEL_H: f32 = 20.0;
@@ -347,12 +353,6 @@ const ON_ICON: Rgba = Rgba(0x10, 0x10, 0x12, 0xFF);
 const GLYPH_MUTE: char = '\u{E74F}';
 const GLYPH_VOLUME: [char; 4] = ['\u{E992}', '\u{E993}', '\u{E994}', '\u{E995}'];
 const GLYPH_SUN: char = '\u{E706}';
-const GLYPH_SWITCH: char = '\u{E8AB}';
-/// The brightness card's screen chip.
-const SCREEN_CHIP_W: f32 = 96.0;
-const SCREEN_CHIP_H: f32 = 22.0;
-/// Room for "100%" after the brightness slider.
-const PERCENT_W: f32 = 42.0;
 const GLYPH_SPEAKERS: char = '\u{E7F5}';
 const GLYPH_CHEVRON: char = '\u{E76C}';
 const GLYPH_BACK: char = '\u{E72B}';
@@ -376,12 +376,30 @@ pub fn should_send(last: Option<u64>, now: u64, done: bool) -> bool {
     done || last.is_none_or(|t| now.saturating_sub(t) >= SEND_EVERY_MS)
 }
 
+fn screen_levels(st: &ControlsState) -> Vec<ScreenBrightness> {
+    if !st.brightnesses.is_empty() {
+        return st.brightnesses.clone();
+    }
+    if let Some(screen) = st.screen {
+        return vec![ScreenBrightness { screen, brightness: st.brightness }];
+    }
+    st.brightness
+        .map(|brightness| vec![ScreenBrightness { screen: Screen::BuiltIn, brightness: Some(brightness) }])
+        .unwrap_or_default()
+}
+
 /// A fresh state from the service, keeping the value under the pointer so a
 /// slider being dragged doesn't jump back.
 pub fn merged(mut incoming: ControlsState, dragging: Option<(Slider, f32)>) -> ControlsState {
     match dragging {
         Some((Slider::Volume, v)) => incoming.volume = incoming.volume.map(|(_, m)| (v, m)),
-        Some((Slider::Brightness, v)) => incoming.brightness = incoming.brightness.map(|_| v),
+        Some((Slider::Brightness(screen), v)) => {
+            if let Some(entry) = incoming.brightnesses.iter_mut().find(|entry| entry.screen == screen) {
+                entry.brightness = entry.brightness.map(|_| v);
+            } else if incoming.brightnesses.is_empty() {
+                incoming.brightness = incoming.brightness.map(|_| v);
+            }
+        }
         Some((Slider::App(i), v)) => {
             if let Some(a) = incoming.apps.get_mut(i) {
                 a.level = v;
@@ -509,6 +527,8 @@ pub struct ControlsPanel {
     last_send: Option<u64>,
     outputs_open: bool,
     outputs_scroll: f32,
+    brightness_scroll: f32,
+    brightness_max_scroll: f32,
     apps_open: bool,
     apps_scroll: f32,
     over_left: bool,
@@ -532,6 +552,8 @@ impl ControlsPanel {
             last_send: None,
             outputs_open: false,
             outputs_scroll: 0.0,
+            brightness_scroll: 0.0,
+            brightness_max_scroll: 0.0,
             apps_open: false,
             apps_scroll: 0.0,
             over_left: false,
@@ -560,10 +582,23 @@ impl ControlsPanel {
                 }
                 None => return false,
             },
-            Slider::Brightness if st.brightness.is_none() => return false,
-            Slider::Brightness => {
-                st.brightness = Some(f);
-                ControlAction::Brightness(f)
+            Slider::Brightness(screen) => {
+                let entry = st.brightnesses.iter_mut().find(|entry| entry.screen == screen);
+                let has = entry.as_ref().is_some_and(|entry| entry.brightness.is_some())
+                    || (entry.is_none() && st.brightness.is_some());
+                if !has {
+                    return false;
+                }
+                if let Some(entry) = entry {
+                    entry.brightness = Some(f);
+                } else {
+                    st.brightness = Some(f);
+                }
+                if st.screen == Some(screen) || st.screen.is_none() {
+                    st.screen = Some(screen);
+                    st.brightness = Some(f);
+                }
+                ControlAction::Brightness(screen, f)
             }
             Slider::App(i) => {
                 let Some(a) = st.apps.get_mut(i) else { return false };
@@ -628,37 +663,70 @@ impl ControlsPanel {
         }
     }
 
-    fn draw_brightness(&self, p: &mut Painter, r: RectF, st: &ControlsState, hits: &mut Vec<HitRegion>) {
+    fn draw_brightness(&mut self, p: &mut Painter, r: RectF, st: &ControlsState, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
         card(p, r);
-        let has = st.brightness.is_some();
-        let level = st.brightness.unwrap_or(0.0);
+        let levels = screen_levels(st);
+        if levels.len() > 1 {
+            let ico = RectF { x: r.x + CARD_PAD, y: r.y + BRIGHTNESS_MULTI_PAD, w: BRIGHTNESS_MULTI_HEADER_H, h: BRIGHTNESS_MULTI_HEADER_H };
+            p.round_rect(ico, BRIGHTNESS_MULTI_HEADER_H / 2.0, fade(theme.text, 0x18));
+            p.icon(GLYPH_SUN, ico, 10.0, theme.text);
+            heading(p, r, ico, tr("Brightness"), None);
+            let top = r.y + BRIGHTNESS_MULTI_PAD + BRIGHTNESS_MULTI_HEADER_H + BRIGHTNESS_MULTI_GAP;
+            let bottom = r.y + r.h - BRIGHTNESS_MULTI_PAD;
+            let view = RectF { x: r.x + 10.0, y: top, w: (r.w - 20.0).max(0.0), h: (bottom - top).max(0.0) };
+            let content = levels.len() as f32 * BRIGHTNESS_MULTI_ROW_H;
+            self.brightness_max_scroll = (content - view.h).max(0.0);
+            self.brightness_scroll = self.brightness_scroll.clamp(0.0, self.brightness_max_scroll);
+            if self.brightness_max_scroll > 0.0 {
+                crate::ui::scroll::report(view, self.brightness_scroll, content, false, BRIGHTNESS_MULTI_ROW_H);
+            }
+            let first_hit = hits.len();
+            p.push_clip(view);
+            for (i, entry) in levels.iter().enumerate() {
+                let y = view.y + i as f32 * BRIGHTNESS_MULTI_ROW_H - self.brightness_scroll;
+                if y + BRIGHTNESS_MULTI_ROW_H <= view.y || y >= view.y + view.h {
+                    continue;
+                }
+                let row = RectF { x: view.x, y, w: view.w, h: BRIGHTNESS_MULTI_ROW_H };
+                let label_w = (view.w * 0.34).clamp(54.0, 78.0);
+                let label_style = TextStyle { size: 10.5, color: theme.subtext, ellipsis: true, ..TextStyle::default() };
+                p.text(&screen_name(entry.screen), RectF { x: row.x, w: label_w, ..row }, &label_style);
+                let bar = RectF {
+                    x: row.x + label_w + 6.0,
+                    y: row.y + (BRIGHTNESS_MULTI_ROW_H - BRIGHTNESS_COMPACT_BAR_H) / 2.0,
+                    w: (row.w - label_w - 6.0 - BRIGHTNESS_PERCENT_W - 6.0).max(0.0),
+                    h: BRIGHTNESS_COMPACT_BAR_H,
+                };
+                if let Some(level) = entry.brightness {
+                    draw_slider_compact(p, bar, level, true, Slider::Brightness(entry.screen), true, hits);
+                    p.text(
+                        &percent(level),
+                        RectF { x: row.x + row.w - BRIGHTNESS_PERCENT_W, w: BRIGHTNESS_PERCENT_W, ..row },
+                        &TextStyle { size: 10.5, color: theme.subtext, align: Align::Right, mono: true, ..TextStyle::default() },
+                    );
+                } else {
+                    p.text(tr("Not adjustable on this screen"), RectF { x: bar.x, w: row.x + row.w - bar.x, ..row }, &label_style);
+                }
+            }
+            p.pop_clip();
+            clip_hits(hits, first_hit, view);
+            return;
+        }
+        self.brightness_scroll = 0.0;
+        self.brightness_max_scroll = 0.0;
+        let entry = levels.first().copied();
+        let screen = entry.map(|entry| entry.screen).or(st.screen).unwrap_or(Screen::BuiltIn);
+        let has = entry.and_then(|entry| entry.brightness).or(st.brightness).is_some();
+        let level = entry.and_then(|entry| entry.brightness).or(st.brightness).unwrap_or(0.0);
         let (pad, gap) = spread(r.h);
         let ico = RectF { x: r.x + CARD_PAD, y: r.y + pad, w: CARD_ICON, h: CARD_ICON };
         p.round_rect(ico, CARD_ICON / 2.0, fade(theme.text, 0x18));
         p.icon(GLYPH_SUN, ico, CARD_GLYPH, if has { theme.text } else { theme.subtext });
-        // With more than one screen, a chip in the percentage's place names
-        // the one the slider changes; a click goes on to the next (#36).
-        match st.screen.filter(|_| st.screens > 1) {
-            Some(screen) => {
-                heading(p, r, ico, tr("Brightness"), None);
-                let chip = screen_chip(r, ico);
-                p.round_rect(chip, SCREEN_CHIP_H / 2.0, fade(theme.text, 0x10));
-                let t = TextStyle { size: 11.0, color: theme.subtext, ..TextStyle::default() };
-                p.text(&screen_name(screen), RectF { x: chip.x + 9.0, w: chip.w - 30.0, ..chip }, &t);
-                p.icon(GLYPH_SWITCH, RectF { x: chip.x + chip.w - 22.0, w: 16.0, ..chip }, 10.0, theme.subtext);
-                hits.push(HitRegion { rect: chip, action: Action::Ctl(CtlAction::SwitchScreen), drag: false });
-            }
-            None => heading(p, r, ico, tr("Brightness"), has.then(|| percent(level)).as_deref()),
-        }
+        heading(p, r, ico, tr("Brightness"), has.then(|| percent(level)).as_deref());
         let row = RectF { x: r.x + 14.0, y: ico.y + ico.h + gap, w: r.w - 28.0, h: BAR_H };
-        let bar = brightness_bar(row, st.screens > 1 && st.screen.is_some());
         if has {
-            draw_slider(p, bar, level, true, Slider::Brightness, true, hits);
-            if bar.w < row.w {
-                let t = TextStyle { size: 12.0, color: theme.subtext, align: Align::Right, mono: true, ..TextStyle::default() };
-                p.text(&percent(level), RectF { y: row.y - 6.0, h: row.h + 12.0, ..row }, &t);
-            }
+            draw_slider(p, row, level, true, Slider::Brightness(screen), true, hits);
         } else {
             let t = TextStyle { size: 11.5, color: theme.subtext, ..TextStyle::default() };
             p.text(tr("Not adjustable on this screen"), row, &t);
@@ -1030,18 +1098,6 @@ fn button_w(p: &Painter, label: &str, r: RectF) -> f32 {
     (p.text_width(label, &button_style(p.theme.text)).ceil() + 24.0).clamp(88.0, (r.w * 0.4).max(88.0))
 }
 
-/// Where the brightness card's screen chip goes: at the right of its
-/// heading, level with the icon.
-fn screen_chip(card: RectF, icon: RectF) -> RectF {
-    RectF { x: card.x + card.w - CARD_PAD - SCREEN_CHIP_W, y: icon.y + (icon.h - SCREEN_CHIP_H) / 2.0, w: SCREEN_CHIP_W, h: SCREEN_CHIP_H }
-}
-
-/// The brightness slider in its `row`: shorter when the percentage stands at
-/// its end, as the screen's chip has its place in the heading (#191).
-fn brightness_bar(row: RectF, chip: bool) -> RectF {
-    RectF { w: if chip { row.w - PERCENT_W } else { row.w }, ..row }
-}
-
 /// "Built-in screen", "Screen 1", "Screen 2"...
 fn screen_name(s: crate::controls::display::Screen) -> String {
     use crate::controls::display::Screen;
@@ -1077,9 +1133,29 @@ fn spread(h: f32) -> (f32, f32) {
 /// rest (#36: its slider ran into its bottom edge). In a low island the
 /// output's row goes, and the two share the height.
 fn left_cards(left: RectF) -> (RectF, RectF) {
-    let both = left.h - GAP;
-    let room = (both - BRIGHTNESS_MIN_H).floor().min(VOLUME_CARD_H);
-    let vol_h = if room >= VOLUME_CARD_LOW_H { room } else { (both / 2.0).floor() };
+    left_cards_for(left, 1)
+}
+
+fn brightness_card_height(screens: usize) -> f32 {
+    if screens <= 1 {
+        BRIGHTNESS_MIN_H
+    } else {
+        2.0 * BRIGHTNESS_MULTI_PAD + BRIGHTNESS_MULTI_HEADER_H + BRIGHTNESS_MULTI_GAP + screens as f32 * BRIGHTNESS_MULTI_ROW_H
+    }
+}
+
+fn left_cards_for(left: RectF, screens: usize) -> (RectF, RectF) {
+    let both = (left.h - GAP).max(0.0);
+    if screens <= 1 {
+        let room = (both - BRIGHTNESS_MIN_H).floor().min(VOLUME_CARD_H);
+        let vol_h = if room >= VOLUME_CARD_LOW_H { room } else { (both / 2.0).floor() };
+        return (RectF { h: vol_h, ..left }, RectF { y: left.y + vol_h + GAP, h: left.h - vol_h - GAP, ..left });
+    }
+    // Keep the volume slider reachable and let the brightness rows scroll
+    // when there are more screens than fit beside it.
+    let room = (both - BRIGHTNESS_MIN_H).max(0.0);
+    let needed = brightness_card_height(screens).min(room);
+    let vol_h = (both - needed).min(VOLUME_CARD_H).max(0.0);
     (RectF { h: vol_h, ..left }, RectF { y: left.y + vol_h + GAP, h: left.h - vol_h - GAP, ..left })
 }
 
@@ -1095,11 +1171,29 @@ fn heading(p: &mut Painter, card: RectF, icon: RectF, label: &str, value: Option
 }
 
 fn draw_slider(p: &mut Painter, bar: RectF, value: f32, live: bool, which: Slider, enabled: bool, hits: &mut Vec<HitRegion>) {
+    draw_slider_with_pad(p, bar, value, live, which, enabled, 6.0, hits);
+}
+
+fn draw_slider_compact(p: &mut Painter, bar: RectF, value: f32, live: bool, which: Slider, enabled: bool, hits: &mut Vec<HitRegion>) {
+    draw_slider_with_pad(p, bar, value, live, which, enabled, BRIGHTNESS_COMPACT_GRAB, hits);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_slider_with_pad(
+    p: &mut Painter,
+    bar: RectF,
+    value: f32,
+    live: bool,
+    which: Slider,
+    enabled: bool,
+    grab_pad: f32,
+    hits: &mut Vec<HitRegion>,
+) {
     let c = if live { p.theme.accent } else { p.theme.subtext };
     p.slider(bar, value, c);
     if enabled {
         // A taller grab area than the bar; x and width must match the bar.
-        let grab = RectF { y: bar.y - 6.0, h: bar.h + 12.0, ..bar };
+        let grab = RectF { y: bar.y - grab_pad, h: bar.h + 2.0 * grab_pad, ..bar };
         hits.push(HitRegion { rect: grab, action: Action::Ctl(CtlAction::Slider(which)), drag: true });
     }
 }
@@ -1198,6 +1292,8 @@ impl Panel for ControlsPanel {
         self.last_send = None;
         self.outputs_open = false;
         self.outputs_scroll = 0.0;
+        self.brightness_scroll = 0.0;
+        self.brightness_max_scroll = 0.0;
         self.apps_open = false;
         self.apps_scroll = 0.0;
         self.detail = None;
@@ -1216,17 +1312,21 @@ impl Panel for ControlsPanel {
         self.left_end_x = area.x + left_w + GAP / 2.0;
         let left = RectF { w: left_w, h: area.h - FOOT_H - GAP, ..area };
         let right = RectF { x: area.x + left_w + GAP + 4.0, w: area.w - left_w - GAP - 4.0, ..area };
+        let mut brightness_card = None;
         if self.apps_open {
             self.draw_apps(p, left, &st, hits);
         } else if self.outputs_open {
             self.draw_outputs(p, left, &st, hits);
         } else {
-            let (volume, brightness) = left_cards(left);
+            let (volume, brightness) = left_cards_for(left, screen_levels(&st).len());
             self.draw_volume(p, volume, &st, hits);
-            self.draw_brightness(p, brightness, &st, hits);
+            brightness_card = Some(brightness);
         }
         self.draw_footer(p, RectF { y: area.y + area.h - FOOT_H, h: FOOT_H, ..RectF { w: left_w, ..area } }, &st, hits);
         self.draw_tiles(p, right, &st, hits);
+        if let Some(brightness) = brightness_card {
+            self.draw_brightness(p, brightness, &st, hits);
+        }
     }
 
     fn on_action(&mut self, a: &Action, _ctx: &mut Ctx) -> bool {
@@ -1252,10 +1352,6 @@ impl Panel for ControlsPanel {
             }
             CtlAction::AppMute(i) => self.toggle_app_mute(*i),
             CtlAction::PickOutput(i) => self.pick_output(*i),
-            CtlAction::SwitchScreen => {
-                self.act(ControlAction::SwitchScreen);
-                false
-            }
             CtlAction::SpeakerMute => {
                 let Some(st) = &mut self.state else { return false };
                 let Some(v) = st.volume.as_mut() else { return false };
@@ -1324,6 +1420,8 @@ impl Panel for ControlsPanel {
             self.apps_scroll = offset;
         } else if self.outputs_open && self.over_left {
             self.outputs_scroll = offset;
+        } else if self.over_left && self.brightness_max_scroll > 0.0 {
+            self.brightness_scroll = offset.clamp(0.0, self.brightness_max_scroll);
         } else {
             self.page_scroll = Some(offset);
         }
@@ -1341,6 +1439,10 @@ impl Panel for ControlsPanel {
         }
         if self.apps_open && self.over_left {
             self.apps_scroll = (self.apps_scroll - step).max(0.0);
+            return true;
+        }
+        if self.over_left && self.brightness_max_scroll > 0.0 {
+            self.brightness_scroll = (self.brightness_scroll - step).clamp(0.0, self.brightness_max_scroll);
             return true;
         }
         let n = self.state.as_ref().map_or(1, |st| pages(tiles(st).len()));
@@ -1375,9 +1477,15 @@ impl Panel for ControlsPanel {
             }
             AppEvent::Brightness(b) => {
                 let Some(st) = &mut self.state else { return false };
-                if !matches!(self.dragging, Some((Slider::Brightness, _))) {
-                    st.brightness = Some(f32::from(*b) / 100.0);
+                let level = f32::from(*b) / 100.0;
+                if let Some(screen) = st.screen {
+                    if !matches!(self.dragging, Some((Slider::Brightness(dragging), _)) if dragging == screen)
+                        && let Some(entry) = st.brightnesses.iter_mut().find(|entry| entry.screen == screen)
+                    {
+                        entry.brightness = Some(level);
+                    }
                 }
+                st.brightness = Some(level);
                 true
             }
             _ => false,
@@ -1483,7 +1591,7 @@ mod tests {
         let got = merged(state(), Some((Slider::Volume, 0.8)));
         assert_eq!(got.volume, Some((0.8, false)));
         assert_eq!(got.brightness, Some(0.5));
-        let got = merged(state(), Some((Slider::Brightness, 0.1)));
+        let got = merged(state(), Some((Slider::Brightness(Screen::BuiltIn), 0.1)));
         assert_eq!(got.brightness, Some(0.1));
         assert_eq!(merged(state(), None), state());
     }
@@ -1692,7 +1800,7 @@ mod tests {
     fn a_low_island_draws_both_sliders_above_the_footer() {
         use crate::controls::display::Screen;
         let mut c = ControlsPanel::new();
-        c.state = Some(ControlsState { volume: Some((0.0, true)), brightness: Some(1.0), battery: Some((100, true)), screen: Some(Screen::BuiltIn), screens: 2, ..state() });
+        c.state = Some(ControlsState { volume: Some((0.0, true)), brightness: Some(1.0), battery: Some((100, true)), screen: Some(Screen::BuiltIn), ..state() });
         for h in [142u32, 162, 182, 202] {
             let area = RectF { x: 0.0, y: 0.0, w: 528.0, h: h as f32 };
             let mut hits = Vec::new();
@@ -1705,28 +1813,123 @@ mod tests {
     }
 
     #[test]
-    fn the_brightness_percentage_has_room_beside_the_slider_with_several_screens() {
-        let row = RectF { x: 14.0, y: 50.0, w: 192.0, h: BAR_H };
-        assert_eq!(brightness_bar(row, false), row);
-        let bar = brightness_bar(row, true);
-        assert_eq!((bar.x, bar.w), (row.x, row.w - PERCENT_W));
-    }
-
-    #[test]
-    fn the_screen_chip_shows_only_with_two_screens_and_switches_them() {
-        use crate::controls::display::Screen;
+    fn multiple_screens_get_their_own_brightness_sliders() {
         let mut c = ControlsPanel::new();
         let mut hits = Vec::new();
         let area = RectF { x: 0.0, y: 0.0, w: 528.0, h: 202.0 };
-        let switch = |hits: &Vec<HitRegion>| hits.iter().any(|h| matches!(&h.action, Action::Ctl(CtlAction::SwitchScreen)));
-        c.state = Some(ControlsState { brightness: Some(0.5), screen: Some(Screen::BuiltIn), screens: 1, ..state() });
-        crate::ui::painter::shot::take("controls-one-screen", 528, 202, |p| c.draw(p, area, &mut hits));
-        assert!(!switch(&hits));
-        hits.clear();
-        c.state = Some(ControlsState { brightness: Some(0.5), screen: Some(Screen::External(0)), screens: 2, ..state() });
-        crate::ui::painter::shot::take("controls-two-screens", 528, 202, |p| c.draw(p, area, &mut hits));
-        assert!(switch(&hits));
+        c.state = Some(ControlsState {
+            brightnesses: vec![
+                ScreenBrightness { screen: Screen::BuiltIn, brightness: Some(0.5) },
+                ScreenBrightness { screen: Screen::External(0), brightness: Some(0.7) },
+                ScreenBrightness { screen: Screen::External(1), brightness: Some(0.2) },
+            ],
+            ..state()
+        });
+        crate::ui::painter::shot::take("controls-three-screens", 528, 202, |p| c.draw(p, area, &mut hits));
+        let brightness: Vec<Screen> = hits
+            .iter()
+            .filter_map(|hit| match &hit.action {
+                Action::Ctl(CtlAction::Slider(Slider::Brightness(screen))) => Some(*screen),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(brightness, [Screen::BuiltIn, Screen::External(0), Screen::External(1)]);
+        assert!(hits.iter().filter(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(_))))).all(|hit| hit.rect.y + hit.rect.h <= area.h - FOOT_H));
         assert_eq!(screen_name(Screen::External(1)), "Screen 2");
+    }
+
+    fn brightnesses(count: usize) -> Vec<ScreenBrightness> {
+        (0..count)
+            .map(|i| ScreenBrightness {
+                screen: if i == 0 { Screen::BuiltIn } else { Screen::External(i - 1) },
+                brightness: Some(0.1 + i as f32 * 0.1),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn many_screen_rows_scroll_without_squeezing_out_the_volume_slider() {
+        for area_h in [142.0f32, 202.0, 302.0] {
+            let left = RectF { x: 0.0, y: 0.0, w: 220.0, h: area_h - FOOT_H - GAP };
+            for screens in 2..=8 {
+                let (volume, brightness) = left_cards_for(left, screens);
+                assert!(volume.h >= BRIGHTNESS_MIN_H, "{area_h} / {screens}: volume {}", volume.h);
+                assert_eq!(volume.y + volume.h + GAP, brightness.y);
+                assert_eq!(brightness.y + brightness.h, left.h);
+                let view_h = brightness.h - 2.0 * BRIGHTNESS_MULTI_PAD - BRIGHTNESS_MULTI_HEADER_H - BRIGHTNESS_MULTI_GAP;
+                assert!(view_h >= BRIGHTNESS_MULTI_ROW_H, "{area_h} / {screens}: view {view_h}");
+            }
+        }
+    }
+
+    #[test]
+    fn six_screens_scroll_so_the_last_slider_is_reachable() {
+        use crate::ui::hit::hit_test;
+        let mut c = ControlsPanel::new();
+        let area = RectF { x: 0.0, y: 0.0, w: 528.0, h: 202.0 };
+        c.state = Some(ControlsState { brightnesses: brightnesses(6), ..state() });
+        let mut hits = Vec::new();
+        crate::ui::painter::shot::take("controls-six-screens-top", 528, 202, |p| c.draw(p, area, &mut hits));
+        let last = Screen::External(4);
+        assert!(!hits.iter().any(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(screen))) if screen == last)));
+        assert!(c.brightness_max_scroll > 0.0);
+
+        c.on_hover(100.0, 100.0);
+        assert!(c.on_wheel(-120));
+        hits.clear();
+        crate::ui::painter::shot::take("controls-six-screens-scrolled", 528, 202, |p| c.draw(p, area, &mut hits));
+        let visible = hits
+            .iter()
+            .find(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(screen))) if screen == last))
+            .expect("the last screen's slider comes into reach");
+        let center = (visible.rect.x + visible.rect.w / 2.0, visible.rect.y + visible.rect.h / 2.0);
+        assert!(hit_test(&hits, center.0, center.1).is_some_and(|hit| hit.action == visible.action));
+        assert!(hits.iter().filter(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(_))))).all(|hit| hit.rect.y >= 80.0 && hit.rect.y + hit.rect.h <= 170.0));
+        assert!(hits.iter().any(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Volume)))));
+    }
+
+    #[test]
+    fn returning_to_one_screen_clears_the_brightness_scroll_range() {
+        let mut c = ControlsPanel::new();
+        let area = RectF { x: 0.0, y: 0.0, w: 528.0, h: 202.0 };
+        c.state = Some(ControlsState { brightnesses: brightnesses(6), ..state() });
+        let mut hits = Vec::new();
+        crate::ui::painter::shot::take("controls-six-screens-before-single", 528, 202, |p| c.draw(p, area, &mut hits));
+        c.on_hover(100.0, 100.0);
+        assert!(c.on_wheel(-120));
+        assert!(c.brightness_max_scroll > 0.0 && c.brightness_scroll > 0.0);
+
+        c.state = Some(ControlsState { brightnesses: brightnesses(1), ..state() });
+        hits.clear();
+        crate::ui::painter::shot::take("controls-back-to-single", 528, 202, |p| c.draw(p, area, &mut hits));
+        assert_eq!((c.brightness_scroll, c.brightness_max_scroll), (0.0, 0.0));
+        assert!(hits.iter().any(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(Screen::BuiltIn))))));
+    }
+
+    #[test]
+    fn sliding_one_screen_keeps_the_other_screens_level() {
+        let mut c = ControlsPanel::new();
+        c.state = Some(ControlsState { brightnesses: brightnesses(3), ..state() });
+        assert!(c.slide(Slider::Brightness(Screen::External(0)), 0.25, false));
+        let st = c.state.as_ref().unwrap();
+        assert_eq!(st.brightnesses[0].brightness, Some(0.1));
+        assert_eq!(st.brightnesses[1].brightness, Some(0.25));
+        assert_eq!(st.brightnesses[2].brightness, Some(0.3));
+        assert_eq!(c.dragging, Some((Slider::Brightness(Screen::External(0)), 0.25)));
+    }
+
+    #[test]
+    fn dragging_one_screen_does_not_move_another_screens_slider() {
+        let st = ControlsState {
+            brightnesses: vec![
+                ScreenBrightness { screen: Screen::BuiltIn, brightness: Some(0.5) },
+                ScreenBrightness { screen: Screen::External(0), brightness: Some(0.7) },
+            ],
+            ..state()
+        };
+        let got = merged(st, Some((Slider::Brightness(Screen::External(0)), 0.2)));
+        assert_eq!(got.brightnesses[0].brightness, Some(0.5));
+        assert_eq!(got.brightnesses[1].brightness, Some(0.2));
     }
 
     #[test]

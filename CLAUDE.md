@@ -719,6 +719,12 @@ their lists are further down. The one before was 1.3.0
   later (`SECOND_CHANCE_MS` in `controls/display.rs`, #413): it may only have been
   busy. One that answered but can't be used, or was silent twice, is left alone,
   because asking makes some screens go black (#85).
+- **Quick Controls brightness:** every supported screen has its own slider, in
+  the same built-in-first order as `Display::screens()`. When the connected
+  monitor list changes, cached levels are replaced because `Screen::External(i)`
+  is positional. A transient missed reading keeps only that screen's last value,
+  and a stale DDC handle is re-probed for the screen last adjusted. A recovered
+  write is replayed only when the physical monitor identity is unchanged.
 
 New in 1.4.0 (2026-12-22):
 
@@ -777,8 +783,9 @@ New in 1.4.0 (2026-12-22):
   made again in place when their size or side changes (`remake_bars`, #232). What
   Windows tells the dock goes to its first bar, so new bars need
   `report_to_first_bar`; without it the dock hears of no new window.
-- **Quick Controls:** mute per app (#241), lists that scroll (#181), and the
-  microphone for calls muted with the main one (#202).
+- **Quick Controls:** a brightness slider for each screen, mute per app (#241),
+  lists that scroll (#181), and the microphone for calls muted with the main one
+  (#202).
 - **Fixes:** #158, #160, #162, #170, #171, #176, #183, #189, #191, #194, #197, #205,
   #210, #211, #215, #217, #234, #235 (#209), #236, #244, #247, #248, #253, #263, #268, #270,
   #272, #273, #275, #277, #279, #284, #285, #304.

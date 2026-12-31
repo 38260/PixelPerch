@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 use super::audio::{AppVolume, Audio, Output, set_default_output};
-use super::display::{Display, Screen};
+use super::display::{Display, Screen, ScreenBrightness};
 use super::radios::{Kind, Radios};
 use super::access::{self, AccessItem, AccessState};
 use super::bluetooth::{self, BtDevice};
@@ -34,9 +34,7 @@ pub enum ControlAction {
     SpeakerMute(bool),
     OutputDevice(String),
     MicMute(bool),
-    Brightness(f32),
-    /// The brightness slider goes on to the next screen (#36).
-    SwitchScreen,
+    Brightness(Screen, f32),
     Wifi(bool),
     Bluetooth(bool),
     Airplane(bool),
@@ -79,9 +77,10 @@ pub struct ControlsState {
     pub mic_muted: Option<bool>,
     /// The chosen screen's brightness.
     pub brightness: Option<f32>,
-    /// The screen the brightness slider changes, and how many can change.
+    /// The screen last adjusted.
     pub screen: Option<Screen>,
-    pub screens: usize,
+    /// Every supported screen with its own last brightness.
+    pub brightnesses: Vec<ScreenBrightness>,
     pub wifi: Option<bool>,
     pub wifi_name: Option<String>,
     pub bluetooth: Option<bool>,
@@ -128,8 +127,10 @@ pub fn coalesce(actions: Vec<ControlAction>) -> Vec<ControlAction> {
             out.retain(|b| !matches!(b, A::AppVolume(k, _) if k == key));
         } else if let A::AppMute(key, _) = &a {
             out.retain(|b| !matches!(b, A::AppMute(k, _) if k == key));
-        } else if matches!(a, A::Volume(_) | A::Brightness(_)) {
-            out.retain(|b| !same(b));
+        } else if matches!(a, A::Volume(_)) {
+            out.retain(|b| !matches!(b, A::Volume(_)));
+        } else if let A::Brightness(screen, _) = &a {
+            out.retain(|b| !matches!(b, A::Brightness(s, _) if s == screen));
         } else if switch && out.last().is_some_and(same) {
             // Only neighbours: Wi-Fi before airplane mode isn't Wi-Fi after it.
             out.pop();
@@ -194,7 +195,7 @@ struct Devices {
     display: Display,
     radios: Radios,
     procs: ProcReader,
-    brightness: Option<f32>,
+    brightnesses: Vec<ScreenBrightness>,
     detail: Option<DetailKind>,
     wifi: Option<Arc<Wifi>>,
     /// The list Windows was asked for.
@@ -381,7 +382,7 @@ fn run(tx: &EventSender, rx: &Receiver<ControlAction>) {
         display: Display::new(),
         radios: Radios::new(),
         procs: ProcReader::default(),
-        brightness: None,
+        brightnesses: Vec::new(),
         detail: None,
         wifi: None,
         asked: None,
@@ -400,7 +401,7 @@ fn run(tx: &EventSender, rx: &Receiver<ControlAction>) {
         bt_busy: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         known: Vec::new(),
     };
-    d.brightness = d.display.brightness();
+    d.brightnesses = d.display.levels();
     let mut answered = 0;
     let mut last = read(&mut d, answered, None);
     tx.send(AppEvent::Controls(last.clone()));
@@ -410,8 +411,8 @@ fn run(tx: &EventSender, rx: &Receiver<ControlAction>) {
             Ok(a) => a,
             Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {
-                d.display.follow_monitors();
-                d.brightness = d.display.brightness().or_else(|| d.display.look_again()).or(d.brightness);
+                let (fresh, rebuilt) = d.display.refresh_levels();
+                d.brightnesses = updated_levels(&d.brightnesses, fresh, rebuilt);
                 d.refresh_list(false);
                 let now = read(&mut d, answered, None);
                 if now != last {
@@ -449,24 +450,24 @@ fn apply(d: &mut Devices, a: &ControlAction) -> Result<(), String> {
             Support::Available(()) => Ok(()),
             Support::Unsupported(m) => Err(m),
         },
-        ControlAction::SwitchScreen => {
-            d.display.switch_screen();
-            d.brightness = d.display.brightness();
-            Ok(())
-        }
-        ControlAction::Brightness(v) => {
+        ControlAction::Brightness(screen, v) => {
             // Handles go stale over sleep: look again once before giving up,
             // but only replay the write if the same physical monitor came back.
-            if d.display.set_brightness(*v) {
-                d.brightness = Some(*v);
+            if d.display.set_brightness_for(*screen, *v) {
+                if let Some(entry) = d.brightnesses.iter_mut().find(|entry| entry.screen == *screen) {
+                    entry.brightness = Some(*v);
+                }
                 return Ok(());
             }
-            if let Some((fresh, same)) = d.display.look_again_same_target() {
-                if same && d.display.set_brightness(*v) {
-                    d.brightness = Some(*v);
+            if let Some(same) = d.display.look_again_same_target() {
+                let written = same && d.display.set_brightness(*v);
+                d.brightnesses = d.display.levels();
+                if written {
+                    if let Some(entry) = d.brightnesses.iter_mut().find(|entry| entry.screen == *screen) {
+                        entry.brightness = Some(*v);
+                    }
                     return Ok(());
                 }
-                d.brightness = fresh;
             }
             Err(k!("Brightness can't be changed on this screen").into())
         }
@@ -547,6 +548,24 @@ fn set_energy_saver(on: bool) -> Result<(), String> {
     until(k!("Energy saver"), on, system::energy_saver)
 }
 
+fn merge_levels(old: &[ScreenBrightness], fresh: Vec<ScreenBrightness>) -> Vec<ScreenBrightness> {
+    fresh
+        .into_iter()
+        .map(|next| {
+            let previous = old.iter().find(|entry| entry.screen == next.screen).and_then(|entry| entry.brightness);
+            ScreenBrightness { brightness: next.brightness.or(previous), ..next }
+        })
+        .collect()
+}
+
+fn updated_levels(old: &[ScreenBrightness], fresh: Vec<ScreenBrightness>, rebuilt: bool) -> Vec<ScreenBrightness> {
+    if rebuilt {
+        fresh
+    } else {
+        merge_levels(old, fresh)
+    }
+}
+
 fn set_radio(r: &Radios, k: Kind, on: bool) -> Result<(), String> {
     let at = Instant::now();
     r.set(k, on).map_err(|e| e.message().to_string())?;
@@ -575,14 +594,18 @@ fn until(name: &str, on: bool, state: impl Fn() -> Option<bool>) -> Result<(), S
 
 fn read(d: &mut Devices, answered: u64, error: Option<String>) -> ControlsState {
     let (wifi, bluetooth) = d.radios.states();
+    let screen = d.display.chosen();
+    let brightness = screen
+        .and_then(|screen| d.brightnesses.iter().find(|entry| entry.screen == screen).and_then(|entry| entry.brightness))
+        .or_else(|| d.brightnesses.first().and_then(|entry| entry.brightness));
     ControlsState {
         volume: d.audio.as_ref().and_then(|a| a.volume()),
         outputs: d.audio.as_ref().map(|a| a.list_outputs()).unwrap_or_default(),
         apps: d.audio.as_ref().map(|a| a.apps()).unwrap_or_default(),
         mic_muted: d.audio.as_ref().and_then(|a| a.mic_muted()),
-        brightness: d.brightness,
-        screen: d.display.chosen(),
-        screens: d.display.screens().len(),
+        brightness,
+        screen,
+        brightnesses: d.brightnesses.clone(),
         wifi,
         wifi_name: wifi.filter(|on| *on).and_then(|_| network::wifi_name()),
         bluetooth,
@@ -723,10 +746,73 @@ mod tests {
             ControlAction::Volume(0.1),
             ControlAction::MicMute(true),
             ControlAction::Volume(0.4),
-            ControlAction::Brightness(0.2),
-            ControlAction::Brightness(0.9),
+            ControlAction::Brightness(Screen::BuiltIn, 0.2),
+            ControlAction::Brightness(Screen::BuiltIn, 0.9),
         ]);
-        assert_eq!(got, [ControlAction::MicMute(true), ControlAction::Volume(0.4), ControlAction::Brightness(0.9)]);
+        assert_eq!(
+            got,
+            [
+                ControlAction::MicMute(true),
+                ControlAction::Volume(0.4),
+                ControlAction::Brightness(Screen::BuiltIn, 0.9),
+            ]
+        );
+    }
+
+    #[test]
+    fn fast_drags_keep_the_newest_value_for_each_screen() {
+        let got = coalesce(vec![
+            ControlAction::Brightness(Screen::BuiltIn, 0.2),
+            ControlAction::Brightness(Screen::External(0), 0.4),
+            ControlAction::Brightness(Screen::BuiltIn, 0.9),
+        ]);
+        assert_eq!(
+            got,
+            [
+                ControlAction::Brightness(Screen::External(0), 0.4),
+                ControlAction::Brightness(Screen::BuiltIn, 0.9),
+            ]
+        );
+    }
+
+    #[test]
+    fn refreshing_levels_keeps_a_missed_reading_for_that_screen_only() {
+        let old = [
+            ScreenBrightness { screen: Screen::BuiltIn, brightness: Some(0.5) },
+            ScreenBrightness { screen: Screen::External(0), brightness: Some(0.7) },
+        ];
+        let fresh = vec![
+            ScreenBrightness { screen: Screen::BuiltIn, brightness: None },
+            ScreenBrightness { screen: Screen::External(0), brightness: Some(0.4) },
+            ScreenBrightness { screen: Screen::External(1), brightness: Some(0.3) },
+        ];
+        assert_eq!(
+            merge_levels(&old, fresh),
+            [
+                ScreenBrightness { screen: Screen::BuiltIn, brightness: Some(0.5) },
+                ScreenBrightness { screen: Screen::External(0), brightness: Some(0.4) },
+                ScreenBrightness { screen: Screen::External(1), brightness: Some(0.3) },
+            ]
+        );
+    }
+
+    #[test]
+    fn rebuilding_screens_drops_levels_from_the_previous_monitor_list() {
+        let old = [
+            ScreenBrightness { screen: Screen::BuiltIn, brightness: Some(0.5) },
+            ScreenBrightness { screen: Screen::External(0), brightness: Some(0.7) },
+        ];
+        let fresh = vec![
+            ScreenBrightness { screen: Screen::External(0), brightness: None },
+            ScreenBrightness { screen: Screen::External(1), brightness: Some(0.3) },
+        ];
+        assert_eq!(
+            updated_levels(&old, fresh, true),
+            [
+                ScreenBrightness { screen: Screen::External(0), brightness: None },
+                ScreenBrightness { screen: Screen::External(1), brightness: Some(0.3) },
+            ]
+        );
     }
 
     #[test]
