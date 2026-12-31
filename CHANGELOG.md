@@ -2,6 +2,24 @@
 
 What changed in each version of PixelPerch, newest first: the notes of each release on GitHub. The app shows them in Settings, Data & about, What's new.
 
+# 1.5.1 (2026-12-31)
+
+**This update fixes the local Codex quota reader and adds a configurable quota ring for the closed island.**
+
+## New
+- **Codex quota ring**: choose **Settings, Appearance, Collapsed component, Codex quota ring** to show the five-hour quota on the closed island with a percentage ring, reset date and time, and remaining time. It shares the local Magpie connection with the Codex tab.
+- **Hidden AI assistants**: unchecked built-in assistants can be hidden with the same cross control as other cards and restored from the **Hidden assistants** area. At least one assistant always stays visible.
+
+## Fixes
+- Codex quota now ignores unrelated Magpie providers whose windows contain null fields, and the real local gateway response is covered by a regression test.
+- Codex refreshes stay rate-limited across page changes, retry with bounded backoff after failure, fit the minimum expanded height, and enforce total request and chunked-response limits.
+- Website icons now initialize WinHTTP correctly, stop after leaving the AI tab, synchronize cache clearing with writes, and bound the in-memory cache.
+- Closing and reopening notifications establishes a fresh baseline instead of replaying old banners.
+- File shelf groups scroll independently, keep a usable card area, preserve order when dropped in place, clear stale hit targets, and keep drafts open through group editing.
+- Settings search initializes destination pages, restores What's new and scroll position, and Chinese website links remain usable.
+- Todo due-time editing rejects invalid times such as `tomorrow 25:00` instead of saving a default hour.
+- Closed-island previews use the configured clock size and music switches, unread icon and count render together, extreme widths never produce negative scale, and high top gaps pass pointer input through transparent space.
+
 # 1.5.0 (2026-12-31)
 
 **This update adds a Codex quota view, optional website icons, and more ways to make the island yours.**
