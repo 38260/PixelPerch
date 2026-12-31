@@ -113,12 +113,38 @@ fn refresh_button(p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
 }
 
 fn draw_message(p: &mut Painter, r: RectF, title: &str, sub: Option<&str>, theme: &Theme) {
-    let top = r.y + 80.0;
+    let top = r.y + if r.h < 160.0 { 48.0 } else { 80.0 };
     let st = TextStyle { size: 18.0, weight: 600, color: theme.text, align: Align::Center, ..TextStyle::default() };
     p.text(title, RectF { x: r.x + 18.0, y: top, w: r.w - 36.0, h: 28.0 }, &st);
     if let Some(sub) = sub {
         let sub_st = TextStyle { size: 12.5, color: theme.subtext, align: Align::Center, ..TextStyle::default() };
         p.text(sub, RectF { x: r.x + 18.0, y: top + 32.0, w: r.w - 36.0, h: 20.0 }, &sub_st);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ReadyLayout {
+    main: RectF,
+    reset: RectF,
+    used: RectF,
+    bar: RectF,
+}
+
+fn ready_layout(area: RectF) -> ReadyLayout {
+    if area.h < 160.0 {
+        ReadyLayout {
+            main: RectF { x: area.x + 20.0, y: area.y + 54.0, w: area.w - 40.0, h: 24.0 },
+            reset: RectF { x: area.x + 20.0, y: area.y + 79.0, w: area.w - 40.0, h: 15.0 },
+            used: RectF { x: area.x + 20.0, y: area.y + 95.0, w: area.w - 40.0, h: 14.0 },
+            bar: RectF { x: area.x + 20.0, y: area.y + 113.0, w: area.w - 40.0, h: 5.0 },
+        }
+    } else {
+        ReadyLayout {
+            main: RectF { x: area.x + 20.0, y: area.y + 64.0, w: area.w - 40.0, h: 30.0 },
+            reset: RectF { x: area.x + 20.0, y: area.y + 96.0, w: area.w - 40.0, h: 18.0 },
+            used: RectF { x: area.x + 20.0, y: area.y + 118.0, w: area.w - 40.0, h: 17.0 },
+            bar: RectF { x: area.x + 20.0, y: area.y + 143.0, w: area.w - 40.0, h: 6.0 },
+        }
     }
 }
 
@@ -225,14 +251,14 @@ impl Panel for CodexPanel {
                 let reset = trf("Reset at {}", &[&time_of(quota.resets_at)]);
                 let percent = quota.used_percent.round() as i32;
                 let used = trf("Used {}%", &[&percent]);
-                let x = area.x + 20.0;
-                let w = area.w - 40.0;
-                p.text(&main, RectF { x, y: area.y + 64.0, w, h: 30.0 }, &style(21.0, 600, theme.text));
-                p.text(&reset, RectF { x, y: area.y + 96.0, w, h: 18.0 }, &style(13.0, 400, theme.subtext));
-                p.text(&used, RectF { x, y: area.y + 118.0, w, h: 17.0 }, &style(12.0, 400, theme.subtext));
-                let bar = RectF { x, y: area.y + 143.0, w, h: 6.0 };
+                let layout = ready_layout(area);
+                let compact = area.h < 160.0;
+                p.text(&main, layout.main, &style(if compact { 18.0 } else { 21.0 }, 600, theme.text));
+                p.text(&reset, layout.reset, &style(if compact { 11.5 } else { 13.0 }, 400, theme.subtext));
+                p.text(&used, layout.used, &style(if compact { 11.0 } else { 12.0 }, 400, theme.subtext));
+                let bar = layout.bar;
                 p.round_rect(bar, 3.0, faint(theme.text, 0x18));
-                let fill = RectF { w: w * (quota.used_percent.clamp(0.0, 100.0) / 100.0), ..bar };
+                let fill = RectF { w: bar.w * (quota.used_percent.clamp(0.0, 100.0) / 100.0), ..bar };
                 if fill.w > 0.0 {
                     p.round_rect(fill, 3.0, theme.accent);
                 }
@@ -352,5 +378,33 @@ mod tests {
         assert!(automatic_due(Some(now), now + Duration::from_secs(10), &error, 1));
         let panel = CodexPanel { open: true, enabled: true, last_request: Some(now), failures: 1, state: error, ..CodexPanel::default() };
         assert_eq!(panel.tick_ms(), Some(1000), "an error keeps polling so recovery needs no page change");
+    }
+
+    #[test]
+    fn quota_details_and_progress_bar_fit_the_minimum_expanded_height() {
+        let area = RectF { x: 0.0, y: 0.0, w: 560.0, h: 122.0 };
+        let layout = ready_layout(area);
+        for rect in [layout.main, layout.reset, layout.used, layout.bar] {
+            assert!(rect.y >= area.y);
+            assert!(rect.y + rect.h <= area.y + area.h + 0.01, "{rect:?}");
+            assert!(rect.x >= area.x && rect.x + rect.w <= area.x + area.w);
+        }
+        assert!(layout.main.y + layout.main.h < layout.reset.y);
+        assert!(layout.reset.y + layout.reset.h < layout.used.y);
+        assert!(layout.used.y + layout.used.h < layout.bar.y);
+        let mut panel = CodexPanel {
+            enabled: true,
+            state: State::Ready(CodexQuota {
+                used_percent: 89.0,
+                resets_at: Utc::now() + chrono::Duration::minutes(90),
+                read_at: None,
+            }),
+            ..CodexPanel::default()
+        };
+        let mut hits = Vec::new();
+        crate::ui::painter::shot::take("codex-quota-min-height", 560, 122, |p| {
+            panel.draw(p, area, &mut hits);
+        });
+        assert!(hits.iter().all(|hit| hit.rect.y + hit.rect.h <= area.h));
     }
 }
