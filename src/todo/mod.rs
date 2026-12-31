@@ -49,7 +49,7 @@ pub fn parse_due(text: &str, now: i64) -> Result<Option<i64>, ()> {
         return explicit_due(text).map(Some).ok_or(());
     }
     let today = Day::from_number(now.div_euclid(DAY_MIN));
-    words::read(text, today, now).map(|(_, at)| Some(at)).map_err(|_| ())
+    words::read_time_only(text, today, now).map(Some).map_err(|_| ())
 }
 
 fn explicit_due(text: &str) -> Option<i64> {
@@ -158,6 +158,8 @@ mod tests {
 
         crate::i18n::set(crate::i18n::Lang::En);
         assert_eq!(parse_due("tomorrow 15:00", now()), Ok(Some((TODAY.number() + 1) * DAY_MIN + 15 * 60)));
+        assert_eq!(parse_due("tomorrow 25:00", now()), Err(()));
+        assert_eq!(parse_due("tomorrow buy milk 15:00", now()), Err(()));
         assert_eq!(parse_due("not a time", now()), Err(()));
     }
 

@@ -239,6 +239,19 @@ pub fn read(text: &str, picked: Day, now: i64) -> Result<(String, i64), Why> {
 }
 
 fn read_in(text: &str, picked: Day, now: i64, lang: Lang) -> Result<(String, i64), Why> {
+    interpret_in(text, picked, now, lang).map(|(what, at)| {
+        (if what.is_empty() { crate::i18n::tr("Reminder").into() } else { what }, at)
+    })
+}
+
+/// Reads a date or time only when the whole text is the expression, with no
+/// words left for a reminder's title.
+pub fn read_time_only(text: &str, picked: Day, now: i64) -> Result<i64, Why> {
+    let (what, at) = interpret_in(text, picked, now, crate::i18n::current())?;
+    if what.is_empty() { Ok(at) } else { Err(Why::NoTime) }
+}
+
+fn interpret_in(text: &str, picked: Day, now: i64, lang: Lang) -> Result<(String, i64), Why> {
     let today = Day::from_number(now.div_euclid(DAY_MIN));
     let turkish = lang == Lang::Tr;
     let text = glued::in_english(text, today);
@@ -262,7 +275,7 @@ fn read_in(text: &str, picked: Day, now: i64, lang: Lang) -> Result<(String, i64
     let what = unglued(&w.rest());
     let what = what.trim_end_matches([',', ';', '-', ' ', '，', '、', '；']).trim_start_matches(['，', '、', ' ']);
     let what = turkish.then(|| turkish::capital(what)).flatten().unwrap_or_else(|| capital(what));
-    Ok((if what.is_empty() { crate::i18n::tr("Reminder").into() } else { what }, at))
+    Ok((what, at))
 }
 
 /// Without the marks `glued` left where a time was, and the space between.
