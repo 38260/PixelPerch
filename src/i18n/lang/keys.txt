@@ -98,6 +98,7 @@ Click here to give it a star on GitHub
 Click here to rate it in the Microsoft Store
 Click one to show or hide it in the AI tab
 Click to add
+Click to show again
 Clicking an item also pastes it where you were typing
 Clip
 Clipboard
@@ -255,6 +256,7 @@ Heavy rain
 Hibernate
 Hidden
 Hidden (password). Click to copy it again.
+Hidden assistants
 Hidden on screen and encrypted for your Windows account
 Hide in fullscreen
 Hide the dock

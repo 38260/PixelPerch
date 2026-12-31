@@ -920,3 +920,5 @@ Used {}%	Đã dùng {}%
 Keep at least one assistant visible	Phải giữ hiển thị ít nhất một trợ lý
 Collapsed component	Thành phần thu gọn
 Codex quota ring	Vòng hạn mức Codex
+Click to show again	Nhấn để hiển thị lại
+Hidden assistants	Trợ lý đã ẩn

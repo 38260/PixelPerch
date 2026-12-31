@@ -920,3 +920,5 @@ Used {}%	%{} kullanıldı
 Keep at least one assistant visible	En az bir asistan görünür kalmalıdır
 Collapsed component	Daraltılmış bileşen
 Codex quota ring	Codex kota halkası
+Click to show again	Yeniden göstermek için tıklayın
+Hidden assistants	Gizli asistanlar

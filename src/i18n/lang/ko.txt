@@ -920,3 +920,5 @@ Used {}%	{}% 사용
 Keep at least one assistant visible	어시스턴트를 하나 이상 표시된 상태로 유지해야 합니다
 Collapsed component	접힌 상태 구성 요소
 Codex quota ring	Codex 할당량 링
+Click to show again	다시 표시하려면 클릭
+Hidden assistants	숨긴 어시스턴트

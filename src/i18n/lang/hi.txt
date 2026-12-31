@@ -920,3 +920,5 @@ Used {}%	{}% उपयोग
 Keep at least one assistant visible	कम से कम एक सहायक दिखाई देना चाहिए
 Collapsed component	संकुचित घटक
 Codex quota ring	Codex कोटा रिंग
+Click to show again	फिर से दिखाने के लिए क्लिक करें
+Hidden assistants	छिपे हुए सहायक

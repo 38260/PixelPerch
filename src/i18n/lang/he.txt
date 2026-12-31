@@ -921,3 +921,5 @@ Used {}%	{}% בשימוש
 Keep at least one assistant visible	לפחות עוזר אחד חייב להישאר מוצג
 Collapsed component	רכיב במצב מכווץ
 Codex quota ring	טבעת מכסת Codex
+Click to show again	לחצו כדי להציג שוב
+Hidden assistants	עוזרים מוסתרים

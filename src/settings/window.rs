@@ -1036,8 +1036,10 @@ impl Win {
         };
         match h {
             AppsHit::Show(id, show) => {
-                if let Some(list) = apps::hidden_after(cfg, id, show) {
-                    self.write("ai", "hidden", &toml_array(&list));
+                match apps::hidden_after(cfg, id, show) {
+                    Some(list) => self.write("ai", "hidden", &toml_array(&list)),
+                    None if !show => self.view.apps_said = Some(k!("Keep at least one assistant visible")),
+                    None => self.view.apps_said = Some(k!("The AI tab is full. Hide or remove another assistant first.")),
                 }
             }
             AppsHit::Remove(i) => {

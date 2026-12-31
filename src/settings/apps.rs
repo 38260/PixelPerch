@@ -62,11 +62,22 @@ pub(super) fn note(p: &mut Painter, r: RectF, y: f32, words: &str) {
 // --- Which assistants the AI tab shows ---------------------------------
 
 pub fn assistants_height(cfg: &Config, w: f32) -> f32 {
-    TOP + grid_h(LINKS.len() + cfg.ai.apps.len(), w) + if full_note(cfg) { 10.0 + LINE_H } else { 0.0 } + BOTTOM
+    let hidden = hidden_links(cfg).len();
+    let shown = visible_assistants(cfg);
+    let hidden_h = if hidden > 0 { 10.0 + LINE_H + 8.0 + grid_h(hidden, w) } else { 0.0 };
+    TOP + grid_h(shown, w) + if full_note(cfg) { 10.0 + LINE_H } else { 0.0 } + hidden_h + BOTTOM
 }
 
 fn full_note(cfg: &Config) -> bool {
     ai::tiles(&cfg.ai).len() >= ai::MAX_TILES && LINKS.iter().any(|link| ai::is_hidden(&cfg.ai, link.id))
+}
+
+fn visible_assistants(cfg: &Config) -> usize {
+    LINKS.iter().filter(|link| !ai::is_hidden(&cfg.ai, link.id)).count() + cfg.ai.apps.len()
+}
+
+fn hidden_links(cfg: &Config) -> Vec<&'static ai::Link> {
+    LINKS.iter().filter(|link| ai::is_hidden(&cfg.ai, link.id)).collect()
 }
 
 /// An explicit checkbox makes it clear whether a built-in assistant is shown.
@@ -83,19 +94,29 @@ fn assistant_chip(p: &mut Painter, ptr: &Pointer, r: RectF, name: &str, shown: b
     let tick = RectF { x: r.x + 12.0, w: 18.0, ..r };
     p.icon(if shown { '\u{E73A}' } else { '\u{E739}' }, tick, 14.0, if shown { accent } else { faint(0xD0) });
     let st = TextStyle { size: 12.5, weight: if shown { 600 } else { 400 }, color: if shown { widgets::ink() } else { faint(0xD8) }, ..TextStyle::default() };
-    p.text(name, RectF { x: r.x + 38.0, w: r.w - 50.0, ..r }, &st);
+    p.text(name, RectF { x: r.x + 38.0, w: (r.w - 72.0).max(0.0), ..r }, &st);
 }
 
-/// The built-in ones with checkboxes, then the user's own with ×.
+/// Shown assistants with checkboxes and × controls, then a restore area for
+/// hidden built-ins and the user's own entries with ×.
 pub fn draw_assistants(p: &mut Painter, ptr: &Pointer, r: RectF, cfg: &Config, hits: &mut Vec<(RectF, AppsHit)>) {
     let top = r.y + TOP;
-    for (i, entry) in ai::ordered_entries(&cfg.ai).into_iter().enumerate() {
+    let mut i = 0;
+    for entry in ai::ordered_entries(&cfg.ai) {
+        if let ai::Entry::BuiltIn(link) = entry
+            && ai::is_hidden(&cfg.ai, link.id)
+        {
+            continue;
+        }
         let chip = chip_at(r, top, i);
+        i += 1;
         match entry {
             ai::Entry::BuiltIn(link) => {
-                let shown = !ai::is_hidden(&cfg.ai, link.id);
-                assistant_chip(p, ptr, chip, link.name, shown);
-                hits.push((chip, AppsHit::Show(link.id, !shown)));
+                assistant_chip(p, ptr, chip, link.name, true);
+                hits.push((chip, AppsHit::Show(link.id, false)));
+                let x = RectF { x: chip.x + chip.w - 30.0, w: 26.0, ..chip };
+                widgets::cross(p, ptr, x, 9.0);
+                hits.push((x, AppsHit::Show(link.id, false)));
             }
             ai::Entry::Own(j, app) => {
                 let kind = if ai::is_site(&app.target) { tr("Website") } else { tr("App") };
@@ -107,8 +128,24 @@ pub fn draw_assistants(p: &mut Painter, ptr: &Pointer, r: RectF, cfg: &Config, h
         }
     }
     if full_note(cfg) {
-        let y = top + grid_h(LINKS.len() + cfg.ai.apps.len(), r.w) + 10.0;
+        let y = top + grid_h(visible_assistants(cfg), r.w) + 10.0;
         note(p, r, y, tr("The AI tab is full. Hide or remove another assistant first."));
+    }
+    let hidden = hidden_links(cfg);
+    if !hidden.is_empty() {
+        let mut y = top + grid_h(visible_assistants(cfg), r.w);
+        if full_note(cfg) {
+            y += 10.0 + LINE_H;
+        }
+        y += 10.0;
+        let st = TextStyle { size: 12.0, weight: 600, color: faint(0xA8), ..TextStyle::default() };
+        p.text(tr("Hidden assistants"), RectF { x: r.x + INSET, y, w: r.w - 2.0 * INSET, h: LINE_H }, &st);
+        y += LINE_H + 8.0;
+        for (index, link) in hidden.into_iter().enumerate() {
+            let chip = chip_at(r, y, index);
+            widgets::chip(p, ptr, chip, link.name, Some(tr("Click to show again")), false);
+            hits.push((chip, AppsHit::Show(link.id, true)));
+        }
     }
 }
 
@@ -385,6 +422,30 @@ mod tests {
         assert!(assistants_height(&cfg, r.w) > before);
         cfg.ai.apps = (0..8).map(|i| AiApp { name: format!("S{i}"), target: format!("https://s{i}.example.com/") }).collect();
         cfg.ai.hidden = vec!["poe".into()];
-        assert_eq!(assistants_height(&cfg, r.w), TOP + grid_h(LINKS.len() + cfg.ai.apps.len(), r.w) + 10.0 + LINE_H + BOTTOM);
+        assert_eq!(
+            assistants_height(&cfg, r.w),
+            TOP + grid_h(21, r.w) + 10.0 + LINE_H + 10.0 + LINE_H + 8.0 + grid_h(1, r.w) + BOTTOM
+        );
+    }
+
+    #[test]
+    fn hidden_builtins_move_to_the_restore_area_and_visible_cards_have_crosses() {
+        let mut cfg = Config::default();
+        cfg.ai.hidden = vec!["claude".into(), "gemini".into()];
+        let area = RectF { x: 0.0, y: 0.0, w: 600.0, h: assistants_height(&cfg, 600.0) };
+        let mut hits = Vec::new();
+        crate::ui::painter::shot::take("settings-ai-hidden-assistants", 600, area.h.ceil() as u32, |p| {
+            draw_assistants(p, &Pointer::default(), area, &cfg, &mut hits);
+        });
+        assert!(hits.iter().any(|(_, hit)| matches!(hit, AppsHit::Show("claude", true))));
+        assert!(hits.iter().any(|(_, hit)| matches!(hit, AppsHit::Show("gemini", true))));
+        assert!(!hits.iter().any(|(_, hit)| matches!(hit, AppsHit::Show("claude", false))));
+        let chatgpt: Vec<RectF> = hits
+            .iter()
+            .filter_map(|(rect, hit)| matches!(hit, AppsHit::Show("chatgpt", false)).then_some(*rect))
+            .collect();
+        assert_eq!(chatgpt.len(), 2, "one card checkbox and one cross control");
+        assert_ne!(chatgpt[0], chatgpt[1]);
+        assert!(chatgpt[1].x > chatgpt[0].x && chatgpt[1].w < chatgpt[0].w);
     }
 }

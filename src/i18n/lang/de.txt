@@ -920,3 +920,5 @@ Used {}%	{}% verwendet
 Keep at least one assistant visible	Mindestens ein Assistent muss sichtbar bleiben
 Collapsed component	Komponente im eingeklappten Zustand
 Codex quota ring	Codex-Kontingentring
+Click to show again	Zum erneuten Anzeigen klicken
+Hidden assistants	Ausgeblendete Assistenten

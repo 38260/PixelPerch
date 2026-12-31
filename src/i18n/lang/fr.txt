@@ -920,3 +920,5 @@ Used {}%	{} % utilisé
 Keep at least one assistant visible	Au moins un assistant doit rester visible
 Collapsed component	Composant réduit
 Codex quota ring	Anneau de quota Codex
+Click to show again	Cliquer pour réafficher
+Hidden assistants	Assistants masqués

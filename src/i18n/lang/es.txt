@@ -920,3 +920,5 @@ Used {}%	Usado {}%
 Keep at least one assistant visible	Al menos un asistente debe permanecer visible
 Collapsed component	Componente contraído
 Codex quota ring	Anillo de cuota de Codex
+Click to show again	Haga clic para mostrar de nuevo
+Hidden assistants	Asistentes ocultos

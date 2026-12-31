@@ -920,3 +920,5 @@ Used {}%	{}% 使用
 Keep at least one assistant visible	少なくとも 1 つのアシスタントを表示したままにしてください
 Collapsed component	折りたたみ時のコンポーネント
 Codex quota ring	Codex クォータリング
+Click to show again	クリックして再表示
+Hidden assistants	非表示のアシスタント

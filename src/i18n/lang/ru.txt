@@ -920,3 +920,5 @@ Used {}%	Использовано {}%
 Keep at least one assistant visible	Хотя бы один помощник должен оставаться видимым
 Collapsed component	Компонент свёрнутого состояния
 Codex quota ring	Кольцо квоты Codex
+Click to show again	Нажмите, чтобы снова показать
+Hidden assistants	Скрытые помощники
