@@ -916,7 +916,7 @@ Reset time has passed	Ya pasó la hora de restablecimiento
 Resets in {}	Se restablece en {}
 Show Codex quota	Mostrar cupo de Codex
 Turn it on in Settings, AI	Actívalo en Configuración, IA
-Used {}%	Usado {}%
+Remaining {}%	Restante {}%
 Keep at least one assistant visible	Al menos un asistente debe permanecer visible
 Collapsed component	Componente contraído
 Codex quota ring	Anillo de cuota de Codex

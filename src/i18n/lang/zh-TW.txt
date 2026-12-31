@@ -916,7 +916,7 @@ Reset time has passed	重置時間已到
 Resets in {}	{} 後重置
 Show Codex quota	顯示 Codex 額度
 Turn it on in Settings, AI	請在設定 → AI 中開啟
-Used {}%	已用 {}%
+Remaining {}%	剩餘 {}%
 Keep at least one assistant visible	至少保留一個可見的 AI 助手
 Collapsed component	收起狀態元件
 Codex quota ring	Codex 額度環

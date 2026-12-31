@@ -26,7 +26,7 @@ const TOTAL_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CodexQuota {
-    pub used_percent: f32,
+    pub remaining_percent: f32,
     pub resets_at: DateTime<Utc>,
     pub read_at: Option<DateTime<Utc>>,
 }
@@ -266,7 +266,7 @@ pub fn parse_quota(bytes: &[u8]) -> Result<CodexQuota, Trouble> {
     let resets_at = parse_time(&window.resets_at).ok_or(Trouble::BadResponse)?;
     let read_at = account.read_at.as_deref().and_then(parse_time);
     Ok(CodexQuota {
-        used_percent: window.used.clamp(0.0, 100.0) as f32,
+        remaining_percent: (100.0 - window.used.clamp(0.0, 100.0)) as f32,
         resets_at,
         read_at,
     })
@@ -290,7 +290,7 @@ mod tests {
     #[test]
     fn parses_the_wrapper_and_prefers_the_current_codex_account() {
         let q = parse_quota(SAMPLE.as_bytes()).unwrap();
-        assert_eq!(q.used_percent, 22.0);
+        assert_eq!(q.remaining_percent, 78.0);
         assert_eq!(q.resets_at.to_rfc3339(), "2026-12-31T09:01:07+00:00");
         assert!(q.read_at.is_some());
     }
@@ -308,7 +308,7 @@ mod tests {
              "windows":[{"name":"Extra credits","used":42.9,"resetsAt":null}]}
         ]}"#;
         let q = parse_quota(data).unwrap();
-        assert_eq!(q.used_percent, 89.0);
+        assert_eq!(q.remaining_percent, 11.0);
         assert_eq!(q.resets_at.to_rfc3339(), "2026-12-31T09:01:07+00:00");
         assert_eq!(q.read_at.unwrap().to_rfc3339(), "2026-12-31T08:31:51.343838900+00:00");
     }
@@ -354,7 +354,7 @@ mod tests {
         });
         let q = fetch_from(addr).unwrap();
         server.join().unwrap();
-        assert_eq!(q.used_percent, 22.0);
+        assert_eq!(q.remaining_percent, 78.0);
         let request = seen_rx.recv().unwrap();
         assert!(request.starts_with("GET /v1/magpie/quotas HTTP/1.1\r\n"));
         assert!(request.contains(&format!("Host: {addr}\r\n")));
@@ -397,7 +397,7 @@ mod tests {
     #[ignore]
     fn live_magpie_quota_reads_this_pcs_gateway() {
         let quota = fetch().expect("the local Magpie gateway should provide a Codex quota");
-        assert!(quota.used_percent.is_finite());
-        assert!((0.0..=100.0).contains(&quota.used_percent));
+        assert!(quota.remaining_percent.is_finite());
+        assert!((0.0..=100.0).contains(&quota.remaining_percent));
     }
 }

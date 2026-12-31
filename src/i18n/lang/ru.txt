@@ -916,7 +916,7 @@ Reset time has passed	Время сброса прошло
 Resets in {}	Сброс через {}
 Show Codex quota	Показывать лимит Codex
 Turn it on in Settings, AI	Включите в разделе Настройки, ИИ
-Used {}%	Использовано {}%
+Remaining {}%	Осталось {}%
 Keep at least one assistant visible	Хотя бы один помощник должен оставаться видимым
 Collapsed component	Компонент свёрнутого состояния
 Codex quota ring	Кольцо квоты Codex

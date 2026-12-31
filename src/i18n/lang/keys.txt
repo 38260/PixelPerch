@@ -564,6 +564,7 @@ Recognise dates and times in tasks
 Recovery
 Recycle Bin
 Refresh
+Remaining {}%
 Reminder
 Remote Desktop
 Remove
@@ -788,7 +789,6 @@ Updates
 Updates come from the Microsoft Store
 Use PixelPerch's taskbar
 Use a date and time, such as 2026-12-31 15:00
-Used {}%
 VPN
 Version {}
 View account

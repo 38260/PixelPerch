@@ -116,16 +116,16 @@ fn draw_quota(p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>, view: &Qu
                 tr("Reset time has passed").to_string()
             };
             let reset = trf("Reset at {}", &[&monitor::time_of(quota.resets_at)]);
-            let percent = quota.used_percent.round() as i32;
-            let used = trf("Used {}%", &[&percent]);
+            let percent = quota.remaining_percent.round() as i32;
+            let remaining = trf("Remaining {}%", &[&percent]);
             let layout = ready_layout(area);
             let compact = area.h < 160.0;
             p.text(&main, layout.main, &style(if compact { 18.0 } else { 21.0 }, 600, theme.text));
             p.text(&reset, layout.reset, &style(if compact { 11.5 } else { 13.0 }, 400, theme.subtext));
-            p.text(&used, layout.used, &style(if compact { 11.0 } else { 12.0 }, 400, theme.subtext));
+            p.text(&remaining, layout.used, &style(if compact { 11.0 } else { 12.0 }, 400, theme.subtext));
             let bar = layout.bar;
             p.round_rect(bar, 3.0, faint(theme.text, 0x18));
-            let fill = RectF { w: bar.w * (quota.used_percent.clamp(0.0, 100.0) / 100.0), ..bar };
+            let fill = RectF { w: bar.w * (quota.remaining_percent.clamp(0.0, 100.0) / 100.0), ..bar };
             if fill.w > 0.0 {
                 p.round_rect(fill, 3.0, theme.accent);
             }
@@ -173,7 +173,7 @@ mod tests {
             enabled: true,
             waiting: false,
             state: QuotaState::Ready(CodexQuota {
-                used_percent: 22.0,
+                remaining_percent: 78.0,
                 resets_at: Utc::now() + chrono::Duration::minutes(90),
                 read_at: None,
             }),
@@ -204,7 +204,7 @@ mod tests {
         assert!(layout.used.y + layout.used.h < layout.bar.y);
         let view = QuotaView {
             state: QuotaState::Ready(CodexQuota {
-                used_percent: 89.0,
+                remaining_percent: 11.0,
                 resets_at: Utc::now() + chrono::Duration::minutes(90),
                 read_at: None,
             }),

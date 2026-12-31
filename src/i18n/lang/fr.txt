@@ -916,7 +916,7 @@ Reset time has passed	L’heure de réinitialisation est passée
 Resets in {}	Réinitialisation dans {}
 Show Codex quota	Afficher le quota Codex
 Turn it on in Settings, AI	Activez-le dans Paramètres, IA
-Used {}%	{} % utilisé
+Remaining {}%	Restant {} %
 Keep at least one assistant visible	Au moins un assistant doit rester visible
 Collapsed component	Composant réduit
 Codex quota ring	Anneau de quota Codex

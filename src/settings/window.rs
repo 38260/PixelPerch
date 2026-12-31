@@ -1767,7 +1767,7 @@ impl View {
                 enabled: true,
                 waiting: false,
                 state: crate::magpie::monitor::QuotaState::Ready(crate::magpie::CodexQuota {
-                    used_percent: 42.0,
+                    remaining_percent: 58.0,
                     resets_at: chrono::Utc::now() + chrono::Duration::hours(2),
                     read_at: None,
                 }),

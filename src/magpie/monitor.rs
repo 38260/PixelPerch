@@ -241,7 +241,7 @@ mod tests {
     #[test]
     fn automatic_refresh_stays_rate_limited_when_the_page_is_reopened() {
         let now = Instant::now();
-        let state = QuotaState::Ready(CodexQuota { used_percent: 22.0, resets_at: Utc::now(), read_at: None });
+        let state = QuotaState::Ready(CodexQuota { remaining_percent: 78.0, resets_at: Utc::now(), read_at: None });
         assert!(!automatic_due(Some(now), now + Duration::from_secs(59), &state, 0));
         assert!(automatic_due(Some(now), now + REFRESH, &state, 0));
         let mut monitor = Monitor { tab_open: true, enabled: true, last_request: Some(now), state, ..Monitor::default() };
@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn responses_from_an_older_generation_are_ignored() {
         let reset = Utc::now() + chrono::Duration::minutes(30);
-        let current = CodexQuota { used_percent: 42.0, resets_at: reset, read_at: None };
+        let current = CodexQuota { remaining_percent: 58.0, resets_at: reset, read_at: None };
         let mut monitor = Monitor {
             enabled: true,
             waiting: true,
@@ -277,9 +277,9 @@ mod tests {
         assert!(!monitor.accept(4, Err(Trouble::Unreachable)));
         assert!(monitor.waiting);
         assert_eq!(monitor.state, QuotaState::Ready(current));
-        assert!(monitor.accept(5, Ok(CodexQuota { used_percent: 60.0, resets_at: reset, read_at: None })));
+        assert!(monitor.accept(5, Ok(CodexQuota { remaining_percent: 40.0, resets_at: reset, read_at: None })));
         assert!(!monitor.waiting);
-        assert!(matches!(monitor.state, QuotaState::Ready(ref quota) if quota.used_percent == 60.0));
+        assert!(matches!(monitor.state, QuotaState::Ready(ref quota) if quota.remaining_percent == 40.0));
     }
 
     #[test]

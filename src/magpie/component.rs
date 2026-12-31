@@ -86,7 +86,7 @@ fn placeholder(view: &QuotaView) -> (String, Option<String>, Option<f32>) {
         QuotaState::Ready(quota) => {
             let now = Utc::now();
             let minutes = monitor::minutes_left(now, quota.resets_at);
-            let used = quota.used_percent.clamp(0.0, 100.0);
+            let remaining = quota.remaining_percent.clamp(0.0, 100.0);
             let reset = monitor::reset_datetime(quota.resets_at);
             let full_top = trf("Reset at {}", &[&reset]);
             let full_bottom = if minutes > 0 {
@@ -94,14 +94,14 @@ fn placeholder(view: &QuotaView) -> (String, Option<String>, Option<f32>) {
             } else {
                 tr("Reset time has passed").to_string()
             };
-            (full_top, Some(full_bottom), Some(used))
+            (full_top, Some(full_bottom), Some(remaining))
         }
     }
 }
 
 pub fn draw(p: &mut Painter, area: RectF, theme: &Theme, view: &QuotaView) {
     let layout = layout(area);
-    let (full_top, bottom, used) = placeholder(view);
+    let (full_top, bottom, remaining) = placeholder(view);
     let (short_top, short_bottom) = match &view.state {
         QuotaState::Ready(quota) => {
             let minutes = monitor::minutes_left(Utc::now(), quota.resets_at);
@@ -112,9 +112,9 @@ pub fn draw(p: &mut Painter, area: RectF, theme: &Theme, view: &QuotaView) {
         }
         _ => (full_top.clone(), bottom.clone().unwrap_or_default()),
     };
-    draw_ring(p, layout.ring, used, theme);
-    if let Some(used) = used {
-        let percent = used.round() as i32;
+    draw_ring(p, layout.ring, remaining, theme);
+    if let Some(remaining) = remaining {
+        let percent = remaining.round() as i32;
         let size = if layout.ring.w < 20.0 { 6.5 } else { 7.5 };
         let style = TextStyle { size, weight: 700, color: theme.text, align: Align::Center, ..TextStyle::default() };
         p.text(&format!("{percent}%"), layout.ring, &style);
@@ -147,7 +147,7 @@ mod tests {
             enabled: true,
             waiting: false,
             state: QuotaState::Ready(CodexQuota {
-                used_percent: 89.0,
+                remaining_percent: 11.0,
                 resets_at: Utc::now() + chrono::Duration::hours(2),
                 read_at: None,
             }),
@@ -170,7 +170,7 @@ mod tests {
     }
 
     #[test]
-    fn ring_points_follow_the_used_fraction_and_guard_invalid_values() {
+    fn ring_points_follow_the_remaining_fraction_and_guard_invalid_values() {
         let center = Vector2 { x: 10.0, y: 10.0 };
         assert_eq!(ring_points(center, 8.0, 0.0).len(), 2);
         assert_eq!(ring_points(center, 8.0, 0.5).len(), 25);
