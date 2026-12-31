@@ -1006,6 +1006,9 @@ impl Win {
             }
             Hit::ResetClosed => self.reset_closed(),
             Hit::Slider(i, track) => {
+                if self.view.slider_disabled(i) {
+                    return;
+                }
                 unsafe {
                     SetCapture(self.hwnd);
                 }
@@ -1073,6 +1076,9 @@ impl Win {
 
     fn on_drag(&mut self, x: f32) {
         let Some((i, track, _)) = self.view.drag else { return };
+        if self.view.slider_disabled(i) {
+            return;
+        }
         let Some((_, _, min, max, step)) = self.view.slider_of(i) else { return };
         let v = slider_value((x - track.x) / track.w, min, max, step);
         self.view.drag = Some((i, track, v));
@@ -1088,6 +1094,10 @@ impl Win {
         // A finger leaves nothing under it to light up.
         self.view.ptr = if touch::from_finger() { Pointer::default() } else { Pointer { down: false, ..self.view.ptr } };
         let Some((i, _, v)) = drag else { return };
+        if self.view.slider_disabled(i) {
+            self.redraw();
+            return;
+        }
         if let Some((t, k, _, _, step)) = self.view.slider_of(i) {
             self.write(t, k, &slider_toml(v, step));
         }
@@ -1831,6 +1841,7 @@ impl View {
         let Control::Slider { key, unit, get, .. } = &row.control else { return };
         let Some((_, _, min, max, step)) = self.slider_of(i) else { return };
         let is_gap = *key == "top_offset";
+        let disabled = *key == "closed_opacity" && self.cfg.island.solid;
         let dragged = matches!(self.drag, Some((di, _, _)) if di == i);
         let v = match self.drag {
             Some((di, _, dv)) if di == i => dv,
@@ -1839,9 +1850,9 @@ impl View {
         };
         let track = RectF { x: right - SLIDER_W, y: cy - 10.0, w: SLIDER_W, h: 20.0 };
         let hit = RectF { x: track.x - 10.0, y: cy - 14.0, w: track.w + 20.0, h: 28.0 };
-        let look = if dragged { Look::Pressed } else { self.ptr.look(hit) };
+        let look = if disabled { Look::Idle } else if dragged { Look::Pressed } else { self.ptr.look(hit) };
         widgets::slider(p, track, if max > min { (v - min) / (max - min) } else { 0.0 }, look);
-        let st = TextStyle { size: 12.0, color: faint(0xC8), align: Align::Right, mono: true, ..TextStyle::default() };
+        let st = TextStyle { size: 12.0, color: faint(if disabled { 0x60 } else { 0xC8 }), align: Align::Right, mono: true, ..TextStyle::default() };
         if is_gap {
             let reset_w = widgets::button_w(p, tr("Default"));
             let reset = RectF { x: track.x - reset_w - 8.0, y: cy - 15.0, w: reset_w, h: 30.0 };
@@ -1859,7 +1870,9 @@ impl View {
         } else {
             p.text(&format!("{}{unit}", slider_toml(v, step)), RectF { x: track.x - VALUE_W, y: cy - 9.0, w: VALUE_W - 16.0, h: 18.0 }, &st);
         }
-        hits.push((hit, Hit::Slider(i, track)));
+        if !disabled {
+            hits.push((hit, Hit::Slider(i, track)));
+        }
     }
 
     fn draw_themes(&self, p: &mut Painter, r: RectF, hits: &mut Vec<(RectF, Hit)>) {
@@ -1938,6 +1951,13 @@ impl View {
             }
             _ => None,
         }
+    }
+
+    fn slider_disabled(&self, i: usize) -> bool {
+        matches!(
+            self.pages[self.page].rows.get(i).map(|r| &r.control),
+            Some(Control::Slider { key: "closed_opacity", .. })
+        ) && self.cfg.island.solid
     }
 }
 
@@ -2462,6 +2482,21 @@ mod tests {
         let hits = drawn("settings-collapsed-reset", &v);
         let (rect, _) = hits.iter().find(|(_, hit)| matches!(hit, Hit::ResetClosed)).expect("reset button");
         assert!(rect.x >= 0.0 && rect.x + rect.w <= W);
+    }
+
+    #[test]
+    fn solid_closed_background_disables_opacity_slider_and_keeps_its_value() {
+        let mut v = view("Appearance", Pointer::default());
+        let row = v.pages[v.page].rows.iter().position(|r| matches!(r.control, Control::Slider { key: "closed_opacity", .. })).expect("closed opacity row");
+        v.cfg.island.closed_opacity = Some(60.0);
+        v.cfg.island.solid = true;
+        v.open_search_hit(SearchHit { page: v.page, row: Some(row) });
+        let hits = drawn("settings-closed-opacity-solid", &v);
+        assert!(!hits.iter().any(|(_, hit)| matches!(hit, Hit::Slider(i, _) if *i == row)));
+        assert_eq!(v.cfg.island.closed_opacity, Some(60.0));
+        v.cfg.island.solid = false;
+        let hits = drawn("settings-closed-opacity-enabled", &v);
+        assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::Slider(i, _) if *i == row)));
     }
 
     #[test]
