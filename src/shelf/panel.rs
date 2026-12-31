@@ -864,6 +864,27 @@ mod tests {
     }
 
     #[test]
+    fn dropping_a_tile_at_its_own_position_does_not_move_it_to_the_end() {
+        let mut s = grouped();
+        for item in &mut s.items {
+            item.group = None;
+        }
+        let before = s.items.clone();
+        s.drag = Some(GroupDrag {
+            path: "D:/b".into(),
+            target: Some(DropTarget::Tile { path: "D:/b".into(), after: false }),
+        });
+        assert!(s.finish_drag(true));
+        assert_eq!(s.items, before);
+        s.drag = Some(GroupDrag {
+            path: "D:/b".into(),
+            target: Some(DropTarget::Tile { path: "D:/a".into(), after: true }),
+        });
+        assert!(s.finish_drag(true));
+        assert_eq!(s.items, before);
+    }
+
+    #[test]
     fn groups_and_order_survive_a_reload() {
         let file = kept::test_file("shelf-groups");
         let mut s = grouped();

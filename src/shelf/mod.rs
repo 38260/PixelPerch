@@ -177,6 +177,9 @@ pub fn visible_indices(items: &[Item], groups: &[Group], view: GroupView) -> Vec
 /// the end of the group. Other items keep their order and paths never change.
 pub fn move_item(items: &mut Vec<Item>, path: &str, group: Option<u32>, before: Option<&str>) -> bool {
     let Some(at) = items.iter().position(|i| same(&i.path, path)) else { return false };
+    if items[at].group == group && before.is_some_and(|target| same(target, path)) {
+        return true;
+    }
     let mut item = items.remove(at);
     item.group = group;
     let before_at = before
@@ -316,6 +319,17 @@ mod tests {
         assert_eq!(items[3].group, Some(2));
         assert!(!move_item(&mut items, "missing", None, None));
         assert_eq!(items.len(), 4);
+    }
+
+    #[test]
+    fn dropping_an_item_before_itself_keeps_the_existing_order() {
+        let item = |p: &str, group| Item { path: p.into(), out: false, group };
+        let mut items = vec![item("a", None), item("b", None), item("c", None)];
+        assert!(move_item(&mut items, "b", None, Some("b")));
+        assert_eq!(paths(&items), ["a", "b", "c"]);
+        assert!(move_item(&mut items, "b", Some(1), Some("b")));
+        assert_eq!(paths(&items), ["a", "c", "b"]);
+        assert_eq!(items[2].group, Some(1));
     }
 
     fn kept_name() -> String {
