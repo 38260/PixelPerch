@@ -136,6 +136,14 @@ strip and hit zones. The saved value is not overwritten when a smaller screen
 clamps it. Settings exposes the dynamic maximum on its slider, a typed value
 and a Default button; floating hover zones start at the island's target top,
 not at the screen top.
+`closed.rs` decides the closed island's compact indicators and clock fit.
+`[island] countdown_replaces_date` defaults true, `[music] show_cover` defaults
+true, and `[island] unread_display` is `icon_count`, `icon` or `off`.
+`[island] closed_opacity` is an optional closed-only override that follows the
+theme when absent and is ignored by solid closed backgrounds. Settings,
+Appearance shows a shared four-scene preview and a Restore collapsed settings
+button. That reset changes only closed keys across `[island]` and `[music]`
+through one validated text write and removes the opacity override.
 Clicking a Todo title edits it in the top `TextBox`; the checkbox only toggles
 done. Editing a title never parses a date. The separate due editor accepts
 `YYYY-MM-DD HH:MM` (including past dates) or the calendar's upcoming-time

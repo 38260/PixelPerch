@@ -182,8 +182,17 @@ empty pill, or nothing at all until you point at it (**Hidden**, good for OLED
 screens). That is in **Settings** too.
 
 **The closed clock** can be up to 150% bigger (**Settings, Appearance**), and show
-the weekday, the date or only the time (**Settings, General**). It can also stay
+the weekday, the date or only the time (**Settings, Appearance**). It can also stay
 while an app is in fullscreen.
+
+**When the island is closed**, **Settings, Appearance** has a preview for the
+clock, unread notifications, a running timer and playing music. The same page
+collects the closed width and height, clock size, corners, opacity, cover,
+title, clock, lyrics and unread indicator options. Unread notifications can
+show an icon and count, an icon only, or no indicator. Turning the indicator
+off does not clear unread notifications. **Restore collapsed settings** resets
+only this group. Closed opacity follows the theme until adjusted, and the
+solid closed background keeps its own colour.
 
 The floating island's gap from the top can be dragged or typed directly in
 **Settings, Appearance**; **Default** restores 8 DIP. On a shorter screen the

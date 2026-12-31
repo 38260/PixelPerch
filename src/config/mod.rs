@@ -320,7 +320,7 @@ impl Theme {
 
     /// The same colours, `percent` solid: all of it is one plain colour, less
     /// is glass, also for a theme that was plain.
-    fn with_opacity(&self, percent: f32) -> Theme {
+    pub(crate) fn with_opacity(&self, percent: f32) -> Theme {
         let a = (percent.clamp(OPACITY_MIN, 100.0) * 2.55).round() as u8;
         let backdrop = if a == 0xFF { Backdrop::Solid } else { Backdrop::Glass };
         Theme { backdrop, tint: Rgba(self.tint.0, self.tint.1, self.tint.2, a), chosen: true, ..self.clone() }

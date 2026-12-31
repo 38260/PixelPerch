@@ -36,7 +36,7 @@ use crate::monitors::{self, MonitorInfo};
 
 use crate::music::panel::MusicPanel;
 use crate::notifications::windows_settings;
-use crate::panels::{Ctx, Panel, PanelId, panel_order};
+use crate::panels::{Ctx, Panel, PanelId, StripIndicator, StripIndicatorKind, panel_order};
 use crate::popups::sources::{self, AudioWatch, BluetoothWatch, WifiWatch};
 use crate::popups::volume_keys::{self, VolumeKeys};
 use crate::setup::identity::Outcome;
@@ -178,6 +178,8 @@ pub struct App {
     tinted: Option<crate::config::Rgba>,
     /// Whether the island is solid now (see `solid_closed`).
     solid_now: bool,
+    /// The closed-only opacity override in effect, absent while open or solid.
+    closed_opacity_now: Option<f32>,
     text: TextCache,
     monitor: MonitorInfo,
     monitor_count: usize,
@@ -321,10 +323,10 @@ fn live_middle(size: SizeClass, clock: bool) -> LiveMiddle {
 
 /// Between the cover and the moving bars, which stay where they are: a lyric
 /// comes a little closer to both, as it needs the room most (#427).
-fn live_content_area(full: RectF, has_lyric: bool) -> RectF {
+fn live_content_area(full: RectF, has_lyric: bool, show_cover: bool, reserve_right: f32) -> RectF {
     let gap = if has_lyric { LIVE_LYRIC_GAP } else { LIVE_GAP };
-    let x = full.x + LIVE_PAD + LIVE_ART + gap;
-    let end = full.x + full.w - LIVE_PAD - 4.0 - LIVE_BARS_W - gap;
+    let x = full.x + LIVE_PAD + if show_cover { LIVE_ART + gap } else { 0.0 };
+    let end = full.x + full.w - LIVE_PAD - 4.0 - LIVE_BARS_W - gap - reserve_right;
     RectF { x, w: (end - x).max(0.0), ..full }
 }
 
@@ -339,8 +341,8 @@ fn listens_for_caps(popup: bool, size: SizeClass, ours_in_front: bool) -> bool {
 }
 
 /// Where the song's title goes, or the clock in its place.
-fn live_title_area(full: RectF) -> RectF {
-    live_content_area(full, false)
+fn live_title_area(full: RectF, show_cover: bool, reserve_right: f32) -> RectF {
+    live_content_area(full, false, show_cover, reserve_right)
 }
 
 /// The lyric line sung now, if there is one with words in it.
@@ -439,17 +441,17 @@ fn draw_live_lines(p: &mut Painter, lines: &LiveTextLayout, theme: &crate::confi
 }
 
 /// The song on the closed island `full`.
-fn draw_live_title(p: &mut Painter, full: RectF, l: &crate::panels::Live, theme: &crate::config::Theme) {
-    let area = live_content_area(full, live_lyric(l).is_some());
+fn draw_live_title(p: &mut Painter, full: RectF, l: &crate::panels::Live, theme: &crate::config::Theme, show_cover: bool, reserve_right: f32) {
+    let area = live_content_area(full, live_lyric(l).is_some(), show_cover, reserve_right);
     draw_live_lines(p, &live_text_layout(area, l, None), theme);
 }
 
 /// The song with the time at its end, which takes the room it needs.
-fn draw_live_title_and_clock(p: &mut Painter, full: RectF, l: &crate::panels::Live, theme: &crate::config::Theme) {
+fn draw_live_title_and_clock(p: &mut Painter, full: RectF, l: &crate::panels::Live, theme: &crate::config::Theme, show_cover: bool, reserve_right: f32) {
     let has_lyric = live_lyric(l).is_some();
     let time = clock::clock_text().0;
     let w = p.text_width(&time, &live_clock_font(has_lyric).style(theme)).ceil() + 1.0;
-    let lines = live_text_layout(live_content_area(full, has_lyric), l, Some(w));
+    let lines = live_text_layout(live_content_area(full, has_lyric, show_cover, reserve_right), l, Some(w));
     draw_live_lines(p, &lines, theme);
     if let Some((rect, font)) = lines.clock {
         p.text(&time, rect, &font.style(theme));
@@ -494,8 +496,8 @@ fn draw_indicator(p: &mut Painter, ind: &crate::panels::StripIndicator, slot: Re
 }
 
 /// The closed island with nothing going on: the time, the day (or what is
-/// left of a running timer), and a dot for unread notifications.
-fn draw_idle(p: &mut Painter, area: RectF, theme: &crate::config::Theme, date: ClockDate, dot: Option<crate::panels::StripIndicator>, countdown: Option<String>, scale: f32) {
+/// left of a running timer), and any compact notification or calendar hints.
+fn draw_idle(p: &mut Painter, area: RectF, theme: &crate::config::Theme, date: ClockDate, indicators: &[StripIndicator], countdown: Option<String>, scale: f32) {
     let time = clock::clock_text().0;
     let soft_color = if countdown.is_some() { theme.accent } else { theme.subtext };
     let day = countdown.unwrap_or_else(|| clock::day_text(date));
@@ -504,14 +506,37 @@ fn draw_idle(p: &mut Painter, area: RectF, theme: &crate::config::Theme, date: C
     let base_pad = IDLE_PAD * scale;
     let bold = TextStyle { size: base_text, weight: 600, color: theme.text, ..TextStyle::default() };
     let soft = TextStyle { size: base_text, color: soft_color, ..TextStyle::default() };
-    let mark = match &dot {
-        Some(d) => indicator_width(p, d, 12.0 * scale) + 2.0,
-        None => 0.0,
-    };
     let width = |p: &mut Painter, s: &str, st: &TextStyle| p.text_width(s, st).ceil() + 1.0;
     let (tw, dw) = (width(p, &time, &bold), if day.is_empty() { 0.0 } else { width(p, &day, &soft) });
+    let notification = indicators.iter().find(|i| i.kind == StripIndicatorKind::Notification).map(|ind| {
+        let icon = 12.0 * scale;
+        (icon, indicator_width(p, ind, icon))
+    });
+    let calendar = indicators.iter().any(|i| i.kind == StripIndicatorKind::Calendar).then_some(12.0 * scale);
+    let plan = crate::closed::plan_idle(
+        crate::closed::IdleWidths { width: area.w, time: tw, date: dw, gap: base_gap, pad: base_pad, min_scale: IDLE_MIN_SCALE },
+        notification,
+        calendar,
+        4.0 * scale,
+    );
+    let chosen: Vec<StripIndicator> = indicators
+        .iter()
+        .filter(|ind| match ind.kind {
+            StripIndicatorKind::Notification => plan.indicators.notification,
+            StripIndicatorKind::Calendar => plan.indicators.calendar,
+        })
+        .cloned()
+        .map(|mut ind| {
+            if ind.kind == StripIndicatorKind::Notification && !plan.indicators.badge {
+                ind.badge = None;
+            }
+            ind
+        })
+        .collect();
+    let widths: Vec<f32> = chosen.iter().map(|ind| indicator_width(p, ind, 12.0 * scale)).collect();
+    let mark = widths.iter().sum::<f32>() + if chosen.len() > 1 { 4.0 * scale * (chosen.len() - 1) as f32 } else { 0.0 };
     // Longer words in some languages: smaller, then without the day (#47).
-    let (k, show_day) = idle_fit_scaled(area.w, tw, dw, mark, base_gap, base_pad);
+    let (k, show_day) = (plan.scale, plan.show_date);
     let (bold, soft) = (TextStyle { size: base_text * k, ..bold }, TextStyle { size: base_text * k, ..soft });
     let tw = width(p, &time, &bold);
     let (gap, dw) = if show_day { (base_gap * k, width(p, &day, &soft)) } else { (0.0, 0.0) };
@@ -520,8 +545,10 @@ fn draw_idle(p: &mut Painter, area: RectF, theme: &crate::config::Theme, date: C
     if show_day {
         p.text(&day, RectF { x: x + tw + gap, y: area.y, w: dw, h: area.h }, &soft);
     }
-    if let Some(d) = dot {
-        draw_indicator(p, &d, RectF { x: x + tw + gap + dw + 2.0, y: area.y, w: mark - 2.0, h: area.h }, 9.0 * scale, theme.accent);
+    let mut ix = x + tw + gap + dw + if chosen.is_empty() { 0.0 } else { 4.0 * scale };
+    for (ind, w) in chosen.iter().zip(widths) {
+        draw_indicator(p, ind, RectF { x: ix, y: area.y, w, h: area.h }, 10.0 * scale, theme.accent);
+        ix += w + 4.0 * scale;
     }
 }
 
@@ -566,6 +593,34 @@ fn make_panel(id: PanelId, tx: &EventSender) -> Box<dyn Panel> {
         PanelId::Notifications => Box::new(crate::notifications::panel::NotifPanel::new(tx)),
         PanelId::Controls => Box::new(crate::controls::panel::ControlsPanel::new()),
     }
+}
+
+/// Indicators that may show while closed, in priority order. The display
+/// mode only changes what is drawn, never the panel's unread state.
+fn closed_indicators(panels: &[Box<dyn Panel>], cfg: &crate::config::IslandCfg) -> Vec<StripIndicator> {
+    let mut out: Vec<StripIndicator> = panels.iter().filter_map(|p| p.strip_indicator()).collect();
+    out.retain(|i| i.kind != StripIndicatorKind::Notification || cfg.unread_display != crate::config::UnreadDisplay::Off);
+    for ind in &mut out {
+        if ind.kind == StripIndicatorKind::Notification && cfg.unread_display == crate::config::UnreadDisplay::Icon {
+            ind.badge = None;
+        }
+    }
+    out.sort_by_key(|i| match i.kind {
+        StripIndicatorKind::Notification => 0,
+        StripIndicatorKind::Calendar => 1,
+    });
+    out
+}
+
+fn closed_countdown(enabled: bool, countdown: Option<String>) -> Option<String> {
+    enabled.then_some(countdown).flatten()
+}
+
+fn closed_opacity_for(size: SizeClass, solid: bool, raw: Option<f32>) -> Option<f32> {
+    if solid || !matches!(size, SizeClass::Idle | SizeClass::Collapsed | SizeClass::Music) {
+        return None;
+    }
+    raw.filter(|p| p.is_finite()).map(|p| p.clamp(crate::config::OPACITY_MIN, 100.0))
 }
 
 /// The tab the island opens on: a notification's own while one shows.
@@ -684,6 +739,7 @@ impl App {
             visual,
             tinted: None,
             solid_now: false,
+            closed_opacity_now: None,
             text: TextCache::default(),
             monitor,
             monitor_count: monitors::enumerate().len(),
@@ -1345,7 +1401,10 @@ impl App {
         let clock_on = self.cfg.current.music.clock;
         let date = self.cfg.current.island.clock_date;
         let clock_scale = self.cfg.current.island.clock_scale();
+        let show_cover = self.cfg.current.music.show_cover;
         let panels = &mut self.panels;
+        let indicators = closed_indicators(panels, &self.cfg.current.island);
+        let countdown = closed_countdown(self.cfg.current.island.countdown_replaces_date, panels.iter().find_map(|p| p.countdown()));
         let mut hits = Vec::new();
         let mut shapes = Vec::new();
         let mut cursor = None;
@@ -1371,8 +1430,7 @@ impl App {
                     }
                 }
                 SizeClass::Idle => {
-                    let dot = panels.iter().find_map(|p| p.strip_indicator());
-                    draw_idle(p, full, &theme, date, dot, panels.iter().find_map(|p| p.countdown()), clock_scale);
+                    draw_idle(p, full, &theme, date, &indicators, countdown.clone(), clock_scale);
                 }
                 SizeClass::Level | SizeClass::Popup if popup_kind.is_some() => {
                     if let Some(k) = &popup_kind {
@@ -1381,26 +1439,55 @@ impl App {
                 }
                 SizeClass::Collapsed | SizeClass::Music if live.is_some() => {
                     if let Some(l) = &live {
-                        let r = RectF { x: full.x + LIVE_PAD, y: (full.h - LIVE_ART) / 2.0, w: LIVE_ART, h: LIVE_ART };
-                        match &l.art {
-                            Some(bmp) => p.image(bmp, r, 7.0),
-                            None => p.icon('\u{E8D6}', r, 13.0, l.color),
+                        if show_cover {
+                            let r = RectF { x: full.x + LIVE_PAD, y: (full.h - LIVE_ART) / 2.0, w: LIVE_ART, h: LIVE_ART };
+                            match &l.art {
+                                Some(bmp) => p.image(bmp, r, 7.0),
+                                None => p.icon('\u{E8D6}', r, 13.0, l.color),
+                            }
                         }
+                        let left = LIVE_PAD + if show_cover { LIVE_ART + LIVE_GAP } else { 0.0 };
+                        let right = LIVE_PAD + 4.0 + LIVE_BARS_W + LIVE_GAP;
+                        let available = (full.w - left - right).max(0.0);
+                        let notification = indicators.iter().find(|i| i.kind == StripIndicatorKind::Notification).map(|ind| (12.0, indicator_width(p, ind, 12.0)));
+                        let calendar = indicators.iter().any(|i| i.kind == StripIndicatorKind::Calendar).then_some(12.0);
+                        let plan = crate::closed::indicator_plan(available, notification, calendar, 4.0);
+                        let chosen: Vec<StripIndicator> = indicators
+                            .iter()
+                            .filter(|ind| match ind.kind {
+                                StripIndicatorKind::Notification => plan.notification,
+                                StripIndicatorKind::Calendar => plan.calendar,
+                            })
+                            .cloned()
+                            .map(|mut ind| {
+                                if ind.kind == StripIndicatorKind::Notification && !plan.badge {
+                                    ind.badge = None;
+                                }
+                                ind
+                            })
+                            .collect();
+                        let widths: Vec<f32> = chosen.iter().map(|ind| indicator_width(p, ind, 12.0)).collect();
+                        let reserve = widths.iter().sum::<f32>() + if chosen.len() > 1 { 4.0 * (chosen.len() - 1) as f32 } else { 0.0 };
                         match live_middle(size, clock_on) {
-                            LiveMiddle::Title => draw_live_title(p, full, l, &theme),
-                            LiveMiddle::TitleAndClock => draw_live_title_and_clock(p, full, l, &theme),
+                            LiveMiddle::Title => draw_live_title(p, full, l, &theme, show_cover, reserve),
+                            LiveMiddle::TitleAndClock => draw_live_title_and_clock(p, full, l, &theme, show_cover, reserve),
                             LiveMiddle::Clock => {
-                                let dot = panels.iter().find_map(|p| p.strip_indicator());
-                                draw_idle(p, live_title_area(full), &theme, date, dot, panels.iter().find_map(|p| p.countdown()), 1.0);
+                                draw_idle(p, live_title_area(full, show_cover, reserve), &theme, date, &[], countdown.clone(), 1.0);
                             }
                             LiveMiddle::Empty => {}
+                        }
+                        if reserve > 0.0 {
+                            let mut ix = full.x + full.w - LIVE_PAD - 4.0 - LIVE_BARS_W - 6.0 - reserve;
+                            for (ind, w) in chosen.iter().zip(widths) {
+                                draw_indicator(p, ind, RectF { x: ix, y: 0.0, w, h: full.h }, 10.0, theme.accent);
+                                ix += w + 4.0;
+                            }
                         }
                     }
                 }
                 // A popup on its way out has nothing left to show.
                 SizeClass::Level | SizeClass::Popup => {}
                 SizeClass::Collapsed | SizeClass::Music => {
-                    let indicators: Vec<_> = panels.iter().filter_map(|p| p.strip_indicator()).collect();
                     let widths: Vec<f32> = indicators.iter().map(|i| indicator_width(p, i, 16.0).max(16.0)).collect();
                     let mut x = full.x + full.w - 14.0 - widths.iter().sum::<f32>();
                     for (ind, w) in indicators.iter().zip(widths) {
@@ -2059,6 +2146,10 @@ impl App {
             Some(c) => crate::config::Theme { tint: crate::render::music_tint(theme.tint, c), ..theme },
             None => theme,
         };
+        let theme = match self.closed_opacity_now.filter(|_| matches!(self.size, SizeClass::Idle | SizeClass::Collapsed | SizeClass::Music)) {
+            Some(percent) => theme.with_opacity(percent),
+            None => theme,
+        };
         if self.solid_now { solid_of(theme) } else { theme }
     }
 
@@ -2072,9 +2163,11 @@ impl App {
     fn follow_music_colour(&mut self, live: Option<crate::config::Rgba>) {
         let want = music_colour(live, self.cfg.current.music.tint, self.size);
         let solid = solid_closed(self.cfg.current.island.solid, self.size);
-        if want != self.tinted || solid != self.solid_now {
+        let closed_opacity = closed_opacity_for(self.size, solid, self.cfg.current.island.closed_opacity);
+        if want != self.tinted || solid != self.solid_now || closed_opacity != self.closed_opacity_now {
             self.tinted = want;
             self.solid_now = solid;
+            self.closed_opacity_now = closed_opacity;
             self.set_island_theme();
         }
     }
@@ -3269,6 +3362,63 @@ fn music_colour(live: Option<crate::config::Rgba>, on: bool, size: SizeClass) ->
 mod tests {
     use super::*;
 
+    struct OneIndicator(Option<StripIndicator>);
+
+    impl Panel for OneIndicator {
+        fn id(&self) -> PanelId {
+            PanelId::Notifications
+        }
+        fn on_open(&mut self, _ctx: &mut Ctx) {}
+        fn on_close(&mut self, _ctx: &mut Ctx) {}
+        fn draw(&mut self, _p: &mut Painter, _area: RectF, _hits: &mut Vec<HitRegion>) {}
+        fn on_action(&mut self, _a: &Action, _ctx: &mut Ctx) -> bool {
+            false
+        }
+        fn on_event(&mut self, _e: &AppEvent, _ctx: &mut Ctx) -> bool {
+            false
+        }
+        fn strip_indicator(&self) -> Option<StripIndicator> {
+            self.0.clone()
+        }
+    }
+
+    #[test]
+    fn countdown_only_replaces_the_date_when_chosen() {
+        assert_eq!(closed_countdown(true, Some("08:25".into())).as_deref(), Some("08:25"));
+        assert_eq!(closed_countdown(false, Some("08:25".into())), None);
+        assert_eq!(closed_countdown(true, None), None);
+    }
+
+    #[test]
+    fn closed_opacity_only_changes_closed_glass_states() {
+        assert_eq!(closed_opacity_for(SizeClass::Idle, false, Some(60.0)), Some(60.0));
+        assert_eq!(closed_opacity_for(SizeClass::Collapsed, false, Some(0.0)), Some(crate::config::OPACITY_MIN));
+        assert_eq!(closed_opacity_for(SizeClass::Music, false, Some(f32::NAN)), None);
+        assert_eq!(closed_opacity_for(SizeClass::Idle, true, Some(60.0)), None, "solid keeps its colour");
+        assert_eq!(closed_opacity_for(SizeClass::Expanded, false, Some(60.0)), None);
+        assert_eq!(closed_opacity_for(SizeClass::Slim, false, Some(60.0)), None);
+    }
+
+    #[test]
+    fn closed_indicators_prioritize_notifications_and_follow_the_display_mode() {
+        let notification = StripIndicator { kind: StripIndicatorKind::Notification, glyph: '\u{EA8F}', color: crate::config::Rgba(255, 0, 0, 255), badge: Some("9+".into()) };
+        let calendar = StripIndicator { kind: StripIndicatorKind::Calendar, glyph: '\u{E787}', color: crate::config::Rgba(255, 0, 0, 255), badge: None };
+        let panels: Vec<Box<dyn Panel>> = vec![Box::new(OneIndicator(Some(calendar.clone()))), Box::new(OneIndicator(Some(notification.clone())))];
+        let mut cfg = crate::config::IslandCfg::default();
+        let all = closed_indicators(&panels, &cfg);
+        assert_eq!(all.iter().map(|i| i.kind).collect::<Vec<_>>(), [StripIndicatorKind::Notification, StripIndicatorKind::Calendar]);
+        assert_eq!(all[0].badge.as_deref(), Some("9+"));
+
+        cfg.unread_display = crate::config::UnreadDisplay::Icon;
+        let icon = closed_indicators(&panels, &cfg);
+        assert_eq!(icon.len(), 2);
+        assert_eq!(icon[0].badge, None);
+
+        cfg.unread_display = crate::config::UnreadDisplay::Off;
+        let off = closed_indicators(&panels, &cfg);
+        assert_eq!(off, [calendar]);
+    }
+
     #[test]
     fn a_config_with_a_mistake_lets_no_screen_time_go() {
         let file = crate::kept::test_file("config-mistake");
@@ -3520,7 +3670,7 @@ mod tests {
     #[test]
     fn the_clock_fits_between_the_cover_and_the_bars_of_the_closed_island() {
         let full = RectF { x: 0.0, y: 0.0, w: crate::config::IslandCfg::default().collapsed_w, h: 34.0 };
-        let mid = live_title_area(full);
+        let mid = live_title_area(full, true, 0.0);
         let (k, _) = idle_fit(mid.w, 40.0, 30.0, 0.0);
         assert!(k >= IDLE_MIN_SCALE, "the time stays readable");
     }
@@ -3528,10 +3678,14 @@ mod tests {
     #[test]
     fn the_song_title_goes_between_the_cover_and_the_bars() {
         let full = RectF { x: 12.0, y: 0.0, w: 326.0, h: 34.0 };
-        let t = live_title_area(full);
+        let t = live_title_area(full, true, 0.0);
         assert!(t.x >= full.x + LIVE_PAD + LIVE_ART, "after the cover");
         assert!(t.x + t.w <= full.x + full.w - LIVE_PAD - LIVE_BARS_W, "before the bars");
         assert!(t.w > 200.0, "room for a title");
+        let bare = live_title_area(full, false, 0.0);
+        assert_eq!(bare.x, full.x + LIVE_PAD, "without the cover the title starts at the padding");
+        assert!(bare.w > t.w);
+        assert_eq!(live_title_area(full, true, 20.0).w, t.w - 20.0, "indicators take room from the title");
     }
 
     #[test]
@@ -3551,8 +3705,8 @@ mod tests {
         let (w, h) = island_size_dip(&cfg, SizeClass::Music);
         crate::ui::painter::shot::take("closed-song-clock", w as u32, 2 * h as u32, |p| {
             let full = RectF { x: 0.0, y: 0.0, w, h };
-            draw_live_title_and_clock(p, full, &live, &theme);
-            draw_live_title(p, RectF { y: h, ..full }, &live, &theme);
+            draw_live_title_and_clock(p, full, &live, &theme, true, 0.0);
+            draw_live_title(p, RectF { y: h, ..full }, &live, &theme, true, 0.0);
         });
     }
 
@@ -3617,8 +3771,8 @@ mod tests {
     #[test]
     fn a_lyric_gets_more_room_between_the_cover_and_the_bars() {
         let full = RectF { x: 12.0, y: 0.0, w: 326.0, h: 34.0 };
-        let (lyric, title) = (live_content_area(full, true), live_content_area(full, false));
-        assert_eq!(title, live_title_area(full));
+        let (lyric, title) = (live_content_area(full, true, true, 0.0), live_content_area(full, false, true, 0.0));
+        assert_eq!(title, live_title_area(full, true, 0.0));
         assert!(lyric.w > title.w);
         assert!(lyric.x > full.x + LIVE_PAD + LIVE_ART, "after the cover");
         assert!(lyric.x + lyric.w < full.x + full.w - LIVE_PAD - 4.0 - LIVE_BARS_W, "before the bars");
@@ -3834,6 +3988,6 @@ mod tests {
     #[ignore = "a picture for the README"]
     fn picture_closed() {
         let theme = crate::config::Theme::default();
-        crate::ui::painter::shot::clear("closed", 160, 30, |p| draw_idle(p, RectF { x: 0.0, y: 0.0, w: 160.0, h: 30.0 }, &theme, ClockDate::Day, None, None, 1.0));
+        crate::ui::painter::shot::clear("closed", 160, 30, |p| draw_idle(p, RectF { x: 0.0, y: 0.0, w: 160.0, h: 30.0 }, &theme, ClockDate::Day, &[], None, 1.0));
     }
 }

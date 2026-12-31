@@ -593,7 +593,12 @@ impl Panel for NotifPanel {
     }
 
     fn strip_indicator(&self) -> Option<StripIndicator> {
-        unread_badge(self.unread).map(|n| StripIndicator { glyph: GLYPH_DOT, color: DANGER, badge: Some(n) })
+        crate::closed::unread_badge(self.unread).map(|n| StripIndicator {
+            kind: crate::panels::StripIndicatorKind::Notification,
+            glyph: PanelId::Notifications.glyph(),
+            color: DANGER,
+            badge: Some(n),
+        })
     }
 }
 

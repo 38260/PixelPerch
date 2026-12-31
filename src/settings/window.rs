@@ -1703,12 +1703,18 @@ impl View {
         h *= k;
         let pill = RectF { x: stage.x + (stage.w - w) / 2.0, y: stage.y + (stage.h - h) / 2.0, w, h };
         let theme = self.cfg.active_theme();
+        let closed_theme = if !cfg.solid {
+            cfg.closed_opacity.filter(|p| p.is_finite()).map(|p| theme.with_opacity(p)).unwrap_or_else(|| theme.clone())
+        } else {
+            theme.clone()
+        };
         if size == SizeClass::Slim {
             let line = RectF { x: pill.x, y: pill.y + (pill.h - (cfg.slim_h * k).max(2.0)) / 2.0, w: pill.w, h: (cfg.slim_h * k).max(2.0) };
             p.round_rect(line, line.h / 2.0, Rgba(theme.tint.0, theme.tint.1, theme.tint.2, 0xD8));
             return;
         }
-        let fill = Rgba(theme.tint.0, theme.tint.1, theme.tint.2, theme.tint.3.max(0xD8));
+        let alpha = if cfg.closed_opacity.is_some() && !cfg.solid { closed_theme.tint.3 } else { closed_theme.tint.3.max(0xD8) };
+        let fill = Rgba(closed_theme.tint.0, closed_theme.tint.1, closed_theme.tint.2, alpha);
         p.round_rect(pill, cfg.radius_collapsed.min(h / 2.0), fill);
 
         let text_size = (12.5 * k).clamp(8.0, 12.5);

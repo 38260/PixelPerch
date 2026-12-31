@@ -148,9 +148,17 @@ pub struct Ctx<'a> {
     pub dev: &'a RenderDevice,
 }
 
+/// Which priority class a closed-island indicator belongs to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StripIndicatorKind {
+    Notification,
+    Calendar,
+}
+
 /// A small live indicator shown on the collapsed strip (music playing, unread dot).
 #[derive(Clone, Debug, PartialEq)]
 pub struct StripIndicator {
+    pub kind: StripIndicatorKind,
     pub glyph: char,
     pub color: Rgba,
     /// A small count in the accent colour, drawn in place of the glyph (#73).
