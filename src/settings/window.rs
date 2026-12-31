@@ -227,7 +227,8 @@ struct Win {
     /// The title bar and Mica are light.
     light: bool,
     text_cursor: Cursor,
-    ime_typed: String,
+    ime_base: String,
+    ime_active: bool,
     half_char: Option<u16>,
 }
 
@@ -523,7 +524,8 @@ impl Win {
             scale,
             light: false,
             text_cursor: Cursor::default(),
-            ime_typed: String::new(),
+            ime_base: String::new(),
+            ime_active: false,
             half_char: None,
         })
     }
@@ -671,7 +673,7 @@ impl Win {
                 return Some(unsafe { DefWindowProcW(self.hwnd, msg, wparam, lp) });
             }
             WM_IME_STARTCOMPOSITION if self.view.search.active() || self.view.editing_tab_name() => {
-                self.ime_typed.clear();
+                self.begin_ime();
                 self.text_cursor.composing(self.hwnd, true);
                 return Some(LRESULT(0));
             }
@@ -679,19 +681,30 @@ impl Win {
                 let flags = lparam.0 as u32;
                 if flags & GCS_RESULTSTR.0 != 0 {
                     let done = crate::app::ime_string(self.hwnd, GCS_RESULTSTR);
+                    if !self.ime_active {
+                        self.begin_ime();
+                    }
                     self.ime_retype(&done);
-                    self.ime_typed.clear();
+                    self.ime_active = false;
                     self.text_cursor.composing(self.hwnd, false);
                     self.text_cursor.composing(self.hwnd, true);
                 }
                 if flags & GCS_COMPSTR.0 != 0 || flags & GCS_RESULTSTR.0 == 0 {
                     let now = if flags & GCS_COMPSTR.0 != 0 { crate::app::ime_string(self.hwnd, GCS_COMPSTR) } else { String::new() };
-                    self.ime_retype(&now);
+                    if self.ime_active || !now.is_empty() {
+                        if !self.ime_active {
+                            self.begin_ime();
+                        }
+                        self.ime_retype(&now);
+                    }
                 }
                 return Some(LRESULT(0));
             }
             WM_IME_ENDCOMPOSITION if self.view.search.active() || self.view.editing_tab_name() => {
-                self.ime_retype("");
+                if self.ime_active {
+                    self.ime_retype("");
+                    self.ime_active = false;
+                }
                 self.text_cursor.composing(self.hwnd, false);
                 return Some(LRESULT(0));
             }
@@ -773,28 +786,26 @@ impl Win {
         (if crate::i18n::rtl() { self.view.size.0 - x } else { x }, y / self.scale)
     }
 
+    fn begin_ime(&mut self) {
+        self.ime_base = if self.view.editing_tab_name() {
+            self.view.edit.as_ref().map(|edit| if edit.field.all_selected() { String::new() } else { edit.field.text.clone() }).unwrap_or_default()
+        } else if self.view.search.all_selected() {
+            String::new()
+        } else {
+            self.view.search.text.clone()
+        };
+        self.ime_active = true;
+    }
+
     fn ime_retype(&mut self, want: &str) {
-        let (back, add) = crate::app::ime_steps(&self.ime_typed, want);
         if self.view.editing_tab_name() {
             if let Some(edit) = &mut self.view.edit {
-                for _ in 0..back {
-                    edit.field.on_char('\u{8}', self.hwnd);
-                }
-                for c in add.chars() {
-                    edit.field.on_char(c, self.hwnd);
-                }
+                edit.field.ime_compose(&self.ime_base, want);
             }
-            self.ime_typed = want.to_string();
             self.redraw();
             return;
         }
-        for _ in 0..back {
-            self.view.search.on_char('\u{8}', self.hwnd);
-        }
-        for c in add.chars() {
-            self.view.search.on_char(c, self.hwnd);
-        }
-        self.ime_typed = want.to_string();
+        self.view.search.ime_compose(&self.ime_base, want);
         self.view.search_changed();
         self.redraw();
     }

@@ -179,6 +179,17 @@ impl Field {
         true
     }
 
+    /// Rebuilds the text under an IME composition from the text that was
+    /// there before composition started. The field's limit can truncate the
+    /// composition without taking characters from that base.
+    pub fn ime_compose(&mut self, base: &str, want: &str) {
+        let mut text: String = base.chars().take(self.most).collect();
+        let room = self.most.saturating_sub(text.chars().count());
+        text.extend(want.chars().take(room));
+        self.text = text;
+        self.selected = false;
+    }
+
     /// Whether Ctrl+A chose all of the text.
     pub fn all_selected(&self) -> bool {
         self.selected && !self.text.is_empty()
@@ -346,5 +357,19 @@ mod tests {
         f.type_char(CTRL_A);
         f.type_char(CTRL_BACKSPACE);
         assert_eq!(f.text, "", "all of it when all is selected");
+    }
+
+    #[test]
+    fn ime_composition_at_the_limit_keeps_the_existing_base() {
+        let mut f = Field::with_room(12);
+        f.text = "12345678901".into();
+        f.ime_compose("12345678901", "k");
+        assert_eq!(f.text, "12345678901k");
+        f.ime_compose("12345678901", "ke");
+        assert_eq!(f.text, "12345678901k");
+        f.ime_compose("12345678901", "课");
+        assert_eq!(f.text, "12345678901课");
+        f.ime_compose("12345678901", "");
+        assert_eq!(f.text, "12345678901", "cancelling restores the base");
     }
 }
