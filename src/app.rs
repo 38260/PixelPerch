@@ -678,6 +678,16 @@ fn shows_codex_component(cfg: &Config, size: SizeClass, live: bool) -> bool {
         && matches!(size, SizeClass::Idle | SizeClass::Collapsed)
 }
 
+fn shows_codex_countdown(
+    cfg: &Config,
+    size: SizeClass,
+    live: bool,
+    state: &crate::magpie::monitor::QuotaState,
+) -> bool {
+    shows_codex_component(cfg, size, live)
+        && matches!(state, crate::magpie::monitor::QuotaState::Ready(_))
+}
+
 fn closed_opacity_for(size: SizeClass, solid: bool, raw: Option<f32>) -> Option<f32> {
     if solid || !matches!(size, SizeClass::Idle | SizeClass::Collapsed | SizeClass::Music) {
         return None;
@@ -1765,6 +1775,7 @@ impl App {
     fn shows_clock(&self) -> bool {
         let live = self.panels.iter().any(|p| p.live().is_some());
         self.size == SizeClass::Idle
+            || shows_codex_countdown(&self.cfg.current, self.size, live, &crate::magpie::monitor::view().state)
             || (matches!(self.size, SizeClass::Collapsed | SizeClass::Music) && live && matches!(live_middle(self.size, self.cfg.current.music.clock), LiveMiddle::Clock | LiveMiddle::TitleAndClock))
     }
 
@@ -3671,6 +3682,23 @@ mod tests {
         assert!(!shows_codex_component(&cfg, SizeClass::Music, false));
         assert!(!shows_codex_component(&cfg, SizeClass::Slim, false));
         assert!(!shows_codex_component(&cfg, SizeClass::Expanded, false));
+    }
+
+    #[test]
+    fn a_ready_codex_component_requests_minute_redraws_in_an_empty_pill() {
+        let mut cfg = Config::default();
+        cfg.components.collapsed = CollapsedComponent::CodexQuota;
+        cfg.island.idle = crate::config::Idle::Pill;
+        let size = rest_size_for(Presence::Normal, false, cfg.island.idle, false, false, false);
+        let ready = crate::magpie::monitor::QuotaState::Ready(crate::magpie::CodexQuota {
+            remaining_percent: 80.0,
+            resets_at: chrono::Utc::now() + chrono::Duration::hours(1),
+            read_at: None,
+        });
+        assert!(shows_codex_countdown(&cfg, size, false, &ready));
+        assert!(!shows_codex_countdown(&cfg, SizeClass::Music, false, &ready));
+        assert!(!shows_codex_countdown(&cfg, size, false, &crate::magpie::monitor::QuotaState::Loading));
+        assert!(!shows_codex_countdown(&cfg, size, true, &ready));
     }
 
     #[test]
