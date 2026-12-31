@@ -5,6 +5,7 @@
 //! names or credentials.
 
 pub mod panel;
+pub mod monitor;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};

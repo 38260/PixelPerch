@@ -513,6 +513,21 @@ pub struct MagpieCfg {
     pub enabled: bool,
 }
 
+/// Optional components shown on the closed island instead of its idle content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CollapsedComponent {
+    #[default]
+    None,
+    CodexQuota,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct ComponentsCfg {
+    pub collapsed: CollapsedComponent,
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CalendarCfg {
@@ -1126,6 +1141,7 @@ pub struct Config {
     pub screenshots: ScreenshotsCfg,
     pub ai: AiCfg,
     pub magpie: MagpieCfg,
+    pub components: ComponentsCfg,
 }
 
 impl Default for Config {
@@ -1153,6 +1169,7 @@ impl Default for Config {
             screenshots: ScreenshotsCfg::default(),
             ai: AiCfg::default(),
             magpie: MagpieCfg::default(),
+            components: ComponentsCfg::default(),
         };
         c.add_builtin_themes();
         c
@@ -1692,5 +1709,12 @@ dodge = \"off\"").unwrap().island.dodge, Dodge::Off);
         assert!(!parse("").unwrap().magpie.enabled);
         assert!(!parse("[magpie]\n").unwrap().magpie.enabled);
         assert!(parse("[magpie]\nenabled = true\n").unwrap().magpie.enabled);
+    }
+
+    #[test]
+    fn collapsed_component_defaults_off_and_parses_codex_ring() {
+        assert_eq!(parse("").unwrap().components.collapsed, CollapsedComponent::None);
+        assert_eq!(parse("[components]\ncollapsed = \"none\"\n").unwrap().components.collapsed, CollapsedComponent::None);
+        assert_eq!(parse("[components]\ncollapsed = \"codex_quota\"\n").unwrap().components.collapsed, CollapsedComponent::CodexQuota);
     }
 }

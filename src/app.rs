@@ -1715,10 +1715,14 @@ impl App {
 
     /// The open panel is redrawn as often as it asks for.
     fn update_tick(&self) {
-        let want = if self.size == SizeClass::Expanded {
+        let active = if self.size == SizeClass::Expanded {
             self.panels[self.active].tick_ms()
         } else {
             None
+        };
+        let want = match (active, crate::magpie::monitor::tick_ms()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
         };
         unsafe {
             if let Some(ms) = want {
@@ -2101,6 +2105,11 @@ impl App {
             AppEvent::SiteIconUnavailable { origin, epoch, retry } => {
                 crate::ui::site_icons::unavailable(origin, epoch, retry);
             }
+            AppEvent::CodexQuota { generation, result } => {
+                if crate::magpie::monitor::accept(generation, result) {
+                    self.redraw();
+                }
+            }
             AppEvent::Update(s) => self.on_update(s),
             AppEvent::Identity(ref how) => {
                 self.on_identity(how);
@@ -2149,7 +2158,6 @@ impl App {
             | AppEvent::ClipboardChanged
             | AppEvent::Notifications(_)
             | AppEvent::NotificationAccess(_)
-            | AppEvent::CodexQuota { .. }
             | AppEvent::Controls(_) => self.route_to_panels(&e),
             AppEvent::Volume { .. }
             | AppEvent::MicMuted(_)
@@ -2272,6 +2280,11 @@ impl App {
         crate::screentime::watch::set_keep(self.cfg.current.screentime.keep.days());
         self.tray.set_visible(tray_visible(&self.cfg.current));
         let cfg = &self.cfg.current;
+        crate::magpie::monitor::configure(
+            cfg.magpie.enabled,
+            cfg.components.collapsed == config::CollapsedComponent::CodexQuota,
+            &self.tx,
+        );
         taskbar::sync(cfg, &self.dev, &self.tx);
         crate::switcher::sync(cfg, &self.dev);
         let new_order = panel_ids(cfg);
@@ -3239,8 +3252,13 @@ impl App {
                 Some(LRESULT(0))
             }
             WM_TIMER if wparam.0 == TIMER_TICK => {
+                let mut redraw = false;
                 if self.size == SizeClass::Expanded {
                     self.with_active(|p, ctx| p.on_tick(ctx));
+                    redraw = true;
+                }
+                redraw |= crate::magpie::monitor::tick(&self.tx);
+                if redraw {
                     self.redraw();
                 }
                 Some(LRESULT(0))
