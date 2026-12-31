@@ -260,7 +260,7 @@ struct View {
     tray: Vec<TrayApp>,
     /// The fixed search field, its return point and the sidebar's own scroll.
     search: Field,
-    search_return: Option<(usize, f32)>,
+    search_return: Option<SearchReturn>,
     nav_scroll: f32,
     /// A search result's row, until the light fades.
     highlight: Option<(usize, usize, Instant)>,
@@ -274,6 +274,15 @@ struct NumberEdit {
     row: usize,
     field: Field,
     original: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct SearchReturn {
+    page: usize,
+    scroll: f32,
+    notes: Option<usize>,
+    releases: Vec<Release>,
+    notes_h: f32,
 }
 
 /// Opens the Settings window, or brings it forward if it is already open.
@@ -911,6 +920,7 @@ impl Win {
             }
             Hit::SearchResult(hit) => {
                 self.view.open_search_hit(hit);
+                self.after_page_change(hit.page);
                 if hit.row.is_some() {
                     unsafe {
                         SetTimer(Some(self.hwnd), TIMER_HIGHLIGHT, 100, None);
@@ -928,19 +938,8 @@ impl Win {
             Hit::ResetTopOffset => self.write("island", "top_offset", &number_text(config::TOP_OFFSET_DEFAULT)),
             Hit::Nav(i) => {
                 self.view.leave_search();
-                self.view.close_notes();
-                self.view.page = i;
-                self.view.scroll = 0.0;
-                self.view.apps_said = None;
-                self.view.tray.clear();
-                self.look_at_tray();
-                if self.view.pages[i].rows.iter().any(|r| matches!(r.control, Control::AiAdd)) {
-                    // What was installed since is found too.
-                    apps::look_again();
-                    unsafe {
-                        SetTimer(Some(self.hwnd), TIMER_APPS, CHECK_MS, None);
-                    }
-                }
+                self.view.prepare_page(i);
+                self.after_page_change(i);
             }
             Hit::Toggle(t, k, on) => {
                 self.start_slide(t, k, on);
@@ -1122,6 +1121,17 @@ impl Win {
         tray::look(&mut v.tray, &self.dev, self.scale, !self.light, named)
     }
 
+    fn after_page_change(&mut self, page: usize) {
+        self.look_at_tray();
+        if self.view.pages[page].rows.iter().any(|row| matches!(row.control, Control::AiAdd)) {
+            // What was installed since is found too.
+            apps::look_again();
+            unsafe {
+                SetTimer(Some(self.hwnd), TIMER_APPS, CHECK_MS, None);
+            }
+        }
+    }
+
     fn write(&mut self, table: &str, key: &str, value: &str) {
         self.write_all(table, &[(key, value)]);
     }
@@ -1277,18 +1287,35 @@ impl View {
     fn search_changed(&mut self) {
         if self.search_active() {
             if self.search_return.is_none() {
-                self.search_return = Some((self.page, self.scroll));
+                self.search_return = Some(SearchReturn {
+                    page: self.page,
+                    scroll: self.scroll,
+                    notes: self.notes,
+                    releases: self.releases.clone(),
+                    notes_h: self.notes_h.get(),
+                });
                 self.notes = None;
                 self.releases.clear();
                 self.notes_h.set(0.0);
             }
             self.scroll = 0.0;
             self.highlight = None;
-        } else if let Some((page, scroll)) = self.search_return.take() {
-            self.page = page;
-            self.scroll = scroll;
+        } else if let Some(returned) = self.search_return.take() {
+            self.page = returned.page;
+            self.scroll = returned.scroll;
+            self.notes = returned.notes;
+            self.releases = returned.releases;
+            self.notes_h.set(returned.notes_h);
             self.highlight = None;
         }
+    }
+
+    fn prepare_page(&mut self, page: usize) {
+        self.close_notes();
+        self.page = page;
+        self.scroll = 0.0;
+        self.apps_said = None;
+        self.tray.clear();
     }
 
     fn leave_search(&mut self) {
@@ -1349,9 +1376,8 @@ impl View {
         self.search.text.clear();
         self.search.let_go();
         self.search_return = None;
-        self.notes = None;
-        self.page = hit.page;
-        self.scroll = 0.0;
+        self.prepare_page(hit.page);
+        self.highlight = None;
         if let Some(row) = hit.row {
             let heights = self.row_heights();
             let (ys, _) = stack(&heights, &cards(&self.pages[self.page].rows));
@@ -2367,7 +2393,8 @@ mod tests {
         v.scroll = 123.0;
         v.search.text = "Task Manager order".into();
         v.search_changed();
-        assert_eq!(v.search_return, Some((1, 123.0)));
+        let returned = v.search_return.as_ref().expect("return point");
+        assert_eq!((returned.page, returned.scroll), (1, 123.0));
         assert_eq!(v.scroll, 0.0);
         let hits = drawn("settings-search-results", &v);
         let hit = hits.iter().find_map(|(_, h)| match h {
@@ -2388,6 +2415,45 @@ mod tests {
         assert!(v.scroll > 0.0, "the matched row was below the first screen");
         let shown = drawn("settings-search-hit", &v);
         assert!(shown.iter().any(|(_, h)| matches!(h, Hit::Search)));
+    }
+
+    #[test]
+    fn clearing_search_restores_whats_new_and_its_scroll_position() {
+        let mut v = view("Data & about", Pointer::default());
+        let original_page = v.page;
+        v.releases = notes::releases();
+        v.notes = Some(1);
+        v.notes_h.set(640.0);
+        v.scroll = 287.0;
+        v.search.text = "music".into();
+        v.search_changed();
+        assert!(v.notes.is_none());
+        assert!(v.releases.is_empty());
+        v.search.text.clear();
+        v.search_changed();
+        assert_eq!(v.page, original_page);
+        assert_eq!(v.notes, Some(1));
+        assert_eq!(v.releases, notes::releases());
+        assert_eq!(v.notes_h.get(), 640.0);
+        assert_eq!(v.scroll, 287.0);
+    }
+
+    #[test]
+    fn opening_a_search_result_prepares_the_destination_like_sidebar_navigation() {
+        let mut v = view("Data & about", Pointer::default());
+        v.releases = notes::releases();
+        v.notes = Some(0);
+        v.apps_said = Some("old page message");
+        let page = v.pages.iter().position(|page| page.title == "AI").unwrap();
+        v.search.text = "Fetch website icons".into();
+        v.search_changed();
+        let hit = v.search_hits().into_iter().find(|hit| hit.page == page).unwrap();
+        v.open_search_hit(hit);
+        assert_eq!(v.page, page);
+        assert!(v.notes.is_none());
+        assert!(v.releases.is_empty());
+        assert!(v.apps_said.is_none());
+        assert!(v.tray.is_empty());
     }
 
     #[test]
