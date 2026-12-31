@@ -359,6 +359,21 @@ mod tests {
     }
 
     #[test]
+    fn a_collapsed_reset_keeps_other_tables_and_bom_text() {
+        let t = "\u{FEFF}theme = \"black\"\n\n[general]\nfollow = \"other\"\nlanguage = \"zh-CN\"\n\n[island]\nshape = \"floating\"\ntop_offset = 48\nclosed_opacity = 70\nsolid = true\n\n[music]\nshow_cover = false\nclock = true\n\n[taskbar]\nenabled = false\npreview = false\n";
+        let out = apply_changes(t, &crate::settings::model::reset_closed_changes());
+        let cfg = crate::config::parse(&out).unwrap();
+        assert_eq!(cfg.theme, "black");
+        assert_eq!(cfg.general.follow, crate::config::FollowMode::Other);
+        assert_eq!(cfg.island.top_offset, 48.0);
+        assert_eq!(cfg.island.shape, crate::config::Shape::Floating);
+        assert_eq!(cfg.music.show_cover, true);
+        assert!(!cfg.taskbar.enabled);
+        assert_eq!(cfg.island.closed_opacity, None);
+        assert!(out.contains("[taskbar]"));
+    }
+
+    #[test]
     fn pasted_line_breaks_and_control_bytes_round_trip_as_escapes() {
         assert_eq!(toml_string("a\r\nb\tc"), r#""a\r\nb\tc""#);
         assert_eq!(toml_string("café\u{0}\u{7f}"), r#""café\u0000\u007F""#);
