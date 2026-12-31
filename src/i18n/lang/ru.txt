@@ -875,3 +875,5 @@ Follows the theme until adjusted	Следует теме до изменения
 Show cover	Показывать обложку
 Show the album cover while music plays	Показывать обложку альбома во время воспроизведения
 Playing	Воспроизведение
+Restore collapsed settings	Восстановить настройки свёрнутого вида
+Reset only the closed island options	Сбросить только параметры свёрнутого острова

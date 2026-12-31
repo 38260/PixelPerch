@@ -875,3 +875,5 @@ Follows the theme until adjusted	Theo chủ đề cho đến khi điều chỉnh
 Show cover	Hiển thị bìa
 Show the album cover while music plays	Hiển thị bìa album khi phát nhạc
 Playing	Đang phát
+Restore collapsed settings	Khôi phục cài đặt thu gọn
+Reset only the closed island options	Chỉ đặt lại các tùy chọn đảo thu gọn

@@ -875,3 +875,5 @@ Follows the theme until adjusted	Sigue el tema hasta que se ajuste
 Show cover	Mostrar portada
 Show the album cover while music plays	Mostrar la portada del álbum mientras suena música
 Playing	Reproduciendo
+Restore collapsed settings	Restaurar ajustes contraídos
+Reset only the closed island options	Restablecer solo las opciones de la isla contraída

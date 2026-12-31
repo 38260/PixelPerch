@@ -875,3 +875,5 @@ Follows the theme until adjusted	Ayarlanana kadar temayı izler
 Show cover	Kapağı göster
 Show the album cover while music plays	Müzik çalarken albüm kapağını göster
 Playing	Çalıyor
+Restore collapsed settings	Daraltılmış ayarları geri yükle
+Reset only the closed island options	Yalnızca daraltılmış ada seçeneklerini sıfırla

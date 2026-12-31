@@ -876,3 +876,5 @@ Follows the theme until adjusted	עוקב אחר הערכת הנושא עד לש
 Show cover	הצג עטיפה
 Show the album cover while music plays	הצג את עטיפת האלבום בזמן השמעת מוזיקה
 Playing	מתנגן
+Restore collapsed settings	שחזר את הגדרות המצב המכווץ
+Reset only the closed island options	אפס רק את אפשרויות האי המכווץ

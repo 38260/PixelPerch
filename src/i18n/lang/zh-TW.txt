@@ -875,3 +875,5 @@ Follows the theme until adjusted	未調整前跟隨主題
 Show cover	顯示封面
 Show the album cover while music plays	音樂播放時顯示專輯封面
 Playing	播放中
+Restore collapsed settings	還原收起設定
+Reset only the closed island options	只重設收起靈動島的選項

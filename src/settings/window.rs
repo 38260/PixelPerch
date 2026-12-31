@@ -162,6 +162,7 @@ enum Hit {
     SearchResult(SearchHit),
     Number(usize),
     ResetTopOffset,
+    ResetClosed,
     Nav(usize),
     Toggle(&'static str, &'static str, bool),
     Choice(&'static str, &'static str, &'static str),
@@ -1003,6 +1004,7 @@ impl Win {
             Hit::ClosedScene(scene) => {
                 self.view.preview_scene = scene.min(3);
             }
+            Hit::ResetClosed => self.reset_closed(),
             Hit::Slider(i, track) => {
                 unsafe {
                     SetCapture(self.hwnd);
@@ -1133,6 +1135,27 @@ impl Win {
                 self.view.unsaved = Some(why_unsaved(&e));
             }
         }
+    }
+
+    fn write_changes(&mut self, changes: &[super::edit::Change]) {
+        match super::edit::save_changes(changes) {
+            Ok(c) => {
+                if crate::i18n::apply(&c.general.language) {
+                    self.retitle();
+                }
+                self.view.cfg = c;
+                self.view.unsaved = None;
+            }
+            Err(e) => {
+                log::debug(&format!("settings: {e}"));
+                self.view.unsaved = Some(why_unsaved(&e));
+            }
+        }
+    }
+
+    fn reset_closed(&mut self) {
+        let changes = super::model::reset_closed_changes();
+        self.write_changes(&changes);
     }
 }
 
@@ -1545,6 +1568,7 @@ impl View {
             Control::Choice { options, .. } => widgets::segments_width(p, &labels(options)),
             Control::Slider { key: "top_offset", .. } => SLIDER_W + 8.0 + widgets::button_w(p, tr("Default")) + 10.0 + VALUE_TEXT_W,
             Control::Slider { .. } => SLIDER_W + VALUE_W,
+            Control::ResetClosed => widgets::button_w(p, tr("Restore collapsed settings")),
             _ => 0.0,
         }
     }
@@ -1590,6 +1614,13 @@ impl View {
                 hits.extend(segs.into_iter().zip(options.iter()).map(|(s, (v, _))| (s, Hit::Choice(table, key, v))));
             }
             Control::Slider { .. } => self.draw_slider(p, right, cy, i, row, hits),
+            Control::ResetClosed => {
+                let label = tr("Restore collapsed settings");
+                let bw = widgets::button_w(p, label);
+                let r = RectF { x: right - bw, y: cy - 15.0, w: bw, h: 30.0 };
+                widgets::button(p, &self.ptr, r.x, r.y, label);
+                hits.push((r, Hit::ResetClosed));
+            }
             Control::Themes => self.draw_themes(p, r, hits),
             Control::Muted => {
                 let hint = tr("None. Use the bell-off button on a notification to mute its app.");
@@ -2415,6 +2446,16 @@ mod tests {
             let hits = drawn(&format!("settings-collapsed-preview-{scene}"), &v);
             assert!(hits.iter().any(|(_, hit)| matches!(hit, Hit::ClosedScene(i) if *i == scene)));
         }
+    }
+
+    #[test]
+    fn the_collapsed_group_offers_a_reset_button() {
+        let mut v = view("Appearance", Pointer::default());
+        let row = v.pages[v.page].rows.iter().position(|r| matches!(r.control, Control::ResetClosed)).expect("reset row");
+        v.open_search_hit(SearchHit { page: v.page, row: Some(row) });
+        let hits = drawn("settings-collapsed-reset", &v);
+        let (rect, _) = hits.iter().find(|(_, hit)| matches!(hit, Hit::ResetClosed)).expect("reset button");
+        assert!(rect.x >= 0.0 && rect.x + rect.w <= W);
     }
 
     #[test]

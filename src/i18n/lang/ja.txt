@@ -875,3 +875,5 @@ Follows the theme until adjusted	変更するまでテーマに従う
 Show cover	カバーを表示
 Show the album cover while music plays	音楽再生中にアルバムカバーを表示
 Playing	再生中
+Restore collapsed settings	折りたたみ設定を復元
+Reset only the closed island options	閉じた状態の設定だけをリセット

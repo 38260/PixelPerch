@@ -875,3 +875,5 @@ Follows the theme until adjusted	समायोजित होने तक �
 Show cover	कवर दिखाएँ
 Show the album cover while music plays	संगीत चलने पर एल्बम कवर दिखाएँ
 Playing	चल रहा है
+Restore collapsed settings	संकुचित सेटिंग्स बहाल करें
+Reset only the closed island options	केवल संकुचित आइलैंड के विकल्प रीसेट करें

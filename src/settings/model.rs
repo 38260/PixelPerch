@@ -59,6 +59,8 @@ pub enum Control {
     TrayIcons,
     /// A visual preview of the closed island's chosen state.
     ClosedPreview,
+    /// Put every closed-island option back to its default.
+    ResetClosed,
 }
 
 pub struct Row {
@@ -367,6 +369,7 @@ pub fn pages() -> Vec<Page> {
                     k!("Show the current line on the closed island while playing"),
                     toggle("music", "closed_lyrics", |c| c.music.closed_lyrics),
                 ),
+                row(k!("Restore collapsed settings"), k!("Reset only the closed island options"), Control::ResetClosed).apart(),
                 row(k!("Open width"), "", slider("island", "expanded_w", OPEN_WIDTH_MIN, 800.0, 10.0, "", |c| c.island.expanded_w)).apart(),
                 row(k!("Open height"), "", slider("island", "expanded_h", 200.0, 400.0, 10.0, "", |c| c.island.expanded_h)),
                 row(k!("Open corners"), "", slider("island", "radius_expanded", 12.0, 40.0, 1.0, "", |c| c.island.radius_expanded)),
@@ -796,6 +799,29 @@ pub fn slider_toml(v: f32, step: f32) -> String {
     if step >= 1.0 && v.fract() == 0.0 { format!("{}", v as i64) } else { format!("{v:.1}") }
 }
 
+/// The closed-island keys and their defaults. Other settings and comments
+/// stay as the user wrote them.
+pub fn reset_closed_changes() -> Vec<super::edit::Change<'static>> {
+    use super::edit::Change;
+    vec![
+        Change { table: "island", key: "idle", value: Some("\"clock\"") },
+        Change { table: "island", key: "clock_date", value: Some("\"day\"") },
+        Change { table: "island", key: "countdown_replaces_date", value: Some("true") },
+        Change { table: "island", key: "unread_display", value: Some("\"icon_count\"") },
+        Change { table: "island", key: "collapsed_w", value: Some("200") },
+        Change { table: "island", key: "collapsed_h", value: Some("34") },
+        Change { table: "island", key: "radius_collapsed", value: Some("17") },
+        Change { table: "island", key: "solid", value: Some("false") },
+        Change { table: "island", key: "closed_opacity", value: None },
+        Change { table: "island", key: "music_line", value: Some("false") },
+        Change { table: "island", key: "music_title", value: Some("false") },
+        Change { table: "island", key: "clock_size", value: Some("100") },
+        Change { table: "music", key: "show_cover", value: Some("true") },
+        Change { table: "music", key: "clock", value: Some("false") },
+        Change { table: "music", key: "closed_lyrics", value: Some("false") },
+    ]
+}
+
 /// The choices of `general.language`: its value and what the chip says,
 /// following Windows first. Each language's name is in its own words.
 pub fn languages() -> Vec<(&'static str, &'static str)> {
@@ -866,6 +892,30 @@ mod tests {
     }
 
     #[test]
+    fn restoring_collapsed_settings_leaves_everything_else_alone() {
+        let text = "theme = \"black\"\n[island]\nidle = \"hidden\"\nclock_date = \"none\"\ncountdown_replaces_date = false\nunread_display = \"off\"\ncollapsed_w = 260\ncollapsed_h = 40\nradius_collapsed = 8\nsolid = true\nclosed_opacity = 60\nmusic_line = true\nmusic_title = true\nclock_size = 140\nexpanded_w = 700\nopacity = 70\n[music]\nshow_cover = false\nclock = true\nclosed_lyrics = true\nlyrics = true\npin_closed_lyrics = true\n";
+        let out = crate::settings::edit::apply_changes(text, &reset_closed_changes());
+        let cfg = crate::config::parse(&out).unwrap();
+        assert_eq!(cfg.theme, "black");
+        assert_eq!(cfg.island.expanded_w, 700.0);
+        assert_eq!(cfg.island.opacity, Some(70.0));
+        assert!(cfg.music.lyrics && cfg.music.pin_closed_lyrics);
+        assert_eq!(cfg.island.idle, crate::config::Idle::Clock);
+        assert_eq!(cfg.island.clock_date, crate::config::ClockDate::Day);
+        assert!(cfg.island.countdown_replaces_date);
+        assert_eq!(cfg.island.unread_display, crate::config::UnreadDisplay::IconCount);
+        assert_eq!((cfg.island.collapsed_w, cfg.island.collapsed_h), (200.0, 34.0));
+        assert_eq!(cfg.island.radius_collapsed, 17.0);
+        assert!(!cfg.island.solid);
+        assert_eq!(cfg.island.closed_opacity, None);
+        assert!(!cfg.island.music_line && !cfg.island.music_title);
+        assert_eq!(cfg.island.clock_size, 100.0);
+        assert!(cfg.music.show_cover);
+        assert!(!cfg.music.clock && !cfg.music.closed_lyrics);
+        assert!(!out.contains("closed_opacity"));
+    }
+
+    #[test]
     fn taskbar_page_edits_the_taskbar_section() {
         let page = pages().into_iter().find(|p| p.title == "Taskbar").expect("Taskbar page");
         let keys: Vec<&str> = page
@@ -914,7 +964,7 @@ mod tests {
         assert_eq!(cards_of("General"), [0..3, 3..4, 4..10, 10..11]);
         // The preview and theme cards stand alone; collapsed content,
         // collapsed appearance, playing options and open geometry follow.
-        assert_eq!(cards_of("Appearance"), [0..1, 1..5, 5..6, 6..10, 10..16, 16..21, 21..24]);
+        assert_eq!(cards_of("Appearance"), [0..1, 1..5, 5..6, 6..10, 10..16, 16..21, 21..22, 22..25]);
         let behaviour = cards_of("Behaviour");
         assert_eq!((behaviour.len(), behaviour[0].clone()), (1, 0..5));
         assert_eq!(cards_of("Data & about"), [0..1, 1..2, 2..3]);

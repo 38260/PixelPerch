@@ -61,6 +61,58 @@ pub fn set_value(text: &str, table: &str, key: &str, value: &str) -> String {
     out
 }
 
+/// One setting edit. `None` removes an override so its default applies.
+#[derive(Clone, Copy, Debug)]
+pub struct Change<'a> {
+    pub table: &'a str,
+    pub key: &'a str,
+    pub value: Option<&'a str>,
+}
+
+/// Removes `key` from `[table]`, leaving every other line in place.
+pub fn remove_value(text: &str, table: &str, key: &str) -> String {
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let is_header = |l: &str| l.trim_start().starts_with('[') && l.contains(']');
+    let start = if table.is_empty() {
+        Some(0)
+    } else {
+        lines.iter().position(|l| {
+            let head = l.split('#').next().unwrap_or("").trim();
+            head.strip_prefix('[').and_then(|s| s.strip_suffix(']')).is_some_and(|s| name(s) == table)
+        }).map(|i| i + 1)
+    };
+    let Some(start) = start else { return text.to_string() };
+    let mut end = start;
+    let mut found = None;
+    while end < lines.len() && !is_header(&lines[end]) {
+        if let Some(k) = key_of(&lines[end]) {
+            if k == key {
+                found = Some(end);
+                break;
+            }
+            end = value_end(&lines, end);
+        }
+        end += 1;
+    }
+    let Some(i) = found else { return text.to_string() };
+    let last = value_end(&lines, i);
+    lines.drain(i..=last);
+    let mut out = lines.join(nl);
+    if !out.is_empty() {
+        out.push_str(nl);
+    }
+    out
+}
+
+/// Applies edits in order to text, without touching disk.
+pub fn apply_changes(text: &str, changes: &[Change]) -> String {
+    changes.iter().fold(text.to_string(), |text, change| match change.value {
+        Some(value) => set_value(&text, change.table, change.key, value),
+        None => remove_value(&text, change.table, change.key),
+    })
+}
+
 // Settings writes simple names, which TOML also allows in quotes.
 fn name(s: &str) -> &str {
     let s = s.trim();
@@ -133,6 +185,12 @@ pub fn save_key(table: &str, key: &str, value: &str) -> Result<crate::config::Co
 
 /// Sets several keys of one table at once.
 pub fn save_keys(table: &str, keys: &[(&str, &str)]) -> Result<crate::config::Config, SaveError> {
+    let changes: Vec<Change> = keys.iter().map(|(key, value)| Change { table, key, value: Some(value) }).collect();
+    save_changes(&changes)
+}
+
+/// Applies changes across tables in one validated write.
+pub fn save_changes(changes: &[Change]) -> Result<crate::config::Config, SaveError> {
     let path = crate::config::config_path();
     let old = match std::fs::read_to_string(&path) {
         Ok(t) => t,
@@ -140,8 +198,8 @@ pub fn save_keys(table: &str, keys: &[(&str, &str)]) -> Result<crate::config::Co
         // Locked or damaged: writing now would lose every other setting.
         Err(e) => return Err(SaveError::Disk(format!("can't read the settings: {e}"))),
     };
-    let new = keys.iter().fold(old, |text, (key, value)| set_value(&text, table, key, value));
-    let cfg = crate::config::parse(&new).map_err(|e| SaveError::Refused(format!("refused {table} {keys:?}: {e}")))?;
+    let new = apply_changes(&old, changes);
+    let cfg = crate::config::parse(&new).map_err(|e| SaveError::Refused(format!("refused {changes:?}: {e}")))?;
     let tmp = path.with_extension("toml.tmp");
     std::fs::write(&tmp, &new).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| SaveError::Disk(format!("save failed: {e}")))?;
     Ok(cfg)
@@ -272,6 +330,32 @@ mod tests {
     fn nested_array_rows_are_not_table_headers() {
         let t = "[a]\nrows = [\n  [1, 2],\n  [3, 4],\n]\nx = 2\n[b]\nx = 7\n";
         assert_eq!(set_value(t, "a", "x", "5"), t.replacen("x = 2", "x = 5", 1));
+    }
+
+    #[test]
+    fn removing_an_override_leaves_other_settings_and_comments() {
+        let t = "# mine\n[island]\n# keep\nclosed_opacity = 60\nwidth = 200\n[music]\nshow_cover = false\n";
+        let out = remove_value(t, "island", "closed_opacity");
+        assert_eq!(out, "# mine\n[island]\n# keep\nwidth = 200\n[music]\nshow_cover = false\n");
+        assert_eq!(remove_value(&out, "island", "missing"), out);
+    }
+
+    #[test]
+    fn changes_across_tables_apply_before_one_parse() {
+        let t = "[island]\nclosed_opacity = 60\nidle = \"hidden\"\n[music]\nshow_cover = false\nclock = true\ntint = false\n";
+        let changes = [
+            Change { table: "island", key: "idle", value: Some("\"clock\"") },
+            Change { table: "island", key: "closed_opacity", value: None },
+            Change { table: "music", key: "show_cover", value: Some("true") },
+            Change { table: "music", key: "clock", value: Some("false") },
+        ];
+        let out = apply_changes(t, &changes);
+        assert!(crate::config::parse(&out).is_ok());
+        assert!(!out.contains("closed_opacity"));
+        assert!(out.contains("idle = \"clock\""));
+        assert!(out.contains("show_cover = true"));
+        assert!(out.contains("clock = false"));
+        assert!(out.contains("tint = false"));
     }
 
     #[test]

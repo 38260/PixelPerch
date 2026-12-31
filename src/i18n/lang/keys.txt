@@ -539,10 +539,12 @@ Remove
 Remove PixelPerch
 Remove PixelPerch from this PC?
 Removing. Windows may ask for your permission…
+Reset only the closed island options
 Rest the pointer on the island at the top of the screen to open it. It starts with Windows; that and everything else is in its Settings.
 Restart
 Restore
 Restore and restart
+Restore collapsed settings
 Right
 Right-click an app to pin it here
 Rose

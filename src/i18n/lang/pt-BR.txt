@@ -875,3 +875,5 @@ Follows the theme until adjusted	Segue o tema até ser ajustada
 Show cover	Mostrar capa
 Show the album cover while music plays	Mostrar a capa do álbum enquanto a música toca
 Playing	Tocando
+Restore collapsed settings	Restaurar configurações recolhidas
+Reset only the closed island options	Redefinir apenas as opções da ilha recolhida

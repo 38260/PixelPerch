@@ -875,3 +875,5 @@ Follows the theme until adjusted	Folgt dem Design, bis sie angepasst wird
 Show cover	Cover anzeigen
 Show the album cover while music plays	Albumcover während der Wiedergabe anzeigen
 Playing	Wiedergabe
+Restore collapsed settings	Eingeklappte Einstellungen wiederherstellen
+Reset only the closed island options	Nur die Optionen der geschlossenen Insel zurücksetzen

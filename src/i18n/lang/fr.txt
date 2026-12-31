@@ -875,3 +875,5 @@ Follows the theme until adjusted	Suit le thème jusqu’à modification
 Show cover	Afficher la pochette
 Show the album cover while music plays	Afficher la pochette de l’album pendant la lecture
 Playing	Lecture
+Restore collapsed settings	Rétablir les réglages repliés
+Reset only the closed island options	Réinitialiser uniquement les options de l’îlot replié

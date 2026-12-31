@@ -875,3 +875,5 @@ Follows the theme until adjusted	조정하기 전까지 테마 따르기
 Show cover	표지 표시
 Show the album cover while music plays	음악 재생 중 앨범 표지 표시
 Playing	재생 중
+Restore collapsed settings	접힌 상태 설정 복원
+Reset only the closed island options	접힌 아일랜드 옵션만 초기화
