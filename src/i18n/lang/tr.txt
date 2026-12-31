@@ -924,3 +924,7 @@ Click to show again	Yeniden göstermek için tıklayın
 Hidden assistants	Gizli asistanlar
 AI tab name	Yapay zeka sekmesi adı
 Shown under the AI tab icon. Leave empty for the default.	Yapay zeka sekmesi simgesinin altında gösterilir. Varsayılan ad için boş bırakın.
+Dark	Koyu
+Follow system	Sistemi izle
+Window theme	Pencere teması
+Dark, light or follow Windows	Koyu, açık veya Windows'u izle

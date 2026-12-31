@@ -925,3 +925,7 @@ Click to show again	לחצו כדי להציג שוב
 Hidden assistants	עוזרים מוסתרים
 AI tab name	שם לשונית ה-AI
 Shown under the AI tab icon. Leave empty for the default.	מוצג מתחת לסמל לשונית ה-AI. השאר ריק לשם ברירת המחדל.
+Dark	כהה
+Follow system	לפי המערכת
+Window theme	ערכת נושא לחלון
+Dark, light or follow Windows	כהה, בהיר או לפי Windows

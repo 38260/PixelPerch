@@ -180,6 +180,10 @@ takes its colour from your desktop picture and changes with it. **Windows accent
 colour** uses the one you picked in Windows, and **Opacity** sets how much of
 what is behind shows through the island and the dock.
 
+**Window theme**: **Settings, Appearance** also offers **Dark**, **Light**, and
+**Follow system** for the Settings window itself. Without a saved choice it
+keeps following the island theme. **Follow system** follows Windows' app mode.
+
 **When nothing is playing**, the closed island can show a clock, a thin line, an
 empty pill, or nothing at all until you point at it (**Hidden**, good for OLED
 screens). That is in **Settings** too.

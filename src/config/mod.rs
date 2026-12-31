@@ -146,6 +146,24 @@ pub enum SortBy {
     Memory,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WindowTheme {
+    Dark,
+    Light,
+    System,
+}
+
+impl WindowTheme {
+    pub fn is_light(self, system_light: bool) -> bool {
+        match self {
+            WindowTheme::Dark => false,
+            WindowTheme::Light => true,
+            WindowTheme::System => system_light,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct General {
@@ -164,13 +182,16 @@ pub struct General {
     /// Themes that don't choose an accent of their own use Windows' accent
     /// colour, and follow it when it changes. Off: the usual cyan.
     pub windows_accent: bool,
+    /// The Settings window's appearance. Missing keeps the old behavior of
+    /// following the island theme; an explicit choice overrides it.
+    pub window_theme: Option<WindowTheme>,
     /// Whose Alt+Tab shows (`switcher`).
     pub alt_tab: Opens,
 }
 
 impl Default for General {
     fn default() -> Self {
-        Self { start_with_windows: true, updates: true, show_tray_icon: true, follow: FollowMode::Follow, fixed_monitor: None, language: crate::i18n::SYSTEM.to_string(), windows_accent: false, alt_tab: Opens::Windows }
+        Self { start_with_windows: true, updates: true, show_tray_icon: true, follow: FollowMode::Follow, fixed_monitor: None, language: crate::i18n::SYSTEM.to_string(), windows_accent: false, window_theme: None, alt_tab: Opens::Windows }
     }
 }
 
@@ -316,6 +337,12 @@ impl Theme {
     /// How solid it is, in percent.
     pub fn opacity(&self) -> f32 {
         (f32::from(self.tint.3) / 2.55).round()
+    }
+
+    /// Whether this theme uses dark ink, as the light built-in theme does.
+    pub fn is_light(&self) -> bool {
+        let Rgba(r, g, b, _) = self.text;
+        u32::from(r) * 3 + u32::from(g) * 6 + u32::from(b) < 1280
     }
 
     /// The same colours, `percent` solid: all of it is one plain colour, less
@@ -1225,6 +1252,49 @@ impl Config {
             // `add_builtin_themes` always inserts "glass", so this cannot fail.
             .expect("built-in glass theme is always present")
     }
+
+    /// The value the Settings window's theme selector should show. When no
+    /// explicit choice was saved, keep following the island theme as before.
+    pub fn window_theme_key(&self) -> &'static str {
+        match self.general.window_theme {
+            Some(WindowTheme::Dark) => "dark",
+            Some(WindowTheme::Light) => "light",
+            Some(WindowTheme::System) => "system",
+            None if self.active_theme().is_light() => "light",
+            None => "dark",
+        }
+    }
+
+    /// Whether the Settings window should use its light appearance.
+    pub fn window_light(&self) -> bool {
+        match self.general.window_theme {
+            Some(WindowTheme::Dark) => false,
+            Some(WindowTheme::Light) => true,
+            Some(WindowTheme::System) => system_light(),
+            None => self.active_theme().is_light(),
+        }
+    }
+}
+
+/// Windows' "Choose your mode" setting for apps, used by `window_theme = "system"`.
+pub fn system_light() -> bool {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    use windows::core::w;
+    let mut value = 0u32;
+    let mut len = std::mem::size_of::<u32>() as u32;
+    let ok = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            w!("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut value as *mut u32).cast()),
+            Some(&mut len),
+        )
+    }
+    .is_ok();
+    ok && value != 0
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1302,6 +1372,31 @@ mod tests {
         assert_eq!(parse("[island]\nopacity = 100").unwrap().active_theme().backdrop, Backdrop::Solid);
         // Never so little that the words can't be read.
         assert_eq!(parse("[island]\nopacity = 0").unwrap().active_theme().opacity(), OPACITY_MIN);
+    }
+
+    #[test]
+    fn window_theme_choices_keep_the_old_default_and_support_light_and_system() {
+        let default = Config::default();
+        assert_eq!(default.window_theme_key(), "dark");
+        assert!(!default.window_light());
+
+        let island_light = parse("theme = \"light\"").unwrap();
+        assert_eq!(island_light.window_theme_key(), "light");
+        assert!(island_light.window_light());
+
+        let dark = parse("theme = \"light\"\n[general]\nwindow_theme = \"dark\"").unwrap();
+        assert_eq!(dark.window_theme_key(), "dark");
+        assert!(!dark.window_light());
+
+        let light = parse("[general]\nwindow_theme = \"light\"").unwrap();
+        assert_eq!(light.window_theme_key(), "light");
+        assert!(light.window_light());
+
+        let system = parse("[general]\nwindow_theme = \"system\"").unwrap();
+        assert_eq!(system.window_theme_key(), "system");
+        assert_eq!(system.window_light(), WindowTheme::System.is_light(system_light()));
+        assert!(!WindowTheme::System.is_light(false));
+        assert!(WindowTheme::System.is_light(true));
     }
 
     #[test]

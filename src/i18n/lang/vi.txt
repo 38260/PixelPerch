@@ -924,3 +924,7 @@ Click to show again	Nhấn để hiển thị lại
 Hidden assistants	Trợ lý đã ẩn
 AI tab name	Tên thẻ AI
 Shown under the AI tab icon. Leave empty for the default.	Hiển thị dưới biểu tượng thẻ AI. Để trống để dùng tên mặc định.
+Dark	Tối
+Follow system	Theo hệ thống
+Window theme	Giao diện cửa sổ
+Dark, light or follow Windows	Tối, sáng hoặc theo Windows

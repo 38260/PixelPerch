@@ -909,10 +909,10 @@ impl Win {
     }
 
     fn redraw(&mut self) {
-        // A theme with dark words is a light one, and the window follows it.
+        // The window can follow the island theme, an explicit choice, or Windows.
         let active = self.view.cfg.active_theme();
         let accent = active.accent;
-        let light = is_light_theme(active);
+        let light = self.view.cfg.window_light();
         if light != self.light {
             self.light = light;
             glass(self.hwnd, light);
@@ -2509,11 +2509,6 @@ fn theme_name(name: &str) -> String {
 fn capitalise(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
-}
-
-fn is_light_theme(t: &Theme) -> bool {
-    let Rgba(r, g, b, _) = t.text;
-    u32::from(r) * 3 + u32::from(g) * 6 + u32::from(b) < 1280
 }
 
 fn read_config() -> Config {

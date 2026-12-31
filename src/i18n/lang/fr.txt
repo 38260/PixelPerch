@@ -924,3 +924,7 @@ Click to show again	Cliquer pour réafficher
 Hidden assistants	Assistants masqués
 AI tab name	Nom de l’onglet IA
 Shown under the AI tab icon. Leave empty for the default.	Affiché sous l’icône de l’onglet IA. Laissez vide pour le nom par défaut.
+Dark	Sombre
+Follow system	Suivre le système
+Window theme	Thème de la fenêtre
+Dark, light or follow Windows	Sombre, clair ou suivre Windows

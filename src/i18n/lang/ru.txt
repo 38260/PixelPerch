@@ -924,3 +924,7 @@ Click to show again	Нажмите, чтобы снова показать
 Hidden assistants	Скрытые помощники
 AI tab name	Название вкладки ИИ
 Shown under the AI tab icon. Leave empty for the default.	Показывается под значком вкладки ИИ. Оставьте пустым для названия по умолчанию.
+Dark	Тёмная
+Follow system	Как в системе
+Window theme	Тема окна
+Dark, light or follow Windows	Тёмная, светлая или как в Windows

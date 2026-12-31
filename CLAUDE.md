@@ -142,6 +142,9 @@ not at the screen top.
 `closed.rs` decides the closed island's compact indicators and clock fit.
 `[island] countdown_replaces_date` defaults true, `[music] show_cover` defaults
 true, and `[island] unread_display` is `icon_count`, `icon` or `off`.
+`[general] window_theme` is optional: `dark`, `light`, or `system` for the
+Settings window. Absent keeps the window following the island theme, and
+`system` follows Windows' app mode and refreshes when its colours change.
 `[island] closed_opacity` is an optional closed-only override that follows the
 theme when absent and is ignored by solid closed backgrounds. Settings,
 Appearance shows a shared four-scene preview and a Restore collapsed settings

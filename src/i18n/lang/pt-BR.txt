@@ -924,3 +924,7 @@ Click to show again	Clique para mostrar novamente
 Hidden assistants	Assistentes ocultos
 AI tab name	Nome da aba de IA
 Shown under the AI tab icon. Leave empty for the default.	Exibido sob o ícone da aba de IA. Deixe vazio para usar o nome padrão.
+Dark	Escuro
+Follow system	Seguir o sistema
+Window theme	Tema da janela
+Dark, light or follow Windows	Escuro, claro ou seguir o Windows

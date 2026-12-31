@@ -924,3 +924,7 @@ Click to show again	फिर से दिखाने के लिए क्�
 Hidden assistants	छिपे हुए सहायक
 AI tab name	AI टैब का नाम
 Shown under the AI tab icon. Leave empty for the default.	AI टैब आइकन के नीचे दिखाया जाता है। डिफ़ॉल्ट नाम के लिए खाली छोड़ें।
+Dark	गहरा
+Follow system	सिस्टम का अनुसरण करें
+Window theme	विंडो थीम
+Dark, light or follow Windows	गहरा, हल्का या Windows का अनुसरण

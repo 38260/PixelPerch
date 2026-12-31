@@ -157,6 +157,8 @@ Ctrl+Space
 Cut
 DISK
 Daily
+Dark
+Dark, light or follow Windows
 Data & about
 Data folder
 Data usage
@@ -217,6 +219,7 @@ Folder with 1 item
 Folder with 10,000 items or more
 Folder with {} items
 Follow mouse
+Follow system
 Follows the theme until adjusted
 Fonts
 For the weather in the Widgets tab
@@ -833,6 +836,7 @@ Wi-Fi is off
 Wi-Fi or cable; a click shows how fast it is
 Wider while music plays, with the title and artist beside the cover
 Widgets
+Window theme
 Windows
 Windows Security
 Windows Update

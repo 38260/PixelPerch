@@ -264,6 +264,16 @@ pub fn pages() -> Vec<Page> {
             rows: vec![
                 row(k!("Theme"), k!("Colours of the island"), Control::Themes),
                 row(
+                    k!("Window theme"),
+                    k!("Dark, light or follow Windows"),
+                    Control::Choice {
+                        table: "general",
+                        key: "window_theme",
+                        options: &[("dark", k!("Dark")), ("light", k!("Light")), ("system", k!("Follow system"))],
+                        get: |c| c.window_theme_key(),
+                    },
+                ),
+                row(
                     k!("Windows accent colour"),
                     k!("Themes without an accent of their own use it, and follow when it changes"),
                     toggle("general", "windows_accent", |c| c.general.windows_accent),
@@ -906,6 +916,12 @@ mod tests {
                 if key == "desktop_line" {
                     continue;
                 }
+                if key == "window_theme" {
+                    let parsed = parsed.unwrap();
+                    assert_eq!(parsed.general.window_theme, Some(crate::config::WindowTheme::Dark));
+                    assert_eq!(parsed.window_light(), c.window_light());
+                    continue;
+                }
                 assert_eq!(parsed.unwrap(), c, "{table}.{key} default must round-trip");
             }
         }
@@ -984,6 +1000,24 @@ mod tests {
     }
 
     #[test]
+    fn appearance_offers_dark_light_and_system_window_themes() {
+        let page = pages().into_iter().find(|page| page.title == "Appearance").expect("Appearance page");
+        let row = page
+            .rows
+            .into_iter()
+            .find(|row| matches!(row.control, Control::Choice { table: "general", key: "window_theme", .. }))
+            .expect("window theme row");
+        let Control::Choice { options, get, .. } = row.control else { unreachable!() };
+        assert_eq!(options.iter().map(|(key, _)| *key).collect::<Vec<_>>(), ["dark", "light", "system"]);
+        let default = Config::default();
+        assert_eq!(get(&default), "dark");
+        let light = crate::config::parse("[general]\nwindow_theme = \"light\"").unwrap();
+        assert_eq!(get(&light), "light");
+        let system = crate::config::parse("[general]\nwindow_theme = \"system\"").unwrap();
+        assert_eq!(get(&system), "system");
+    }
+
+    #[test]
     fn panels_switch_back_on_in_their_usual_place() {
         let cur = ["music", "clipboard"].map(String::from);
         assert_eq!(toggle_panel(&cur, "taskmgr", true), ["music", "taskmgr", "clipboard"]);
@@ -1001,7 +1035,7 @@ mod tests {
         // The preview, component and theme cards stand alone; collapsed
         // content, collapsed appearance, playing options and open geometry
         // follow.
-        assert_eq!(cards_of("Appearance"), [0..1, 1..5, 5..6, 6..10, 10..11, 11..17, 17..22, 22..23, 23..26]);
+        assert_eq!(cards_of("Appearance"), [0..1, 1..6, 6..7, 7..11, 11..12, 12..18, 18..23, 23..24, 24..27]);
         let behaviour = cards_of("Behaviour");
         assert_eq!((behaviour.len(), behaviour[0].clone()), (1, 0..5));
         assert_eq!(cards_of("Data & about"), [0..1, 1..2, 2..3]);

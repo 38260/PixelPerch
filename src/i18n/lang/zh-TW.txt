@@ -924,3 +924,7 @@ Click to show again	點擊重新顯示
 Hidden assistants	已隱藏的助手
 AI tab name	AI 分頁名稱
 Shown under the AI tab icon. Leave empty for the default.	顯示在 AI 分頁圖示下方，留空則使用預設名稱。
+Dark	深色
+Follow system	跟隨系統
+Window theme	視窗主題
+Dark, light or follow Windows	深色、淺色或跟隨 Windows

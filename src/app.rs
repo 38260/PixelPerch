@@ -2777,6 +2777,7 @@ impl App {
                 self.set_island_theme();
                 // The colours changed (the accent too): look again in a moment.
                 if colours_changed(lparam) {
+                    crate::settings::window::reread();
                     if self.cfg.current.general.windows_accent {
                         unsafe {
                             SetTimer(Some(self.hwnd()), TIMER_ACCENT, ACCENT_WAIT_MS, None);
