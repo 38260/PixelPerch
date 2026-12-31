@@ -672,9 +672,10 @@ fn closed_countdown(enabled: bool, countdown: Option<String>) -> Option<String> 
     enabled.then_some(countdown).flatten()
 }
 
-fn shows_codex_component(cfg: &Config, size: SizeClass, live: bool) -> bool {
+fn shows_codex_component(cfg: &Config, size: SizeClass, live: bool, presence: Presence) -> bool {
     cfg.components.collapsed == CollapsedComponent::CodexQuota
         && !live
+        && presence != Presence::FullscreenClock
         && matches!(size, SizeClass::Idle | SizeClass::Collapsed)
 }
 
@@ -682,9 +683,10 @@ fn shows_codex_countdown(
     cfg: &Config,
     size: SizeClass,
     live: bool,
+    presence: Presence,
     state: &crate::magpie::monitor::QuotaState,
 ) -> bool {
-    shows_codex_component(cfg, size, live)
+    shows_codex_component(cfg, size, live, presence)
         && matches!(state, crate::magpie::monitor::QuotaState::Ready(_))
 }
 
@@ -1534,7 +1536,7 @@ impl App {
         let panels = &mut self.panels;
         let indicators = closed_indicators(panels, &self.cfg.current);
         let countdown = closed_countdown(self.cfg.current.island.countdown_replaces_date, panels.iter().find_map(|p| p.countdown()));
-        let codex_component = shows_codex_component(&self.cfg.current, size, live.is_some());
+        let codex_component = shows_codex_component(&self.cfg.current, size, live.is_some(), self.presence);
         let mut hits = Vec::new();
         let mut shapes = Vec::new();
         let mut cursor = None;
@@ -1775,7 +1777,7 @@ impl App {
     fn shows_clock(&self) -> bool {
         let live = self.panels.iter().any(|p| p.live().is_some());
         self.size == SizeClass::Idle
-            || shows_codex_countdown(&self.cfg.current, self.size, live, &crate::magpie::monitor::view().state)
+            || shows_codex_countdown(&self.cfg.current, self.size, live, self.presence, &crate::magpie::monitor::view().state)
             || (matches!(self.size, SizeClass::Collapsed | SizeClass::Music) && live && matches!(live_middle(self.size, self.cfg.current.music.clock), LiveMiddle::Clock | LiveMiddle::TitleAndClock))
     }
 
@@ -3674,14 +3676,15 @@ mod tests {
     #[test]
     fn the_codex_component_replaces_idle_content_only_while_nothing_plays() {
         let mut cfg = Config::default();
-        assert!(!shows_codex_component(&cfg, SizeClass::Idle, false));
+        assert!(!shows_codex_component(&cfg, SizeClass::Idle, false, Presence::Normal));
         cfg.components.collapsed = CollapsedComponent::CodexQuota;
-        assert!(shows_codex_component(&cfg, SizeClass::Idle, false));
-        assert!(shows_codex_component(&cfg, SizeClass::Collapsed, false));
-        assert!(!shows_codex_component(&cfg, SizeClass::Idle, true));
-        assert!(!shows_codex_component(&cfg, SizeClass::Music, false));
-        assert!(!shows_codex_component(&cfg, SizeClass::Slim, false));
-        assert!(!shows_codex_component(&cfg, SizeClass::Expanded, false));
+        assert!(shows_codex_component(&cfg, SizeClass::Idle, false, Presence::Normal));
+        assert!(shows_codex_component(&cfg, SizeClass::Collapsed, false, Presence::Normal));
+        assert!(!shows_codex_component(&cfg, SizeClass::Idle, true, Presence::Normal));
+        assert!(!shows_codex_component(&cfg, SizeClass::Music, false, Presence::Normal));
+        assert!(!shows_codex_component(&cfg, SizeClass::Slim, false, Presence::Normal));
+        assert!(!shows_codex_component(&cfg, SizeClass::Expanded, false, Presence::Normal));
+        assert!(!shows_codex_component(&cfg, SizeClass::Idle, false, Presence::FullscreenClock));
     }
 
     #[test]
@@ -3695,10 +3698,23 @@ mod tests {
             resets_at: chrono::Utc::now() + chrono::Duration::hours(1),
             read_at: None,
         });
-        assert!(shows_codex_countdown(&cfg, size, false, &ready));
-        assert!(!shows_codex_countdown(&cfg, SizeClass::Music, false, &ready));
-        assert!(!shows_codex_countdown(&cfg, size, false, &crate::magpie::monitor::QuotaState::Loading));
-        assert!(!shows_codex_countdown(&cfg, size, true, &ready));
+        assert!(shows_codex_countdown(&cfg, size, false, Presence::Normal, &ready));
+        assert!(!shows_codex_countdown(&cfg, SizeClass::Music, false, Presence::Normal, &ready));
+        assert!(!shows_codex_countdown(&cfg, size, false, Presence::Normal, &crate::magpie::monitor::QuotaState::Loading));
+        assert!(!shows_codex_countdown(&cfg, size, true, Presence::Normal, &ready));
+        assert!(!shows_codex_countdown(&cfg, size, false, Presence::FullscreenClock, &ready));
+    }
+
+    #[test]
+    fn fullscreen_clock_is_not_replaced_by_the_codex_component() {
+        let mut cfg = Config::default();
+        cfg.island.fullscreen_clock = true;
+        cfg.components.collapsed = CollapsedComponent::CodexQuota;
+        let state = presence(true, false, &cfg.island);
+        let size = rest_size_for(state, false, cfg.island.idle, false, false, false);
+        assert_eq!(state, Presence::FullscreenClock);
+        assert_eq!(size, SizeClass::Idle);
+        assert!(!shows_codex_component(&cfg, size, false, state));
     }
 
     #[test]
