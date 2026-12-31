@@ -107,7 +107,11 @@ fn automatic_due(
             |until| now >= until,
         ),
         QuotaState::Error(_) => last_request.is_none_or(|last| now.saturating_duration_since(last) >= retry_delay(failures)),
-        QuotaState::Loading | QuotaState::Disabled => false,
+        // Enabled but not yet active starts in Disabled. The first activation
+        // must still be allowed to start a request; `refresh` itself refuses
+        // requests while the integration is actually disabled.
+        QuotaState::Disabled => true,
+        QuotaState::Loading => false,
     }
 }
 
@@ -416,6 +420,20 @@ mod tests {
             &monitor.state,
             monitor.failures,
         ));
+    }
+
+    #[test]
+    fn the_first_activation_is_due_even_though_the_monitor_starts_disabled() {
+        let now = Instant::now();
+        assert!(automatic_due(None, None, now, &QuotaState::Disabled, 0));
+        assert!(automatic_due(
+            Some(now),
+            None,
+            now + Duration::from_secs(1),
+            &QuotaState::Disabled,
+            0
+        ));
+        assert!(!automatic_due(None, None, now, &QuotaState::Loading, 0));
     }
 
     #[test]
