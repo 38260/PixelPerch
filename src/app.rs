@@ -2322,6 +2322,11 @@ impl App {
             let mut ctx = Ctx { cfg: &self.cfg.current, tx: &self.tx, hwnd, dev: &self.dev };
             p.on_event(&AppEvent::ConfigChanged, &mut ctx);
         }
+        if !(self.cfg.current.notifications.enabled && self.cfg.current.popups.notifications)
+            && self.popups.remove_notifications(Self::now_ms())
+        {
+            self.show_current_popup();
+        }
         self.presence = self.compute_presence();
         if self.size != SizeClass::Expanded && !self.size.is_popup() {
             self.size = self.rest_size();

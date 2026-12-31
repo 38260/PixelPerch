@@ -196,6 +196,20 @@ impl PopupQueue {
         self.showing.as_ref().map(|(_, d)| *d)
     }
 
+    /// Drops notification banners after their setting is turned off. A
+    /// different popup that was waiting takes the screen immediately; a
+    /// reminder or timer keeps its place.
+    pub fn remove_notifications(&mut self, now_ms: u64) -> bool {
+        let waiting_before = self.waiting.len();
+        self.waiting.retain(|(k, _)| !matches!(k, PopupKind::Notification { .. }));
+        let removed_waiting = self.waiting.len() != waiting_before;
+        let removed_showing = self.showing.as_ref().is_some_and(|(k, _)| matches!(k, PopupKind::Notification { .. }));
+        if removed_showing {
+            self.showing = self.waiting.pop_front().map(|(k, d)| (k, now_ms + d));
+        }
+        removed_showing || removed_waiting
+    }
+
     /// Empties it; those that hadn't shown yet and must be seen come back.
     pub fn clear(&mut self) -> Vec<PopupKind> {
         self.showing = None;
@@ -664,5 +678,25 @@ mod tests {
         q.push(notice, 100, 1000, 5000);
         assert_eq!(q.current_allowed(1000, |k| !matches!(k, PopupKind::Notification { .. })), None);
         assert_eq!(q.deadline(), None);
+    }
+
+    #[test]
+    fn disabling_notifications_removes_waiting_and_showing_banners_only() {
+        let notice = PopupKind::Notification { app: "Mail".into(), title: "Private".into(), body: String::new(), aumid: "a.b".into() };
+        let reminder = PopupKind::Reminder { what: "Stand up".into(), when: "10:00".into() };
+        let mut q = PopupQueue::default();
+        q.push(PopupKind::Volume { level: 0.5, muted: false }, 0, 1000, 5000);
+        q.push(notice.clone(), 100, 1000, 5000);
+        assert!(q.remove_notifications(500));
+        assert_eq!(q.current(999), Some(&PopupKind::Volume { level: 0.5, muted: false }));
+        assert_eq!(q.current(1000), None, "the queued notification was removed");
+
+        let mut q = PopupQueue::default();
+        q.push(notice, 0, 1000, 5000);
+        q.push(reminder.clone(), 100, 1000, 5000);
+        assert!(q.remove_notifications(700));
+        assert_eq!(q.current(700), Some(&reminder));
+        assert_eq!(q.deadline(), Some(700 + REMINDER_MS));
+        assert!(!q.remove_notifications(701), "nothing is removed twice");
     }
 }
