@@ -391,6 +391,10 @@ impl ShelfPanel {
         let name = target.and_then(|id| self.groups.iter().find(|g| g.id == id).map(|g| g.name.clone())).unwrap_or_default();
         let mut field = Field::with_room(GROUP_NAME_MAX);
         field.text = name;
+        if target.is_some() {
+            // Renaming starts with the old name selected, so typing replaces it.
+            field.on_char('\u{1}', ctx.hwnd);
+        }
         field.focus(ctx.hwnd);
         self.group_edit = Some(GroupEdit { target, field });
         self.trouble = None;
