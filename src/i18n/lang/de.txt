@@ -877,3 +877,15 @@ Show the album cover while music plays	Albumcover während der Wiedergabe anzeig
 Playing	Wiedergabe
 Restore collapsed settings	Eingeklappte Einstellungen wiederherstellen
 Reset only the closed island options	Nur die Optionen der geschlossenen Insel zurücksetzen
+A group with that name already exists	Eine Gruppe mit diesem Namen existiert bereits
+Clear group	Gruppe leeren
+Couldn't save the shelf	Die Ablage konnte nicht gespeichert werden
+Delete	Löschen
+Drag group	Gruppe ziehen
+Group name	Gruppenname
+Group name can't be empty	Der Gruppenname darf nicht leer sein
+Group name is too long	Der Gruppenname ist zu lang
+New group	Neue Gruppe
+Rename	Umbenennen
+That group no longer exists	Diese Gruppe existiert nicht mehr
+Ungrouped	Ohne Gruppe

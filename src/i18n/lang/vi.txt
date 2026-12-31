@@ -877,3 +877,15 @@ Show the album cover while music plays	Hiển thị bìa album khi phát nhạc
 Playing	Đang phát
 Restore collapsed settings	Khôi phục cài đặt thu gọn
 Reset only the closed island options	Chỉ đặt lại các tùy chọn đảo thu gọn
+A group with that name already exists	Đã có nhóm cùng tên
+Clear group	Xóa nội dung nhóm
+Couldn't save the shelf	Không thể lưu kệ tệp
+Delete	Xóa
+Drag group	Kéo nhóm
+Group name	Tên nhóm
+Group name can't be empty	Tên nhóm không được để trống
+Group name is too long	Tên nhóm quá dài
+New group	Nhóm mới
+Rename	Đổi tên
+That group no longer exists	Nhóm đó không còn tồn tại
+Ungrouped	Chưa phân nhóm

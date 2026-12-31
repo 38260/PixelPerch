@@ -877,3 +877,15 @@ Show the album cover while music plays	음악 재생 중 앨범 표지 표시
 Playing	재생 중
 Restore collapsed settings	접힌 상태 설정 복원
 Reset only the closed island options	접힌 아일랜드 옵션만 초기화
+A group with that name already exists	같은 이름의 그룹이 이미 있습니다
+Clear group	이 그룹 비우기
+Couldn't save the shelf	선반을 저장할 수 없습니다
+Delete	삭제
+Drag group	이 그룹 끌기
+Group name	그룹 이름
+Group name can't be empty	그룹 이름은 비울 수 없습니다
+Group name is too long	그룹 이름이 너무 깁니다
+New group	새 그룹
+Rename	이름 바꾸기
+That group no longer exists	해당 그룹이 더 이상 없습니다
+Ungrouped	그룹 없음

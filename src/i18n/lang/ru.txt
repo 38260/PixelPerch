@@ -877,3 +877,15 @@ Show the album cover while music plays	Показывать обложку ал�
 Playing	Воспроизведение
 Restore collapsed settings	Восстановить настройки свёрнутого вида
 Reset only the closed island options	Сбросить только параметры свёрнутого острова
+A group with that name already exists	Группа с таким названием уже существует
+Clear group	Очистить группу
+Couldn't save the shelf	Не удалось сохранить полку
+Delete	Удалить
+Drag group	Перетащить группу
+Group name	Название группы
+Group name can't be empty	Название группы не может быть пустым
+Group name is too long	Название группы слишком длинное
+New group	Новая группа
+Rename	Переименовать
+That group no longer exists	Этой группы больше нет
+Ungrouped	Без группы

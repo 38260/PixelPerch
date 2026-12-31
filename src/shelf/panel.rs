@@ -8,7 +8,7 @@ use std::time::Duration;
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
 use windows::Win32::System::Ole::{DROPEFFECT_COPY, DROPEFFECT_NONE};
 
-use super::{Item, News, Shelf, look, same, with, without_moved};
+use super::{Group, GroupError, GroupView, Item, News, Shelf, add_group, delete_group, look, move_item, rename_group, same, visible_indices, with, without_moved, GROUP_NAME_MAX};
 use crate::clipboard::dragout::{self, DragPayload};
 use crate::config::{Rgba, data_dir};
 use crate::events::{AppEvent, EventSender};
@@ -19,10 +19,13 @@ use crate::render::image::upload_pbgra;
 use crate::search::shell::show_in_folder;
 use crate::tools::panel::fitted;
 use crate::ui::hit::{Action, HitRegion};
+use crate::ui::field::Field;
 use crate::ui::painter::{Align, Painter, TextStyle};
 use crate::{kept, log, tools};
 
 const HEAD: f32 = 26.0;
+const GROUP_ROW_H: f32 = 30.0;
+const GROUP_GAP: f32 = 5.0;
 const TILE_H: f32 = 81.0;
 /// Tiles are at least this wide; they share what is left.
 const TILE_MIN: f32 = 80.0;
@@ -41,6 +44,7 @@ const GLYPH_CONVERT: char = '\u{E90F}';
 const GLYPH_FILE: char = '\u{E7C3}';
 const GLYPH_REMOVE: char = '\u{E711}';
 const GLYPH_ALL: char = '\u{E7C2}';
+const GLYPH_DRAG: char = '\u{E700}';
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShelfAction {
@@ -54,12 +58,36 @@ pub enum ShelfAction {
     /// Move what is dragged out, or copy it.
     Moves(bool),
     Clear,
+    View(GroupView),
+    GroupNew,
+    GroupRename(u32),
+    GroupDelete(u32),
+    /// A tile's drag handle; the panel keeps this drag inside the shelf.
+    Handle(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum DropTarget {
+    Group(GroupView),
+    Tile { path: String, after: bool },
+}
+
+struct GroupEdit {
+    target: Option<u32>,
+    field: Field,
+}
+
+struct GroupDrag {
+    path: String,
+    target: Option<DropTarget>,
 }
 
 #[derive(Default)]
 pub struct ShelfPanel {
     items: Vec<Item>,
     moves: bool,
+    groups: Vec<Group>,
+    view: GroupView,
     /// Where they are kept, once read.
     file: Option<PathBuf>,
     pictures: HashMap<String, ID2D1Bitmap1>,
@@ -71,10 +99,26 @@ pub struct ShelfPanel {
     area: RectF,
     scroll: f32,
     trouble: Option<&'static str>,
+    group_edit: Option<GroupEdit>,
+    group_rects: Vec<(RectF, GroupView)>,
+    group_buttons: Vec<(RectF, ShelfAction)>,
+    tile_rects: Vec<(RectF, String)>,
+    handles: Vec<(RectF, String)>,
+    group_h: f32,
+    drag: Option<GroupDrag>,
 }
 
 fn faint(c: Rgba, a: u8) -> Rgba {
     Rgba(c.0, c.1, c.2, a)
+}
+
+fn group_message(e: GroupError) -> &'static str {
+    match e {
+        GroupError::Empty => k!("Group name can't be empty"),
+        GroupError::TooLong => k!("Group name is too long"),
+        GroupError::Duplicate => k!("A group with that name already exists"),
+        GroupError::Missing => k!("That group no longer exists"),
+    }
 }
 
 /// Where to drop to keep files, and to convert them.
@@ -110,25 +154,48 @@ impl ShelfPanel {
 
     fn load(&mut self, file: PathBuf) {
         if self.file.is_none() {
-            Shelf { items: self.items, moves: self.moves } = kept::load(&file);
+            Shelf { items: self.items, moves: self.moves, groups: self.groups } = kept::load(&file);
             self.file = Some(file);
         }
     }
 
-    fn set(&mut self, items: Vec<Item>) {
-        if items == self.items {
-            return;
+    fn write(&self, items: &[Item], groups: &[Group], moves: bool) -> bool {
+        let Some(file) = &self.file else { return true };
+        match kept::save(file, &Shelf { items: items.to_vec(), moves, groups: groups.to_vec() }) {
+            Ok(()) => true,
+            Err(e) => {
+                log::debug(&format!("keeping the shelf failed: {e}"));
+                false
+            }
         }
-        self.items = items;
-        self.pictures.retain(|p, _| self.items.iter().any(|i| i.path == *p));
-        self.save();
     }
 
-    fn save(&self) {
-        let Some(file) = &self.file else { return };
-        if let Err(e) = kept::save(file, &Shelf { items: self.items.clone(), moves: self.moves }) {
-            log::debug(&format!("keeping the shelf failed: {e}"));
+    fn commit(&mut self, items: Vec<Item>, groups: Vec<Group>) -> bool {
+        if items == self.items && groups == self.groups {
+            return true;
         }
+        if !self.write(&items, &groups, self.moves) {
+            self.trouble = Some(k!("Couldn't save the shelf"));
+            return false;
+        }
+        self.items = items;
+        self.groups = groups;
+        self.pictures.retain(|p, _| self.items.iter().any(|i| i.path == *p));
+        true
+    }
+
+    fn set(&mut self, items: Vec<Item>) {
+        let groups = self.groups.clone();
+        self.commit(items, groups);
+    }
+
+    fn save_moves(&mut self, moves: bool) -> bool {
+        if !self.write(&self.items, &self.groups, moves) {
+            self.trouble = Some(k!("Couldn't save the shelf"));
+            return false;
+        }
+        self.moves = moves;
+        true
     }
 
     fn look(&self, wait: Duration, tx: &EventSender) {
@@ -145,8 +212,28 @@ impl ShelfPanel {
         zones(self.area, convert).1.is_some_and(|z| z.contains(self.at.0, self.at.1))
     }
 
+    fn visible(&self) -> Vec<usize> {
+        visible_indices(&self.items, &self.groups, self.view)
+    }
+
+    fn visible_paths(&self) -> Vec<String> {
+        self.visible().into_iter().map(|i| self.items[i].path.clone()).collect()
+    }
+
     fn take(&mut self, files: &[String]) {
-        let (items, all) = with(&self.items, files);
+        let old: HashSet<String> = self.items.iter().map(|i| i.path.to_lowercase()).collect();
+        let (mut items, all) = with(&self.items, files);
+        let group = match self.view {
+            GroupView::Group(id) if self.groups.iter().any(|g| g.id == id) => Some(id),
+            _ => None,
+        };
+        for f in files {
+            if !old.contains(&f.to_lowercase()) {
+                if let Some(item) = items.iter_mut().find(|i| same(&i.path, f)) {
+                    item.group = group;
+                }
+            }
+        }
         self.trouble = (!all).then_some(k!("The shelf is full"));
         self.gone.retain(|g| !files.contains(g));
         self.set(items);
@@ -196,6 +283,8 @@ impl ShelfPanel {
         let theme = p.theme.clone();
         let st = TextStyle { size: 12.5, weight: 600, color: theme.text, ..TextStyle::default() };
         let mut right = r.x + r.w;
+        let all_view = self.view == GroupView::All;
+        let visible = self.visible().len();
         let mut pill = |p: &mut Painter, glyph: Option<char>, label: &str, a: ShelfAction| {
             let mid = TextStyle { size: 12.0, align: Align::Center, ..st };
             let icon = if glyph.is_some() { 20.0 } else { 0.0 };
@@ -209,14 +298,172 @@ impl ShelfPanel {
             hits.push(HitRegion { rect: b, action: Action::Shelf(a), drag: false });
             right = b.x - GAP;
         };
-        pill(p, None, tr("Clear"), ShelfAction::Clear);
-        if self.items.len() > 1 {
-            pill(p, Some(GLYPH_ALL), tr("Drag all"), ShelfAction::All);
+        pill(p, None, if all_view { tr("Clear") } else { tr("Clear group") }, ShelfAction::Clear);
+        if visible > 1 {
+            pill(p, Some(GLYPH_ALL), if all_view { tr("Drag all") } else { tr("Drag group") }, ShelfAction::All);
         }
         self.draw_switch(p, RectF { w: right - r.x, ..r }, hits);
         right -= switch_w(p) + GAP;
-        let words = trf("{} on the shelf", &[&self.items.len()]);
+        let words = trf("{} on the shelf", &[&visible]);
         p.text(self.trouble.map_or(words.as_str(), tr), RectF { x: r.x + 2.0, w: right - r.x - 4.0, ..r }, &st);
+    }
+
+    /// Group chips and management buttons. Returns the height they use so the
+    /// tiles start below them.
+    fn draw_groups(&mut self, p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>) -> f32 {
+        self.group_rects.clear();
+        self.group_buttons.clear();
+        let theme = p.theme.clone();
+        let st = TextStyle { size: 12.0, weight: 600, color: theme.text, align: Align::Center, ..TextStyle::default() };
+        let mut x = area.x;
+        let top = area.y + HEAD + 4.0;
+        let mut y = top;
+        let mut chips = vec![(tr("All").to_string(), GroupView::All), (tr("Ungrouped").to_string(), GroupView::Ungrouped)];
+        chips.extend(self.groups.iter().map(|g| (g.name.clone(), GroupView::Group(g.id))));
+        for (label, view) in chips {
+            let w = p.text_width(&label, &st).ceil() + 22.0;
+            if x > area.x && x + w > area.x + area.w {
+                x = area.x;
+                y += GROUP_ROW_H;
+            }
+            let r = RectF { x, y: y + 2.0, w, h: 26.0 };
+            let selected = self.view == view;
+            p.round_rect(r, 13.0, if selected { faint(theme.accent, 0x42) } else { faint(theme.text, 0x12) });
+            p.text(&label, r, &TextStyle { color: if selected { theme.text } else { theme.subtext }, ..st });
+            hits.push(HitRegion { rect: r, action: Action::Shelf(ShelfAction::View(view)), drag: false });
+            self.group_rects.push((r, view));
+            x += w + GROUP_GAP;
+        }
+        let mut add_button = |p: &mut Painter, label: &str, action: ShelfAction, accent: bool| {
+            let w = p.text_width(label, &st).ceil() + 22.0;
+            if x > area.x && x + w > area.x + area.w {
+                x = area.x;
+                y += GROUP_ROW_H;
+            }
+            let r = RectF { x, y: y + 2.0, w, h: 26.0 };
+            p.round_rect(r, 13.0, faint(if accent { theme.accent } else { theme.text }, if accent { 0x2C } else { 0x12 }));
+            p.text(label, r, &TextStyle { color: if accent { theme.accent } else { theme.subtext }, ..st });
+            hits.push(HitRegion { rect: r, action: Action::Shelf(action.clone()), drag: false });
+            self.group_buttons.push((r, action));
+            x += w + GROUP_GAP;
+        };
+        add_button(p, tr("New group"), ShelfAction::GroupNew, true);
+        if let GroupView::Group(id) = self.view {
+            add_button(p, tr("Rename"), ShelfAction::GroupRename(id), false);
+            add_button(p, tr("Delete"), ShelfAction::GroupDelete(id), false);
+        }
+        if self.group_edit.is_some() {
+            if x > area.x {
+                x = area.x;
+                y += GROUP_ROW_H;
+            }
+            let r = RectF { x, y: y + 1.0, w: 230.0, h: 26.0 };
+            p.round_rect(r, 8.0, faint(theme.text, 0x18));
+            if let Some(edit) = &self.group_edit {
+                edit.field.draw(p, RectF { x: r.x + 8.0, w: r.w - 16.0, ..r }, tr("Group name"), 12.0);
+            }
+            y += GROUP_ROW_H;
+        }
+        self.group_h = (y + GROUP_ROW_H - top).max(GROUP_ROW_H + 2.0);
+        self.group_h
+    }
+
+    fn draw_drag_marker(&self, p: &mut Painter) {
+        let Some(drag) = &self.drag else { return };
+        let accent = p.theme.accent;
+        match drag.target.as_ref() {
+            Some(DropTarget::Group(view)) if *view != GroupView::All => {
+                if let Some((r, _)) = self.group_rects.iter().find(|(_, v)| v == view) {
+                    p.round_rect_stroke(*r, 13.0, 2.0, accent);
+                }
+            }
+            Some(DropTarget::Tile { path, after }) => {
+                if let Some((r, _)) = self.tile_rects.iter().find(|(_, p)| p == path) {
+                    let x = if *after { r.x + r.w + 2.0 } else { r.x - 3.0 };
+                    p.round_rect(RectF { x, y: r.y, w: 3.0, h: r.h }, 1.5, accent);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn start_group_edit(&mut self, target: Option<u32>, ctx: &mut Ctx) {
+        let name = target.and_then(|id| self.groups.iter().find(|g| g.id == id).map(|g| g.name.clone())).unwrap_or_default();
+        let mut field = Field::with_room(GROUP_NAME_MAX);
+        field.text = name;
+        field.focus(ctx.hwnd);
+        self.group_edit = Some(GroupEdit { target, field });
+        self.trouble = None;
+    }
+
+    fn commit_group_edit(&mut self) {
+        let Some(edit) = self.group_edit.take() else { return };
+        let mut groups = self.groups.clone();
+        let result = match edit.target {
+            Some(id) => rename_group(&mut groups, id, &edit.field.text),
+            None => add_group(&mut groups, &edit.field.text).map(|_| ()),
+        };
+        match result {
+            Ok(()) => {
+                if !self.commit(self.items.clone(), groups) {
+                    self.group_edit = Some(edit);
+                }
+            }
+            Err(e) => {
+                self.trouble = Some(group_message(e));
+                self.group_edit = Some(edit);
+            }
+        }
+    }
+
+    fn cancel_group_edit(&mut self) {
+        if let Some(mut edit) = self.group_edit.take() {
+            edit.field.release();
+        }
+        self.trouble = None;
+    }
+
+    fn effective_group(&self, item: &Item) -> Option<u32> {
+        item.group.filter(|id| self.groups.iter().any(|g| g.id == *id))
+    }
+
+    fn next_in_group(&self, path: &str, group: Option<u32>) -> Option<String> {
+        let at = self.items.iter().position(|i| same(&i.path, path))?;
+        self.items.iter().skip(at + 1).find(|i| self.effective_group(i) == group).map(|i| i.path.clone())
+    }
+
+    fn drop_target(&self, x: f32, y: f32) -> Option<DropTarget> {
+        if let Some((_, view)) = self.group_rects.iter().find(|(r, view)| *view != GroupView::All && r.contains(x, y)) {
+            return Some(DropTarget::Group(*view));
+        }
+        self.tile_rects
+            .iter()
+            .find(|(r, _)| r.contains(x, y))
+            .map(|(r, path)| DropTarget::Tile { path: path.clone(), after: y > r.y + r.h / 2.0 })
+    }
+
+    fn finish_drag(&mut self, let_go: bool) -> bool {
+        let Some(drag) = self.drag.take() else { return false };
+        if !let_go {
+            return true;
+        }
+        let Some(target) = drag.target else { return true };
+        let (group, before) = match target {
+            DropTarget::Group(GroupView::Ungrouped) => (None, None),
+            DropTarget::Group(GroupView::Group(id)) => (Some(id), None),
+            DropTarget::Group(GroupView::All) => return true,
+            DropTarget::Tile { path, after } => {
+                let Some(item) = self.items.iter().find(|i| same(&i.path, &path)) else { return true };
+                let group = self.effective_group(item);
+                let before = if after { self.next_in_group(&path, group) } else { Some(path) };
+                (group, before)
+            }
+        };
+        let mut items = self.items.clone();
+        if move_item(&mut items, &drag.path, group, before.as_deref()) {
+            self.commit(items, self.groups.clone());
+        }
+        true
     }
 
     /// Copy or Move, at the right end of `r`.
@@ -241,10 +488,11 @@ impl ShelfPanel {
         }
     }
 
-    fn draw_tile(&self, p: &mut Painter, r: RectF, i: &Item, hits: &mut Vec<HitRegion>) {
+    fn draw_tile(&mut self, p: &mut Painter, r: RectF, i: &Item, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
         let gone = self.gone.contains(&i.path);
-        p.round_rect(r, 10.0, faint(theme.text, if gone { 0x08 } else { 0x12 }));
+        let dragging = self.drag.as_ref().is_some_and(|d| d.path == i.path);
+        p.round_rect(r, 10.0, faint(theme.text, if gone || dragging { 0x08 } else { 0x12 }));
         let place = RectF { x: r.x + (r.w - PICTURE) / 2.0, y: r.y + 9.0, w: PICTURE, h: PICTURE };
         match self.pictures.get(&i.path).filter(|_| !gone) {
             Some(b) => {
@@ -257,6 +505,10 @@ impl ShelfPanel {
         let words = if gone { tr("Not there now").into() } else { i.name() };
         p.text(&words, RectF { x: r.x + 6.0, y: r.y + r.h - 24.0, w: r.w - 12.0, h: 18.0 }, &st);
         hits.push(HitRegion { rect: r, action: Action::Shelf(ShelfAction::Show(i.path.clone())), drag: false });
+        let handle = RectF { x: r.x + 3.0, y: r.y + 3.0, w: 20.0, h: 20.0 };
+        p.icon(GLYPH_DRAG, handle, 9.0, theme.subtext);
+        hits.push(HitRegion { rect: handle, action: Action::Shelf(ShelfAction::Handle(i.path.clone())), drag: false });
+        self.handles.push((handle, i.path.clone()));
         let x = RectF { x: r.x + r.w - 21.0, y: r.y + 1.0, w: 20.0, h: 20.0 };
         p.icon(GLYPH_REMOVE, x, 8.0, theme.subtext);
         hits.push(HitRegion { rect: x, action: Action::Shelf(ShelfAction::Remove(i.path.clone())), drag: false });
@@ -265,16 +517,21 @@ impl ShelfPanel {
     fn draw_tiles(&mut self, p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
         let across = (((r.w + GAP) / (TILE_MIN + GAP)) as usize).max(1);
         let w = (r.w + GAP) / across as f32 - GAP;
-        let rows = self.items.len().div_ceil(across) as f32;
+        let visible = self.visible();
+        let rows = visible.len().div_ceil(across) as f32;
         self.scroll = self.scroll.min(rows * (TILE_H + GAP) - GAP - r.h).max(0.0);
         crate::ui::scroll::report(r, self.scroll, rows * (TILE_H + GAP) - GAP, false, TILE_H + GAP);
         p.push_clip(r);
         let mut mine = Vec::new();
-        for (n, i) in self.items.iter().enumerate() {
+        self.tile_rects.clear();
+        self.handles.clear();
+        for (n, index) in visible.into_iter().enumerate() {
             let (col, row) = ((n % across) as f32, (n / across) as f32);
             let t = RectF { x: r.x + col * (w + GAP), y: r.y + row * (TILE_H + GAP) - self.scroll, w, h: TILE_H };
             if t.y + t.h > r.y && t.y < r.y + r.h {
-                self.draw_tile(p, t, i, &mut mine);
+                let item = self.items[index].clone();
+                self.tile_rects.push((t, item.path.clone()));
+                self.draw_tile(p, t, &item, &mut mine);
             }
         }
         p.pop_clip();
@@ -299,6 +556,10 @@ impl Panel for ShelfPanel {
 
     fn on_close(&mut self, _ctx: &mut Ctx) {
         self.dragged = None;
+        self.drag = None;
+        if let Some(mut edit) = self.group_edit.take() {
+            edit.field.release();
+        }
         self.trouble = None;
         self.scroll = 0.0;
     }
@@ -309,14 +570,17 @@ impl Panel for ShelfPanel {
             self.draw_zones(p, area, convert);
             return;
         }
-        if self.items.is_empty() {
+        self.draw_head(p, RectF { h: HEAD, ..area }, hits);
+        let group_h = self.draw_groups(p, area, hits);
+        let tiles = RectF { y: area.y + HEAD + group_h + 8.0, h: area.h - HEAD - group_h - 8.0, ..area };
+        if self.visible().is_empty() {
             let theme = p.theme.clone();
-            p.round_rect(area, RADIUS, faint(theme.text, 0x0C));
-            sign(p, area, GLYPH_SHELF, theme.subtext, tr("Drop files here"), tr("Then go to another folder or app and drag them out again"));
+            p.round_rect(tiles, RADIUS, faint(theme.text, 0x0C));
+            sign(p, tiles, GLYPH_SHELF, theme.subtext, tr("Drop files here"), tr("Then go to another folder or app and drag them out again"));
             return;
         }
-        self.draw_head(p, RectF { h: HEAD, ..area }, hits);
-        self.draw_tiles(p, RectF { y: area.y + HEAD + 8.0, h: area.h - HEAD - 8.0, ..area }, hits);
+        self.draw_tiles(p, tiles, hits);
+        self.draw_drag_marker(p);
     }
 
     fn on_action(&mut self, a: &Action, ctx: &mut Ctx) -> bool {
@@ -328,22 +592,42 @@ impl Panel for ShelfPanel {
                 }
             }
             ShelfAction::Drag(path) => self.drag(vec![path.clone()], ctx.tx),
-            ShelfAction::DragAll => self.drag(self.items.iter().map(|i| i.path.clone()).collect(), ctx.tx),
+            ShelfAction::DragAll => self.drag(self.visible_paths(), ctx.tx),
             ShelfAction::Remove(path) => {
                 let items = self.items.iter().filter(|i| i.path != *path).cloned().collect();
                 self.trouble = None;
                 self.set(items);
             }
             ShelfAction::Moves(on) => {
-                self.moves = *on;
                 self.trouble = None;
-                self.save();
+                self.save_moves(*on);
             }
             ShelfAction::All => self.trouble = Some(k!("Hold it down and drag")),
             ShelfAction::Clear => {
                 self.trouble = None;
-                self.set(Vec::new());
+                let keep: HashSet<String> = self.visible_paths().into_iter().map(|p| p.to_lowercase()).collect();
+                let items = self.items.iter().filter(|i| !keep.contains(&i.path.to_lowercase())).cloned().collect();
+                self.set(items);
             }
+            ShelfAction::View(view) => {
+                self.view = *view;
+                self.scroll = 0.0;
+                self.drag = None;
+                self.trouble = None;
+            }
+            ShelfAction::GroupNew => self.start_group_edit(None, ctx),
+            ShelfAction::GroupRename(id) => self.start_group_edit(Some(*id), ctx),
+            ShelfAction::GroupDelete(id) => {
+                let mut groups = self.groups.clone();
+                let mut items = self.items.clone();
+                if delete_group(&mut groups, &mut items, *id) && self.commit(items, groups) {
+                    if self.view == GroupView::Group(*id) {
+                        self.view = GroupView::All;
+                    }
+                    self.trouble = None;
+                }
+            }
+            ShelfAction::Handle(_) => {}
         }
         true
     }
@@ -376,6 +660,45 @@ impl Panel for ShelfPanel {
             },
         }
         true
+    }
+
+    fn field(&mut self) -> Option<&mut Field> {
+        self.group_edit.as_mut().map(|edit| &mut edit.field)
+    }
+
+    fn on_char(&mut self, c: char, ctx: &mut Ctx) -> bool {
+        if self.group_edit.is_none() {
+            return false;
+        }
+        match c {
+            '\r' | '\n' => self.commit_group_edit(),
+            '\u{1b}' => self.cancel_group_edit(),
+            _ => {
+                if let Some(edit) = &mut self.group_edit {
+                    edit.field.on_char(c, ctx.hwnd);
+                }
+                self.trouble = None;
+            }
+        }
+        true
+    }
+
+    fn on_press(&mut self, x: f32, y: f32, _ctx: &mut Ctx) -> bool {
+        let Some((_, path)) = self.handles.iter().find(|(r, _)| r.contains(x, y)).cloned() else { return false };
+        self.drag = Some(GroupDrag { path, target: None });
+        self.trouble = None;
+        true
+    }
+
+    fn on_press_move(&mut self, x: f32, y: f32) {
+        let target = self.drop_target(x, y);
+        if let Some(drag) = &mut self.drag {
+            drag.target = target;
+        }
+    }
+
+    fn on_press_end(&mut self, let_go: bool, _ctx: &mut Ctx) -> bool {
+        self.finish_drag(let_go)
     }
 
     fn on_hover(&mut self, x: f32, y: f32) {
@@ -444,10 +767,85 @@ mod tests {
         });
     }
 
+    fn grouped() -> ShelfPanel {
+        let item = |p: &str, group| Item { path: p.into(), out: false, group };
+        ShelfPanel {
+            items: vec![item("D:/a", Some(1)), item("D:/b", Some(2)), item("D:/c", Some(1))],
+            groups: vec![Group { id: 1, name: "Course".into() }, Group { id: 2, name: "Intern".into() }],
+            ..ShelfPanel::default()
+        }
+    }
+
+    #[test]
+    fn a_group_view_only_shows_its_members_and_drag_moves_between_groups() {
+        let mut s = grouped();
+        s.view = GroupView::Group(1);
+        assert_eq!(s.visible_paths(), ["D:/a", "D:/c"]);
+        s.drag = Some(GroupDrag { path: "D:/c".into(), target: Some(DropTarget::Group(GroupView::Group(2))) });
+        let before = s.items.clone();
+        assert!(s.finish_drag(false));
+        assert_eq!(s.items, before, "cancelling a drag restores the original order");
+        s.drag = Some(GroupDrag { path: "D:/c".into(), target: Some(DropTarget::Group(GroupView::Group(2))) });
+        assert!(s.finish_drag(true));
+        assert_eq!(s.items.iter().find(|i| i.path == "D:/c").unwrap().group, Some(2));
+        assert_eq!(s.visible_paths(), ["D:/a"]);
+        assert!(s.drag.is_none());
+    }
+
+    #[test]
+    fn groups_and_order_survive_a_reload() {
+        let file = kept::test_file("shelf-groups");
+        let mut s = grouped();
+        s.file = Some(file.clone());
+        assert!(s.write(&s.items, &s.groups, s.moves));
+        let mut again = ShelfPanel::new();
+        again.load(file.clone());
+        assert_eq!(again.items, s.items);
+        assert_eq!(again.groups, s.groups);
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn a_failed_save_keeps_the_old_group_and_items() {
+        let file = std::env::temp_dir().join(format!("pixelperch-no-shelf-{}", std::process::id())).join("shelf.json");
+        let mut s = grouped();
+        s.file = Some(file);
+        let before_items = s.items.clone();
+        let before_groups = s.groups.clone();
+        let mut items = s.items.clone();
+        items[0].group = Some(2);
+        let mut groups = s.groups.clone();
+        groups.push(Group { id: 3, name: "New".into() });
+        assert!(!s.commit(items, groups));
+        assert_eq!(s.items, before_items);
+        assert_eq!(s.groups, before_groups);
+        assert_eq!(s.trouble, Some(k!("Couldn't save the shelf")));
+    }
+
+    #[test]
+    fn the_group_bar_draws_view_chips_new_group_and_tile_handles() {
+        let mut s = grouped();
+        let area = RectF { x: 0.0, y: 0.0, w: 520.0, h: 260.0 };
+        let mut hits = Vec::new();
+        shot::take("shelf-groups", 520, 260, |p| s.draw(p, area, &mut hits));
+        assert!(hits.iter().any(|h| matches!(h.action, Action::Shelf(ShelfAction::View(GroupView::All)))));
+        assert!(hits.iter().any(|h| matches!(h.action, Action::Shelf(ShelfAction::View(GroupView::Group(1))))));
+        assert!(hits.iter().any(|h| matches!(h.action, Action::Shelf(ShelfAction::GroupNew))));
+        assert!(hits.iter().any(|h| matches!(h.action, Action::Shelf(ShelfAction::Handle(ref p)) if p == "D:/a")));
+        s.view = GroupView::Group(1);
+        hits.clear();
+        shot::take("shelf-groups-selected", 520, 260, |p| s.draw(p, area, &mut hits));
+        assert!(hits.iter().any(|h| matches!(h.action, Action::Shelf(ShelfAction::GroupRename(1)))));
+        assert!(hits.iter().any(|h| matches!(h.action, Action::Shelf(ShelfAction::GroupDelete(1)))));
+        s.group_edit = Some(GroupEdit { target: None, field: Field::typed("New group") });
+        hits.clear();
+        shot::take("shelf-group-edit", 520, 260, |p| s.draw(p, area, &mut hits));
+    }
+
     fn filled(p: &mut Painter) -> ShelfPanel {
         let mut s = ShelfPanel::new();
         let names = ["Holiday photo.jpg", "Report 2026.docx", "Budget.xlsx", "Song.mp3", "Sunset.png", "Trip plan.pdf", "Project", "A very long name of a file.txt"];
-        s.items = names.iter().map(|n| Item { path: format!("D:/{n}"), out: false }).collect();
+        s.items = names.iter().map(|n| Item { path: format!("D:/{n}"), out: false, group: None }).collect();
         let looks = [
             (1, '\u{E8A5}', Rgba(0x2B, 0x7C, 0xD3, 0xFF)),
             (2, '\u{E80A}', Rgba(0x21, 0x8C, 0x5A, 0xFF)),

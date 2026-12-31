@@ -877,3 +877,15 @@ Show the album cover while music plays	音楽再生中にアルバムカバー�
 Playing	再生中
 Restore collapsed settings	折りたたみ設定を復元
 Reset only the closed island options	閉じた状態の設定だけをリセット
+A group with that name already exists	同じ名前のグループが既にあります
+Clear group	このグループを空にする
+Couldn't save the shelf	シェルフを保存できませんでした
+Delete	削除
+Drag group	このグループをドラッグ
+Group name	グループ名
+Group name can't be empty	グループ名は空にできません
+Group name is too long	グループ名が長すぎます
+New group	新しいグループ
+Rename	名前を変更
+That group no longer exists	そのグループはもうありません
+Ungrouped	未分類

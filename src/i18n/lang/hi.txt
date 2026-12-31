@@ -877,3 +877,15 @@ Show the album cover while music plays	संगीत चलने पर ए�
 Playing	चल रहा है
 Restore collapsed settings	संकुचित सेटिंग्स बहाल करें
 Reset only the closed island options	केवल संकुचित आइलैंड के विकल्प रीसेट करें
+A group with that name already exists	इस नाम का समूह पहले से मौजूद है
+Clear group	समूह खाली करें
+Couldn't save the shelf	शेल्फ़ सहेजा नहीं जा सका
+Delete	हटाएँ
+Drag group	समूह खींचें
+Group name	समूह का नाम
+Group name can't be empty	समूह का नाम खाली नहीं हो सकता
+Group name is too long	समूह का नाम बहुत लंबा है
+New group	नया समूह
+Rename	नाम बदलें
+That group no longer exists	वह समूह अब मौजूद नहीं है
+Ungrouped	बिना समूह

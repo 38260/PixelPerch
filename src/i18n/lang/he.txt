@@ -878,3 +878,15 @@ Show the album cover while music plays	הצג את עטיפת האלבום בז�
 Playing	מתנגן
 Restore collapsed settings	שחזר את הגדרות המצב המכווץ
 Reset only the closed island options	אפס רק את אפשרויות האי המכווץ
+A group with that name already exists	קבוצה בשם הזה כבר קיימת
+Clear group	נקה קבוצה
+Couldn't save the shelf	לא ניתן לשמור את המדף
+Delete	מחק
+Drag group	גרור קבוצה
+Group name	שם קבוצה
+Group name can't be empty	שם הקבוצה לא יכול להיות ריק
+Group name is too long	שם הקבוצה ארוך מדי
+New group	קבוצה חדשה
+Rename	שנה שם
+That group no longer exists	הקבוצה הזו כבר לא קיימת
+Ungrouped	ללא קבוצה

@@ -877,3 +877,15 @@ Show the album cover while music plays	音樂播放時顯示專輯封面
 Playing	播放中
 Restore collapsed settings	還原收起設定
 Reset only the closed island options	只重設收起靈動島的選項
+A group with that name already exists	已有同名分組
+Clear group	清空本組
+Couldn't save the shelf	無法儲存檔案架
+Delete	刪除
+Drag group	拖出本組
+Group name	分組名稱
+Group name can't be empty	分組名稱不能為空
+Group name is too long	分組名稱太長
+New group	新增分組
+Rename	重新命名
+That group no longer exists	該分組已不存在
+Ungrouped	未分組

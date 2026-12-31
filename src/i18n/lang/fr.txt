@@ -877,3 +877,15 @@ Show the album cover while music plays	Afficher la pochette de l’album pendant
 Playing	Lecture
 Restore collapsed settings	Rétablir les réglages repliés
 Reset only the closed island options	Réinitialiser uniquement les options de l’îlot replié
+A group with that name already exists	Un groupe portant ce nom existe déjà
+Clear group	Vider le groupe
+Couldn't save the shelf	Impossible d’enregistrer l’étagère
+Delete	Supprimer
+Drag group	Glisser le groupe
+Group name	Nom du groupe
+Group name can't be empty	Le nom du groupe ne peut pas être vide
+Group name is too long	Le nom du groupe est trop long
+New group	Nouveau groupe
+Rename	Renommer
+That group no longer exists	Ce groupe n’existe plus
+Ungrouped	Sans groupe

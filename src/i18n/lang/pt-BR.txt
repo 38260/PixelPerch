@@ -877,3 +877,15 @@ Show the album cover while music plays	Mostrar a capa do álbum enquanto a músi
 Playing	Tocando
 Restore collapsed settings	Restaurar configurações recolhidas
 Reset only the closed island options	Redefinir apenas as opções da ilha recolhida
+A group with that name already exists	Já existe um grupo com esse nome
+Clear group	Limpar grupo
+Couldn't save the shelf	Não foi possível salvar a prateleira
+Delete	Excluir
+Drag group	Arrastar grupo
+Group name	Nome do grupo
+Group name can't be empty	O nome do grupo não pode ficar vazio
+Group name is too long	O nome do grupo é muito longo
+New group	Novo grupo
+Rename	Renomear
+That group no longer exists	Esse grupo não existe mais
+Ungrouped	Sem grupo

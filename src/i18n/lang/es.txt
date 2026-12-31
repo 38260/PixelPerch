@@ -877,3 +877,15 @@ Show the album cover while music plays	Mostrar la portada del álbum mientras su
 Playing	Reproduciendo
 Restore collapsed settings	Restaurar ajustes contraídos
 Reset only the closed island options	Restablecer solo las opciones de la isla contraída
+A group with that name already exists	Ya existe un grupo con ese nombre
+Clear group	Vaciar grupo
+Couldn't save the shelf	No se pudo guardar el estante
+Delete	Eliminar
+Drag group	Arrastrar grupo
+Group name	Nombre del grupo
+Group name can't be empty	El nombre del grupo no puede estar vacío
+Group name is too long	El nombre del grupo es demasiado largo
+New group	Nuevo grupo
+Rename	Cambiar nombre
+That group no longer exists	Ese grupo ya no existe
+Ungrouped	Sin grupo

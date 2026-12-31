@@ -264,6 +264,18 @@ the top says what dragging out does:
 - **Move**: like cut and paste. The file goes to the new folder and leaves the
   shelf.
 
+The shelf can keep named groups such as "Course" and "Intern". **All** shows
+every item, **Ungrouped** shows items without a group, and each named chip
+filters to its own items. **New group** opens a name field, and a selected
+group can be renamed or deleted. Deleting a group moves its files back to
+**Ungrouped** without changing the original files. Drag the small handle at a
+card's top left to reorder within a group or drop onto another group chip.
+Dragging the card body still drags the file out, a click still shows it in its
+folder, and the × only removes the shelf reference. **Drag group** and
+**Clear group** affect only the visible group, while **All** keeps the original
+whole-shelf actions. A failed save leaves the previous arrangement in place and
+says so.
+
 ### Convert files
 
 Open the Tools tab and choose files, or drag files onto the island and drop them

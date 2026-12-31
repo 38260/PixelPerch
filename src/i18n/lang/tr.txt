@@ -877,3 +877,15 @@ Show the album cover while music plays	Müzik çalarken albüm kapağını göst
 Playing	Çalıyor
 Restore collapsed settings	Daraltılmış ayarları geri yükle
 Reset only the closed island options	Yalnızca daraltılmış ada seçeneklerini sıfırla
+A group with that name already exists	Bu adda bir grup zaten var
+Clear group	Grubu temizle
+Couldn't save the shelf	Raf kaydedilemedi
+Delete	Sil
+Drag group	Grubu sürükle
+Group name	Grup adı
+Group name can't be empty	Grup adı boş olamaz
+Group name is too long	Grup adı çok uzun
+New group	Yeni grup
+Rename	Yeniden adlandır
+That group no longer exists	Bu grup artık yok
+Ungrouped	Gruplanmamış

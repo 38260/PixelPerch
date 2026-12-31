@@ -451,6 +451,12 @@ it.
 - **The shelf never copies, moves or deletes files itself.** It keeps paths. What
   it is given is never taken as a move; dragged out, the target copies, or
   moves when the user has chosen that.
+- **Shelf groups only change references.** `shelf.json` keeps optional group
+  IDs and names; old files without them appear in Ungrouped. A tile's handle
+  reorders inside the shelf or moves to another group, while the tile body
+  keeps dragging the file out. Group deletes return members to Ungrouped.
+  Saves are attempted before the in-memory arrangement changes, so a failed
+  save keeps the previous order and shows a message.
 - **Screen time** knows apps by name and minutes only: no titles, no addresses.
   Background time counts only apps that were in front in the last two weeks (most
   of what runs is no app), never Windows' own, and only while someone is there.
