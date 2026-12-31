@@ -617,6 +617,11 @@ When trying things in the running app on somebody's PC:
 - Notification popups use `[popups] notification_duration_s` (default 5,
   clamped to 1..=15 seconds). Other long popups remain fixed at 3 seconds;
   `duration_ms` still controls volume, brightness, microphone and Caps Lock.
+- Brightness popups keep up to four recent adjustment rows. Changes within
+  500 ms of the newest row update it in place, while a later adjustment adds a
+  row; the island grows from 38 to 128 DIP with the row count. Windows'
+  brightness power broadcast supplies only the percentage and no monitor
+  identity, so rows represent adjustment bursts rather than named displays.
 - A character outside the basic plane (an emoji) comes as two `WM_CHAR`s;
   `app.rs` joins them.
 - Explorer moves dragged files itself and then reports that nothing was done. It

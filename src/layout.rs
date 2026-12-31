@@ -69,21 +69,36 @@ pub enum SizeClass {
     Music,
     /// A brief small popup: an icon with a level or one word.
     Level,
+    /// Several brightness rows shown together (2 to 4).
+    Levels(u8),
     /// A brief popup with two lines of text (a notification).
     Popup,
     Expanded,
 }
 
 impl SizeClass {
-    pub const ALL: [SizeClass; 7] = [SizeClass::Slim, SizeClass::Idle, SizeClass::Collapsed, SizeClass::Music, SizeClass::Level, SizeClass::Popup, SizeClass::Expanded];
+    pub const ALL: [SizeClass; 10] = [
+        SizeClass::Slim,
+        SizeClass::Idle,
+        SizeClass::Collapsed,
+        SizeClass::Music,
+        SizeClass::Level,
+        SizeClass::Levels(2),
+        SizeClass::Levels(3),
+        SizeClass::Levels(4),
+        SizeClass::Popup,
+        SizeClass::Expanded,
+    ];
 
     pub fn is_popup(self) -> bool {
-        matches!(self, SizeClass::Level | SizeClass::Popup)
+        matches!(self, SizeClass::Level | SizeClass::Levels(_) | SizeClass::Popup)
     }
 }
 
 /// Popup sizes, never wider than the open island.
 const LEVEL_SIZE: (f32, f32) = (230.0, 38.0);
+const LEVEL_ROW_H: f32 = 30.0;
+const LEVEL_PAD_H: f32 = 8.0;
 const POPUP_SIZE: (f32, f32) = (380.0, 60.0);
 /// The idle island's body, without shoulders.
 const IDLE_WIDTH: f32 = 148.0;
@@ -118,8 +133,12 @@ pub fn island_size_dip(cfg: &IslandCfg, size: SizeClass) -> (f32, f32) {
         }
         SizeClass::Collapsed => (cfg.collapsed_w, cfg.collapsed_h),
         SizeClass::Music => ((cfg.collapsed_w + MUSIC_TITLE_W).min(cfg.expanded_w.max(OPEN_WIDTH_MIN)), cfg.collapsed_h),
-        SizeClass::Level | SizeClass::Popup => {
-            let (w, h) = if size == SizeClass::Level { LEVEL_SIZE } else { POPUP_SIZE };
+        SizeClass::Level | SizeClass::Levels(_) | SizeClass::Popup => {
+            let (w, h) = match size {
+                SizeClass::Level => LEVEL_SIZE,
+                SizeClass::Levels(rows) => (LEVEL_SIZE.0, LEVEL_PAD_H + rows.clamp(2, 4) as f32 * LEVEL_ROW_H),
+                _ => POPUP_SIZE,
+            };
             ((w + 2.0 * shoulder_dip(cfg, size)).min(cfg.expanded_w), h)
         }
         SizeClass::Expanded => (cfg.expanded_w.max(OPEN_WIDTH_MIN), cfg.expanded_h),
@@ -212,7 +231,7 @@ pub fn corner_radius(cfg: &IslandCfg, size: SizeClass, scale: f32) -> f32 {
     let (_, h) = island_size_dip(cfg, size);
     let r = match size {
         SizeClass::Slim | SizeClass::Idle | SizeClass::Collapsed | SizeClass::Music => cfg.radius_collapsed,
-        SizeClass::Level | SizeClass::Popup | SizeClass::Expanded => cfg.radius_expanded,
+        SizeClass::Level | SizeClass::Levels(_) | SizeClass::Popup | SizeClass::Expanded => cfg.radius_expanded,
     };
     r.min(h / 2.0) * scale
 }
@@ -405,6 +424,9 @@ mod tests {
     fn popups_are_smaller_than_the_open_island_and_a_level_smallest() {
         let cfg = IslandCfg { shape: Shape::Floating, ..IslandCfg::default() };
         assert_eq!(island_size_dip(&cfg, SizeClass::Level), (230.0, 38.0));
+        assert_eq!(island_size_dip(&cfg, SizeClass::Levels(2)), (230.0, 68.0));
+        assert_eq!(island_size_dip(&cfg, SizeClass::Levels(3)), (230.0, 98.0));
+        assert_eq!(island_size_dip(&cfg, SizeClass::Levels(4)), (230.0, 128.0));
         assert_eq!(island_size_dip(&cfg, SizeClass::Popup), (380.0, 60.0));
         // A hanging notch's shoulders come on top.
         assert_eq!(island_size_dip(&IslandCfg::default(), SizeClass::Level).0, 254.0);

@@ -19,7 +19,7 @@ pub enum PopupKind {
     Volume { level: f32, muted: bool },
     Mic(bool),
     Caps(bool),
-    Brightness(u8),
+    Brightness(BrightnessPopup),
     Bluetooth { name: String, battery: Option<u8> },
     /// A Bluetooth device went away (#74).
     BluetoothGone { name: String },
@@ -37,6 +37,44 @@ pub enum PopupKind {
     Rate,
     /// Something the Tools tab has done (or couldn't do).
     Note { glyph: char, title: String, detail: String },
+}
+
+/// Recent brightness adjustments shown together. Windows' power broadcast
+/// carries only the new percentage and no monitor identity, so one rapid
+/// stream of changes updates its newest row; a new adjustment after a short
+/// pause adds another row. Keeping a small bound avoids an endless list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BrightnessPopup {
+    levels: Vec<u8>,
+    last_at_ms: u64,
+}
+
+const BRIGHTNESS_BURST_MS: u64 = 500;
+pub const MAX_BRIGHTNESS_ROWS: usize = 4;
+
+impl BrightnessPopup {
+    pub fn new(level: u8, now_ms: u64) -> Self {
+        BrightnessPopup { levels: vec![level.min(100)], last_at_ms: now_ms }
+    }
+
+    pub fn levels(&self) -> &[u8] {
+        &self.levels
+    }
+
+    fn merge(&mut self, next: &BrightnessPopup, now_ms: u64) {
+        let Some(&level) = next.levels.last() else { return };
+        if now_ms.saturating_sub(self.last_at_ms) <= BRIGHTNESS_BURST_MS {
+            if let Some(last) = self.levels.last_mut() {
+                *last = level;
+            }
+        } else {
+            if self.levels.len() >= MAX_BRIGHTNESS_ROWS {
+                self.levels.remove(0);
+            }
+            self.levels.push(level);
+        }
+        self.last_at_ms = now_ms;
+    }
 }
 
 const ERROR_MS: u64 = 5000;
@@ -61,7 +99,11 @@ impl PopupKind {
     /// The island's size for it.
     pub fn size(&self) -> SizeClass {
         match self {
-            PopupKind::Volume { .. } | PopupKind::Brightness(_) | PopupKind::Mic(_) | PopupKind::Caps(_) => SizeClass::Level,
+            PopupKind::Volume { .. } | PopupKind::Mic(_) | PopupKind::Caps(_) => SizeClass::Level,
+            PopupKind::Brightness(b) => {
+                let rows = b.levels.len().clamp(1, MAX_BRIGHTNESS_ROWS) as u8;
+                if rows == 1 { SizeClass::Level } else { SizeClass::Levels(rows) }
+            }
             PopupKind::Bluetooth { .. } | PopupKind::BluetoothGone { .. } | PopupKind::Wifi { .. } | PopupKind::Error(_) | PopupKind::Timer { .. } | PopupKind::Reminder { .. } | PopupKind::Notification { .. } | PopupKind::Rate | PopupKind::Note { .. } => {
                 SizeClass::Popup
             },
@@ -97,6 +139,11 @@ impl PopupQueue {
     pub fn push(&mut self, k: PopupKind, now_ms: u64, duration_ms: u64, notification_duration_ms: u64) {
         let dur = k.duration(duration_ms, notification_duration_ms);
         if let Some((cur, deadline)) = &mut self.showing {
+            if let (PopupKind::Brightness(cur), PopupKind::Brightness(next)) = (&mut *cur, &k) {
+                cur.merge(next, now_ms);
+                *deadline = now_ms + dur;
+                return;
+            }
             if cur.same_variant(&k) {
                 *cur = k;
                 *deadline = now_ms + dur;
@@ -106,8 +153,12 @@ impl PopupQueue {
             self.showing = Some((k, now_ms + dur));
             return;
         }
-        if let Some(slot) = self.waiting.iter_mut().find(|(w, _)| w.same_variant(&k)) {
-            *slot = (k, dur);
+        if let Some((slot, _)) = self.waiting.iter_mut().find(|(w, _)| w.same_variant(&k)) {
+            if let (PopupKind::Brightness(cur), PopupKind::Brightness(next)) = (&mut *slot, &k) {
+                cur.merge(next, now_ms);
+            } else {
+                *slot = k;
+            }
         } else {
             self.waiting.push_back((k, dur));
         }
@@ -196,7 +247,10 @@ pub fn popup_content(k: &PopupKind) -> PopupContent {
             (glyph, tr("Microphone").into(), if *muted { tr("Muted").into() } else { tr("On").into() }, None)
         }
         PopupKind::Caps(on) => ('\u{E765}', tr("Caps Lock").into(), on_off(*on), None),
-        PopupKind::Brightness(b) => ('\u{E706}', tr("Brightness").into(), format!("{b}%"), Some(*b as f32 / 100.0)),
+        PopupKind::Brightness(popup) => {
+            let b = popup.levels.last().copied().unwrap_or(0);
+            ('\u{E706}', tr("Brightness").into(), format!("{b}%"), Some(b as f32 / 100.0))
+        }
         PopupKind::Bluetooth { name, battery } => {
             let detail = match battery {
                 Some(b) => format!("{} · {b}%", tr("Connected")),
@@ -246,8 +300,40 @@ fn draw_small(p: &mut Painter, r: RectF, c: &PopupContent) {
     }
 }
 
+fn brightness_row(r: RectF, index: usize) -> RectF {
+    RectF { x: r.x, y: r.y + 4.0 + index as f32 * 30.0, w: r.w, h: 30.0 }
+}
+
+fn draw_brightness(p: &mut Painter, r: RectF, popup: &BrightnessPopup) {
+    if popup.levels.len() <= 1 {
+        let content = popup_content(&PopupKind::Brightness(popup.clone()));
+        draw_small(p, r, &content);
+        return;
+    }
+    let theme = p.theme.clone();
+    let divider = Rgba(theme.subtext.0, theme.subtext.1, theme.subtext.2, 0x30);
+    for (i, &level) in popup.levels.iter().enumerate() {
+        let row = brightness_row(r, i);
+        let content = PopupContent {
+            glyph: '\u{E706}',
+            title: tr("Brightness").into(),
+            detail: format!("{level}%"),
+            level: Some(level as f32 / 100.0),
+            muted: false,
+        };
+        draw_small(p, row, &content);
+        if i + 1 < popup.levels.len() {
+            p.round_rect(RectF { x: r.x + 12.0, y: row.y + row.h - 0.5, w: r.w - 24.0, h: 1.0 }, 0.5, divider);
+        }
+    }
+}
+
 /// Draws a popup filling `r` (the island at the popup's size).
 pub fn draw(p: &mut Painter, r: RectF, k: &PopupKind) {
+    if let PopupKind::Brightness(popup) = k {
+        draw_brightness(p, r, popup);
+        return;
+    }
     let c = popup_content(k);
     if k.size() == SizeClass::Level {
         return draw_small(p, r, &c);
@@ -327,7 +413,75 @@ mod tests {
     fn caps_and_mic_content() {
         assert_eq!(popup_content(&PopupKind::Caps(true)).detail, "On");
         assert_eq!(popup_content(&PopupKind::Mic(true)).glyph, '\u{EC54}');
-        assert_eq!(popup_content(&PopupKind::Brightness(70)).level, Some(0.7));
+        assert_eq!(popup_content(&PopupKind::Brightness(BrightnessPopup::new(70, 0))).level, Some(0.7));
+    }
+
+    #[test]
+    fn rapid_brightness_changes_update_one_row() {
+        let mut q = PopupQueue::default();
+        q.push(PopupKind::Brightness(BrightnessPopup::new(20, 0)), 0, 1000, 5000);
+        q.push(PopupKind::Brightness(BrightnessPopup::new(30, 100)), 100, 1000, 5000);
+        q.push(PopupKind::Brightness(BrightnessPopup::new(45, 300)), 300, 1000, 5000);
+        let p = match q.current(1299) {
+            Some(PopupKind::Brightness(p)) => p.clone(),
+            _ => panic!("brightness should be showing"),
+        };
+        assert_eq!(p.levels(), [45]);
+        assert_eq!(q.deadline(), Some(1300));
+        assert_eq!(PopupKind::Brightness(p).size(), SizeClass::Level);
+    }
+
+    #[test]
+    fn separate_brightness_adjustments_show_together_and_stay_bounded() {
+        let mut q = PopupQueue::default();
+        q.push(PopupKind::Brightness(BrightnessPopup::new(20, 0)), 0, 1000, 5000);
+        q.push(PopupKind::Brightness(BrightnessPopup::new(30, 700)), 700, 1000, 5000);
+        let p = match q.current(1699) {
+            Some(PopupKind::Brightness(p)) => p.clone(),
+            _ => panic!("brightness should be showing"),
+        };
+        assert_eq!(p.levels(), [20, 30]);
+        assert_eq!(PopupKind::Brightness(p).size(), SizeClass::Levels(2));
+        assert_eq!(q.deadline(), Some(1700));
+
+        for (at, level) in [(1400, 40), (2100, 50), (2800, 60)] {
+            q.push(PopupKind::Brightness(BrightnessPopup::new(level, at)), at, 1000, 5000);
+        }
+        let p = match q.current(3799) {
+            Some(PopupKind::Brightness(p)) => p.clone(),
+            _ => panic!("brightness should be showing"),
+        };
+        assert_eq!(p.levels(), [30, 40, 50, 60]);
+        assert_eq!(PopupKind::Brightness(p).size(), SizeClass::Levels(4));
+    }
+
+    #[test]
+    fn brightness_rows_fit_the_dynamic_height_without_overlap() {
+        let r = RectF { x: 10.0, y: 20.0, w: 230.0, h: 128.0 };
+        let rows: Vec<RectF> = (0..MAX_BRIGHTNESS_ROWS).map(|i| brightness_row(r, i)).collect();
+        assert_eq!(rows[0].y, r.y + 4.0);
+        assert_eq!(rows.last().unwrap().y + rows.last().unwrap().h, r.y + r.h - 4.0);
+        for pair in rows.windows(2) {
+            assert_eq!(pair[0].y + pair[0].h, pair[1].y);
+        }
+        for row in rows {
+            assert!(row.x >= r.x && row.x + row.w <= r.x + r.w);
+            assert!(row.y >= r.y && row.y + row.h <= r.y + r.h);
+        }
+    }
+
+    #[test]
+    fn a_waiting_brightness_popup_also_merges_its_adjustments() {
+        let mut q = PopupQueue::default();
+        q.push(PopupKind::Caps(true), 0, 1000, 5000);
+        q.push(PopupKind::Brightness(BrightnessPopup::new(10, 100)), 100, 1000, 5000);
+        q.push(PopupKind::Brightness(BrightnessPopup::new(25, 200)), 200, 1000, 5000);
+        q.push(PopupKind::Brightness(BrightnessPopup::new(80, 800)), 800, 1000, 5000);
+        let p = match q.current(1800) {
+            Some(PopupKind::Brightness(p)) => p.clone(),
+            _ => panic!("brightness should follow caps lock"),
+        };
+        assert_eq!(p.levels(), [25, 80]);
     }
 
     #[test]
@@ -405,7 +559,7 @@ mod tests {
     #[test]
     fn expired_popup_advances() {
         let mut q = PopupQueue::default();
-        q.push(PopupKind::Brightness(50), 0, 1000, 5000);
+        q.push(PopupKind::Brightness(BrightnessPopup::new(50, 0)), 0, 1000, 5000);
         q.push(PopupKind::Caps(false), 0, 1000, 5000);
         assert_eq!(q.current(1001), Some(&PopupKind::Caps(false)));
         assert!(q.deadline().is_some());

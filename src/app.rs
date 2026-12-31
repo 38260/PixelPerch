@@ -40,7 +40,7 @@ use crate::panels::{Ctx, Panel, PanelId, StripIndicator, StripIndicatorKind, pan
 use crate::popups::sources::{self, AudioWatch, BluetoothWatch, WifiWatch};
 use crate::popups::volume_keys::{self, VolumeKeys};
 use crate::setup::identity::Outcome;
-use crate::popups::{self as popup, PopupKind, PopupQueue};
+use crate::popups::{self as popup, BrightnessPopup, PopupKind, PopupQueue};
 use crate::preview::{Preview, Signal};
 use crate::presence::{HoverDwell, Presence, ToggleDecision, catch_zone, closed_click_through, hover_zone, opens_on_hover, presence, rest_size_for, should_pin_lyrics, toggle_action, unseen};
 use crate::rating::{self, Rating};
@@ -1519,7 +1519,7 @@ impl App {
                 SizeClass::Idle => {
                     draw_idle(p, full, &theme, date, &indicators, countdown.clone(), clock_scale);
                 }
-                SizeClass::Level | SizeClass::Popup if popup_kind.is_some() => {
+                SizeClass::Level | SizeClass::Levels(_) | SizeClass::Popup if popup_kind.is_some() => {
                     if let Some(k) = &popup_kind {
                         popup::draw(p, full, k);
                     }
@@ -1572,7 +1572,7 @@ impl App {
                     }
                 }
                 // A popup on its way out has nothing left to show.
-                SizeClass::Level | SizeClass::Popup => {}
+                SizeClass::Level | SizeClass::Levels(_) | SizeClass::Popup => {}
                 SizeClass::Collapsed | SizeClass::Music => {
                     if size == SizeClass::Collapsed && codex_component {
                         crate::magpie::component::draw(p, full, &theme, &crate::magpie::monitor::view());
@@ -2150,7 +2150,7 @@ impl App {
             AppEvent::MicMuted(m) if self.cfg.current.popups.mic => self.push_popup(PopupKind::Mic(m)),
             AppEvent::CapsLock(on) if self.cfg.current.popups.caps_lock => self.push_popup(PopupKind::Caps(on)),
             AppEvent::Brightness(b) if self.cfg.current.popups.brightness => {
-                self.push_popup(PopupKind::Brightness(b));
+                self.push_popup(PopupKind::Brightness(BrightnessPopup::new(b, Self::now_ms())));
             }
             AppEvent::BluetoothConnected { name, battery } if self.cfg.current.popups.bluetooth => {
                 self.push_popup(PopupKind::Bluetooth { name, battery });
