@@ -155,7 +155,9 @@ idle closed content with a ring showing the five-hour quota, reset date/time
 and remaining time while music is not playing.
 The notifications panel keeps unread notification IDs in memory, adds only
 fresh filtered items while closed, removes IDs missing from the latest
-snapshot, and clears them on open. `Panel::hover_tab` lets normal hover and
+snapshot, and clears them on open. A rebaseline request stays pending until a
+read succeeds, so a failed read cannot make the next snapshot look like the
+first one. `Panel::hover_tab` lets normal hover and
 hover after a banner choose Notifications before the previous tab. Click,
 hotkey and banner clicks keep their own behavior.
 Clicking a Todo title edits it in the top `TextBox`; the checkbox only toggles

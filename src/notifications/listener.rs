@@ -166,16 +166,30 @@ fn run(tx: &EventSender, rx: &Receiver<Cmd>, refresh: Sender<Cmd>) -> windows::c
 #[derive(Default)]
 struct SnapshotGate {
     last: u64,
+    /// 面板重开后等待一次成功读取，即使列表与关闭前相同也必须交付。
+    pending: bool,
 }
 
 impl SnapshotGate {
+    fn rebaseline(&mut self) {
+        self.pending = true;
+    }
+
     fn ready(&mut self, items: &[NotifItem], force: bool) -> bool {
         let hash = digest(items);
-        if !force && hash == self.last {
+        if !force && !self.pending && hash == self.last {
             return false;
         }
         self.last = hash;
+        self.pending = false;
         true
+    }
+}
+
+fn broadcast(gate: &mut SnapshotGate, tx: &EventSender, pending: &mut DismissTracker, items: &[NotifItem], force: bool) {
+    let filtered = pending.filter(items, tick_ms());
+    if gate.ready(&filtered, force) {
+        tx.send(AppEvent::Notifications(filtered));
     }
 }
 
@@ -188,15 +202,8 @@ fn serve(l: &UserNotificationListener, tx: &EventSender, rx: &Receiver<Cmd>, eve
     let mut retry_ids: HashSet<u32> = HashSet::new();
     let mut settle_at: Option<Instant> = None;
 
-    let mut broadcast = |items: &[NotifItem], pending: &mut DismissTracker, force: bool| {
-        let filtered = pending.filter(items, tick_ms());
-        if gate.ready(&filtered, force) {
-            tx.send(AppEvent::Notifications(filtered));
-        }
-    };
-
     if let Ok(items) = read_all(l) {
-        broadcast(&items, &mut pending_dismiss, false);
+        broadcast(&mut gate, tx, &mut pending_dismiss, &items, false);
     }
 
     loop {
@@ -211,13 +218,16 @@ fn serve(l: &UserNotificationListener, tx: &EventSender, rx: &Receiver<Cmd>, eve
                     continue;
                 }
                 if let Ok(items) = read_all(l) {
-                    broadcast(&items, &mut pending_dismiss, false);
+                    broadcast(&mut gate, tx, &mut pending_dismiss, &items, false);
                 }
             }
-            Wake::Cmd(Cmd::Rebaseline) => match read_all(l) {
-                Ok(items) => broadcast(&items, &mut pending_dismiss, true),
-                Err(e) => log::debug(&format!("notifications baseline read failed: {e}")),
-            },
+            Wake::Cmd(Cmd::Rebaseline) => {
+                gate.rebaseline();
+                match read_all(l) {
+                    Ok(items) => broadcast(&mut gate, tx, &mut pending_dismiss, &items, false),
+                    Err(e) => log::debug(&format!("notifications baseline read failed: {e}")),
+                }
+            }
             Wake::Cmd(Cmd::Dismiss(id)) => {
                 pending_dismiss.mark(id, tick_ms());
                 retry_ids.insert(id);
@@ -240,7 +250,7 @@ fn serve(l: &UserNotificationListener, tx: &EventSender, rx: &Receiver<Cmd>, eve
             }
             Wake::Cmd(Cmd::Refresh) => {
                 if let Ok(items) = read_all(l) {
-                    broadcast(&items, &mut pending_dismiss, false);
+                    broadcast(&mut gate, tx, &mut pending_dismiss, &items, false);
                 }
             }
             Wake::Cmd(Cmd::Stop) => break,
@@ -261,13 +271,13 @@ fn serve(l: &UserNotificationListener, tx: &EventSender, rx: &Receiver<Cmd>, eve
                                 }
                                 settle_at = Some(Instant::now() + Duration::from_millis(DISMISS_VERIFY_MS));
                             }
-                            broadcast(&items, &mut pending_dismiss, false);
+                            broadcast(&mut gate, tx, &mut pending_dismiss, &items, false);
                         }
                         Err(e) => log::debug(&format!("notifications read failed: {e}")),
                     }
                 } else if expired || (active && !events) {
                     match read_all(l) {
-                        Ok(items) => broadcast(&items, &mut pending_dismiss, false),
+                        Ok(items) => broadcast(&mut gate, tx, &mut pending_dismiss, &items, false),
                         Err(e) => log::debug(&format!("notifications read failed: {e}")),
                     }
                 }
@@ -407,6 +417,18 @@ mod tests {
         assert!(gate.ready(&old, true), "a reopened panel receives its baseline");
         assert!(!gate.ready(&old, false));
         assert!(gate.ready(&[item(1), item(2)], false), "new items still come through");
+    }
+
+    #[test]
+    fn rebaseline_survives_a_failed_read_and_keeps_the_next_item_new() {
+        let mut gate = SnapshotGate::default();
+        let old = [item(1)];
+        assert!(gate.ready(&old, false));
+        gate.rebaseline();
+        // 读取失败时没有调用 ready；下一次成功的旧列表仍必须交付。
+        assert!(gate.ready(&old, false), "the pending baseline is sent after recovery");
+        assert!(!gate.ready(&old, false));
+        assert!(gate.ready(&[item(1), item(2)], false), "the next new item is delivered");
     }
 
     #[test]
