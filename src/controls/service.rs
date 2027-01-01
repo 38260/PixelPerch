@@ -35,6 +35,8 @@ pub enum ControlAction {
     OutputDevice(String),
     MicMute(bool),
     Brightness(BrightnessTarget, f32),
+    /// Windows reported a brightness change without naming a screen.
+    RefreshBrightness,
     Wifi(bool),
     Bluetooth(bool),
     Airplane(bool),
@@ -122,7 +124,7 @@ pub fn coalesce(actions: Vec<ControlAction>) -> Vec<ControlAction> {
         let switch = matches!(
             a,
             A::SpeakerMute(_) | A::MicMute(_) | A::Wifi(_) | A::Bluetooth(_) | A::Airplane(_) | A::NightLight(_)
-                | A::Hotspot(_) | A::Nearby(_) | A::EnergySaver(_) | A::LiveCaptions(_)
+                | A::Hotspot(_) | A::Nearby(_) | A::EnergySaver(_) | A::LiveCaptions(_) | A::RefreshBrightness
         );
         if let A::AppVolume(key, _) = &a {
             out.retain(|b| !matches!(b, A::AppVolume(k, _) if k == key));
@@ -460,6 +462,11 @@ fn apply(d: &mut Devices, a: &ControlAction) -> Result<(), String> {
         },
         ControlAction::Brightness(target, v) => d.display.change_brightness(*target, *v, &mut d.brightnesses)
             .then_some(()).ok_or_else(|| k!("Brightness can't be changed on this screen").into()),
+        ControlAction::RefreshBrightness => {
+            let (fresh, rebuilt) = d.display.refresh_levels();
+            d.brightnesses = updated_levels(&d.brightnesses, fresh, rebuilt);
+            Ok(())
+        }
         ControlAction::Wifi(on) => set_radio(&d.radios, Kind::Wifi, *on),
         ControlAction::Bluetooth(on) => set_radio(&d.radios, Kind::Bluetooth, *on),
         ControlAction::Airplane(on) => {
@@ -776,6 +783,14 @@ mod tests {
         let stale = ControlAction::Brightness(old.target(Screen::External(0)), 0.05);
         let current = ControlAction::Brightness(new.target(Screen::External(0)), 0.6);
         assert_eq!(coalesce(vec![current.clone(), stale.clone()]), [current, stale]);
+    }
+
+    #[test]
+    fn unlabelled_brightness_broadcasts_coalesce_into_one_refresh() {
+        assert_eq!(
+            coalesce(vec![ControlAction::RefreshBrightness, ControlAction::RefreshBrightness]),
+            [ControlAction::RefreshBrightness]
+        );
     }
 
     #[test]

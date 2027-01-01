@@ -649,6 +649,15 @@ impl ControlsPanel {
         true
     }
 
+    /// 系统广播没有屏幕编号，不能直接写进上次调节的那一行。
+    fn refresh_brightness(&mut self) -> bool {
+        if self.service.is_none() {
+            return false;
+        }
+        self.act(ControlAction::RefreshBrightness);
+        true
+    }
+
     fn draw_volume(&self, p: &mut Painter, r: RectF, st: &ControlsState, hits: &mut Vec<HitRegion>) {
         let theme = p.theme.clone();
         card(p, r);
@@ -1491,19 +1500,7 @@ impl Panel for ControlsPanel {
                 st.mic_muted = Some(*m);
                 true
             }
-            AppEvent::Brightness(b) => {
-                let Some(st) = &mut self.state else { return false };
-                let level = f32::from(*b) / 100.0;
-                if let Some(screen) = st.screen {
-                    if !matches!(self.dragging, Some((Slider::Brightness(target), _)) if target.screen == screen)
-                        && let Some(entry) = st.brightnesses.iter_mut().find(|entry| entry.screen == screen)
-                    {
-                        entry.brightness = Some(level);
-                    }
-                }
-                st.brightness = Some(level);
-                true
-            }
+            AppEvent::Brightness(_) => self.refresh_brightness(),
             _ => false,
         }
     }
@@ -1992,6 +1989,45 @@ mod tests {
         let got = merged(st, Some((slider, 0.2)));
         assert_eq!(got.brightnesses[0].brightness, Some(0.5));
         assert_eq!(got.brightnesses[1].brightness, Some(0.2));
+    }
+
+    #[test]
+    fn a_system_brightness_broadcast_refreshes_by_screen_without_overwriting_a_drag() {
+        let list = ScreenListId::new();
+        let (service, rx) = Service::channel(list);
+        let mut c = ControlsPanel::new();
+        c.service = Some(service);
+        let before = ControlsState {
+            screen: Some(Screen::External(0)),
+            brightness: Some(0.2),
+            brightnesses: vec![
+                ScreenBrightness { screen: Screen::BuiltIn, brightness: Some(0.4) },
+                ScreenBrightness { screen: Screen::External(0), brightness: Some(0.2) },
+            ],
+            screen_list: list,
+            ..state()
+        };
+        c.state = Some(before.clone());
+        assert!(c.refresh_brightness());
+        assert_eq!(rx.try_recv().unwrap(), ControlAction::RefreshBrightness);
+        assert_eq!(c.state.as_ref(), Some(&before), "the unlabelled broadcast does not choose a screen");
+
+        let target = list.target(Screen::External(0));
+        assert!(c.slide(Slider::Brightness(target), 0.7, false));
+        let _ = rx.try_recv();
+        let fresh = ControlsState {
+            screen: Some(Screen::BuiltIn),
+            brightness: Some(0.53),
+            brightnesses: vec![
+                ScreenBrightness { screen: Screen::BuiltIn, brightness: Some(0.53) },
+                ScreenBrightness { screen: Screen::External(0), brightness: Some(0.2) },
+            ],
+            answered: 2,
+            ..before
+        };
+        assert!(c.take_state(&fresh));
+        assert_eq!(c.state.as_ref().unwrap().brightnesses[0].brightness, Some(0.53));
+        assert_eq!(c.state.as_ref().unwrap().brightnesses[1].brightness, Some(0.7), "the drag keeps its own screen");
     }
 
     #[test]

@@ -625,6 +625,8 @@ When trying things in the running app on somebody's PC:
   row; the island grows from 38 to 128 DIP with the row count. Windows'
   brightness power broadcast supplies only the percentage and no monitor
   identity, so rows represent adjustment bursts rather than named displays.
+  Quick Controls uses that broadcast only to refresh the real per-screen
+  readings; an active slider drag keeps its own row.
 - A character outside the basic plane (an emoji) comes as two `WM_CHAR`s;
   `app.rs` joins them.
 - Explorer moves dragged files itself and then reports that nothing was done. It
