@@ -635,6 +635,8 @@ When trying things in the running app on somebody's PC:
 - Settings keeps the complete field text and whether it was all selected while
   an IME composes. Cancelling restores both; committing replaces a selection
   without deleting the original before Windows reports the result.
+- Todo elapsed-time phrases check their number against `MOST_IN` before
+  converting minutes, hours, days or weeks, so huge typed integers stay text.
 - Explorer moves dragged files itself and then reports that nothing was done. It
   moves to another drive only when the preferred drop effect says so
   (`clipboard/dragout.rs`).

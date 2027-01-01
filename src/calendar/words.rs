@@ -161,6 +161,9 @@ fn find_in(w: &mut Words) -> Option<Ahead> {
             (n, "") => (n.parse().unwrap_or(0), w.at(i + 2), 3),
             (n, unit) => (n.parse().unwrap_or(0), unit, 2),
         };
+        if !(1..=MOST_IN).contains(&n) {
+            continue;
+        }
         let ahead = match unit {
             "m" | "min" | "mins" | "minute" | "minutes" => Ahead::Elapsed(n),
             "h" | "hr" | "hrs" | "hour" | "hours" => Ahead::Elapsed(n * 60),
@@ -168,10 +171,8 @@ fn find_in(w: &mut Words) -> Option<Ahead> {
             "week" | "weeks" => Ahead::Days(n * 7 * DAY_MIN),
             _ => continue,
         };
-        if (1..=MOST_IN).contains(&n) {
-            w.take(i, words);
-            return Some(ahead);
-        }
+        w.take(i, words);
+        return Some(ahead);
     }
     None
 }
@@ -738,7 +739,22 @@ mod tests {
 
     #[test]
     fn without_a_time_there_is_none() {
-        for t in ["", "call mum", "call mum today", "call 12 people", "at", "in", "25:00", "13pm", "in 0 minutes", "ß 6", "@"] {
+        for t in [
+            "",
+            "call mum",
+            "call mum today",
+            "call 12 people",
+            "at",
+            "in",
+            "25:00",
+            "13pm",
+            "in 0 minutes",
+            "in 100001 hours",
+            "in 9223372036854775807 hours",
+            "in 9223372036854775807 days",
+            "ß 6",
+            "@",
+        ] {
             assert_eq!(read(t, TODAY, now()), Err(Why::NoTime), "{t}");
         }
     }
