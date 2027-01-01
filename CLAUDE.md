@@ -146,6 +146,8 @@ true, and `[island] unread_display` is `icon_count`, `icon` or `off`.
 `[general] window_theme` is optional: `dark`, `light`, or `system` for the
 Settings window. Absent keeps the window following the island theme, and
 `system` follows Windows' app mode and refreshes when its colours change.
+The window adjusts dark custom accents and picks the switch knob ink for
+contrast, so an island theme cannot make an enabled switch unreadable.
 `[island] closed_opacity` is an optional closed-only override that follows the
 theme when absent and is ignored by solid closed backgrounds. Settings,
 Appearance shows a shared four-scene preview and a Restore collapsed settings

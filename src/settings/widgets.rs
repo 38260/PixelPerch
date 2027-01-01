@@ -37,11 +37,34 @@ pub fn faint(a: u8) -> Rgba {
     Rgba(r, g, b, a)
 }
 
-/// The accent as this window wears it: darker on a light one, or it fades
-/// into the background.
+fn luminance(c: Rgba) -> f32 {
+    let channel = |v: u8| {
+        let s = f32::from(v) / 255.0;
+        if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * channel(c.0) + 0.7152 * channel(c.1) + 0.0722 * channel(c.2)
+}
+
+fn contrast(a: Rgba, b: Rgba) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// The accent as this window wears it: darker on a light one, and light
+/// enough for a dark window to keep its track visible.
 pub fn window_accent(c: Rgba) -> Rgba {
     let c = Rgba(c.0, c.1, c.2, 0xFF);
-    if is_light() { blend(c, BLACK, 0.4) } else { c }
+    if is_light() {
+        blend(c, BLACK, 0.4)
+    } else if contrast(c, BLACK) < 3.0 {
+        blend(c, WHITE, 0.5)
+    } else {
+        c
+    }
+}
+
+fn switch_ink(track: Rgba) -> Rgba {
+    if contrast(track, WHITE) >= contrast(track, INK) { WHITE } else { INK }
 }
 
 /// How a control looks: as it is, under the pointer, or pressed.
@@ -193,7 +216,7 @@ pub fn switch_at(p: &mut Painter, right: f32, cy: f32, on: f32, look: Look) -> R
     }
     let (k, kr) = knob(t, on, look);
     let off = faint(if look == Look::Idle { 0xC5 } else { 0xE6 });
-    p.round_rect(k, kr, blend(off, if is_light() { WHITE } else { INK }, on));
+    p.round_rect(k, kr, blend(off, switch_ink(p.theme.accent), on));
     t
 }
 
@@ -426,6 +449,19 @@ mod tests {
         assert!(slide(SWITCH_MS / 2) > 0.7, "most of the way by halfway");
         let steps: Vec<f32> = (0..=SWITCH_MS).map(slide).collect();
         assert!(steps.windows(2).all(|w| w[1] >= w[0]), "never slides back");
+    }
+
+    #[test]
+    fn switch_track_and_knob_stay_distinct_for_custom_theme_colours() {
+        for (light, accent) in [(false, BLACK), (true, WHITE), (false, Rgba(0x00, 0x78, 0xD4, 0xFF)), (true, Rgba(0xFF, 0xFF, 0x00, 0xFF))] {
+            set_light(light);
+            let track = window_accent(accent);
+            assert!(contrast(track, switch_ink(track)) >= 3.0, "{light} {accent:?} -> {track:?}");
+            if !light && accent == BLACK {
+                assert_ne!(track, BLACK, "the dark window lightens an invisible track");
+            }
+        }
+        set_light(false);
     }
 
     #[test]
