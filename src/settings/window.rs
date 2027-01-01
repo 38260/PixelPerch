@@ -227,9 +227,27 @@ struct Win {
     /// The title bar and Mica are light.
     light: bool,
     text_cursor: Cursor,
-    ime_base: String,
-    ime_active: bool,
+    ime: ImeState,
     half_char: Option<u16>,
+}
+
+#[derive(Default)]
+struct ImeState {
+    base: String,
+    replace: bool,
+    active: bool,
+}
+
+impl ImeState {
+    fn begin(&mut self, field: &Field) {
+        self.base = field.text.clone();
+        self.replace = field.all_selected();
+        self.active = true;
+    }
+
+    fn compose(&mut self, field: &mut Field, want: &str) {
+        field.ime_compose(&self.base, want, self.replace);
+    }
 }
 
 /// What the window shows, and everything needed to draw it.
@@ -524,8 +542,7 @@ impl Win {
             scale,
             light: false,
             text_cursor: Cursor::default(),
-            ime_base: String::new(),
-            ime_active: false,
+            ime: ImeState::default(),
             half_char: None,
         })
     }
@@ -681,18 +698,18 @@ impl Win {
                 let flags = lparam.0 as u32;
                 if flags & GCS_RESULTSTR.0 != 0 {
                     let done = crate::app::ime_string(self.hwnd, GCS_RESULTSTR);
-                    if !self.ime_active {
+                    if !self.ime.active {
                         self.begin_ime();
                     }
                     self.ime_retype(&done);
-                    self.ime_active = false;
+                    self.ime.active = false;
                     self.text_cursor.composing(self.hwnd, false);
                     self.text_cursor.composing(self.hwnd, true);
                 }
                 if flags & GCS_COMPSTR.0 != 0 || flags & GCS_RESULTSTR.0 == 0 {
                     let now = if flags & GCS_COMPSTR.0 != 0 { crate::app::ime_string(self.hwnd, GCS_COMPSTR) } else { String::new() };
-                    if self.ime_active || !now.is_empty() {
-                        if !self.ime_active {
+                    if self.ime.active || !now.is_empty() {
+                        if !self.ime.active {
                             self.begin_ime();
                         }
                         self.ime_retype(&now);
@@ -701,9 +718,9 @@ impl Win {
                 return Some(LRESULT(0));
             }
             WM_IME_ENDCOMPOSITION if self.view.search.active() || self.view.editing_tab_name() => {
-                if self.ime_active {
+                if self.ime.active {
                     self.ime_retype("");
-                    self.ime_active = false;
+                    self.ime.active = false;
                 }
                 self.text_cursor.composing(self.hwnd, false);
                 return Some(LRESULT(0));
@@ -788,25 +805,24 @@ impl Win {
     }
 
     fn begin_ime(&mut self) {
-        self.ime_base = if self.view.editing_tab_name() {
-            self.view.edit.as_ref().map(|edit| if edit.field.all_selected() { String::new() } else { edit.field.text.clone() }).unwrap_or_default()
-        } else if self.view.search.all_selected() {
-            String::new()
+        if self.view.editing_tab_name() {
+            if let Some(edit) = &self.view.edit {
+                self.ime.begin(&edit.field);
+            }
         } else {
-            self.view.search.text.clone()
-        };
-        self.ime_active = true;
+            self.ime.begin(&self.view.search);
+        }
     }
 
     fn ime_retype(&mut self, want: &str) {
         if self.view.editing_tab_name() {
             if let Some(edit) = &mut self.view.edit {
-                edit.field.ime_compose(&self.ime_base, want);
+                self.ime.compose(&mut edit.field, want);
             }
             self.redraw();
             return;
         }
-        self.view.search.ime_compose(&self.ime_base, want);
+        self.ime.compose(&mut self.view.search, want);
         self.view.search_changed();
         self.redraw();
     }
@@ -2755,6 +2771,28 @@ mod tests {
         assert!(!v.editing_tab_name());
         v.cfg.ai.tab_name = "课程".into();
         drawn("settings-tab-name-custom", &v);
+    }
+
+    #[test]
+    fn cancelling_a_tab_name_composition_after_select_all_restores_the_name() {
+        let mut field = Field::with_room(crate::config::TAB_NAME_MAX);
+        field.text = "课程".into();
+        field.on_char('\u{1}', HWND::default());
+        assert!(field.all_selected());
+        let mut ime = ImeState::default();
+        ime.begin(&field);
+        ime.compose(&mut field, "ke");
+        assert_eq!(field.text, "ke");
+        ime.compose(&mut field, "");
+        ime.active = false;
+        assert_eq!(field.text, "课程");
+        assert!(field.all_selected());
+
+        ime.begin(&field);
+        ime.compose(&mut field, "课");
+        ime.active = false;
+        assert_eq!(field.text, "课");
+        assert!(!field.all_selected());
     }
 
     #[test]

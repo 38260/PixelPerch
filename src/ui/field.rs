@@ -180,10 +180,18 @@ impl Field {
     }
 
     /// Rebuilds the text under an IME composition from the text that was
-    /// there before composition started. The field's limit can truncate the
-    /// composition without taking characters from that base.
-    pub fn ime_compose(&mut self, base: &str, want: &str) {
-        let mut text: String = base.chars().take(self.most).collect();
+    /// there before composition started. A cancelled replacement restores
+    /// both the original text and its selection.
+    pub fn ime_compose(&mut self, base: &str, want: &str, replace: bool) {
+        if want.is_empty() {
+            self.text = base.chars().take(self.most).collect();
+            self.selected = replace && !self.text.is_empty();
+            return;
+        }
+        let mut text = String::new();
+        if !replace {
+            text.extend(base.chars().take(self.most));
+        }
         let room = self.most.saturating_sub(text.chars().count());
         text.extend(want.chars().take(room));
         self.text = text;
@@ -363,13 +371,28 @@ mod tests {
     fn ime_composition_at_the_limit_keeps_the_existing_base() {
         let mut f = Field::with_room(12);
         f.text = "12345678901".into();
-        f.ime_compose("12345678901", "k");
+        f.ime_compose("12345678901", "k", false);
         assert_eq!(f.text, "12345678901k");
-        f.ime_compose("12345678901", "ke");
+        f.ime_compose("12345678901", "ke", false);
         assert_eq!(f.text, "12345678901k");
-        f.ime_compose("12345678901", "课");
+        f.ime_compose("12345678901", "课", false);
         assert_eq!(f.text, "12345678901课");
-        f.ime_compose("12345678901", "");
+        f.ime_compose("12345678901", "", false);
         assert_eq!(f.text, "12345678901", "cancelling restores the base");
+    }
+
+    #[test]
+    fn ime_replacing_a_selection_restores_the_original_when_cancelled() {
+        let mut f = Field::with_room(12);
+        f.text = "课程".into();
+        f.selected = true;
+        f.ime_compose("课程", "ke", true);
+        assert_eq!(f.text, "ke");
+        f.ime_compose("课程", "", true);
+        assert_eq!(f.text, "课程");
+        assert!(f.all_selected());
+        f.ime_compose("课程", "课", true);
+        assert_eq!(f.text, "课");
+        assert!(!f.all_selected());
     }
 }
