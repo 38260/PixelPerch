@@ -92,14 +92,28 @@ pub struct Display {
     chosen_key: Option<DdcTarget>,
     /// The monitors there were when last looked for (handles and device IDs).
     monitors: Vec<MonitorKey>,
+    /// 最近确认支持亮度控制的物理屏幕，短暂漏读后仍可定向恢复。
+    known: Vec<DdcTarget>,
     /// When the chosen screen last failed to answer and was looked for again.
     looked: Option<std::time::Instant>,
+    recovery_attempts: u32,
 }
 
 impl Display {
     pub fn new(list: ScreenListId) -> Display {
         let wmi = connect().ok();
-        let mut d = Display { list, wmi, built_in: false, ddc: Vec::new(), chosen: None, chosen_key: None, monitors: Vec::new(), looked: None };
+        let mut d = Display {
+            list,
+            wmi,
+            built_in: false,
+            ddc: Vec::new(),
+            chosen: None,
+            chosen_key: None,
+            monitors: Vec::new(),
+            known: Vec::new(),
+            looked: None,
+            recovery_attempts: 0,
+        };
         d.find_screens();
         d
     }
@@ -122,6 +136,12 @@ impl Display {
 
     fn replace_external_screens(&mut self, ddc: Vec<Ddc>) {
         self.list = self.list.next_revision();
+        self.known.retain(|target| self.monitors.contains(&target.key));
+        for monitor in &ddc {
+            if !self.known.contains(&monitor.target) {
+                self.known.push(monitor.target.clone());
+            }
+        }
         self.ddc = ddc;
         let all = self.screens();
         if let Some(target) = &self.chosen_key {
@@ -149,6 +169,8 @@ impl Display {
     fn follow_monitors(&mut self) -> bool {
         let now: Vec<MonitorKey> = connected_monitors().into_iter().map(|(_, k)| k).collect();
         if now != self.monitors {
+            self.recovery_attempts = 0;
+            self.looked = None;
             self.find_screens();
             true
         } else {
@@ -159,25 +181,47 @@ impl Display {
     /// Re-probes after a missed reply, at most every half minute. Handles can
     /// go stale over sleep, so the monitor has to be found again.
     fn retry_screens(&mut self, missing: bool) -> bool {
-        let now = std::time::Instant::now();
-        if !should_look_again(missing, self.looked, now) {
+        self.retry_screens_at(missing, std::time::Instant::now(), Self::find_screens)
+    }
+
+    fn retry_screens_at(&mut self, missing: bool, now: std::time::Instant, refresh: impl FnOnce(&mut Self)) -> bool {
+        if self.recovery_attempts >= MAX_RECOVERY_ATTEMPTS || !should_look_again(missing, self.looked, now) {
             return false;
         }
         self.looked = Some(now);
-        self.find_screens();
+        self.recovery_attempts += 1;
+        refresh(self);
         true
+    }
+
+    fn missing_screens(&self, levels: &[ScreenBrightness]) -> bool {
+        levels.iter().any(|entry| entry.brightness.is_none())
+            || self.known.iter().any(|target| !self.ddc.iter().any(|monitor| monitor.target == *target))
     }
 
     /// Reads every screen, re-probing if one stopped answering or the monitor
     /// layout changed. The flag says the screen list was rebuilt, so callers
     /// must replace their cached levels rather than carrying them across.
     pub fn refresh_levels(&mut self) -> (Vec<ScreenBrightness>, bool) {
-        let mut rebuilt = self.follow_monitors();
+        self.refresh_levels_with(Self::follow_monitors, |d| d.retry_screens(true))
+    }
+
+    fn refresh_levels_with(
+        &mut self,
+        follow: impl FnOnce(&mut Self) -> bool,
+        retry: impl FnOnce(&mut Self) -> bool,
+    ) -> (Vec<ScreenBrightness>, bool) {
+        let mut rebuilt = follow(self);
         let mut levels = self.levels();
-        let missing = levels.iter().any(|entry| entry.brightness.is_none());
-        if !rebuilt && self.retry_screens(missing) {
+        if !self.missing_screens(&levels) {
+            self.recovery_attempts = 0;
+        }
+        if !rebuilt && retry(self) {
             rebuilt = true;
             levels = self.levels();
+            if !self.missing_screens(&levels) {
+                self.recovery_attempts = 0;
+            }
         }
         (levels, rebuilt)
     }
@@ -223,7 +267,10 @@ impl Display {
     }
 
     pub fn change_brightness(&mut self, target: BrightnessTarget, v: f32, levels: &mut Vec<ScreenBrightness>) -> bool {
-        self.change_brightness_with(target, v, levels, Self::follow_monitors, |d| d.retry_screens(true), Self::set_brightness)
+        self.change_brightness_with(target, v, levels, Self::follow_monitors, |d| {
+            d.recovery_attempts = 0;
+            d.retry_screens(true)
+        }, Self::set_brightness)
     }
 
     /// 旧动作在选择目标前就终止，不能借用上次操作的目标重试。
@@ -538,6 +585,7 @@ fn connected_monitors() -> Vec<(HMONITOR, MonitorKey)> {
 
 /// The least time between two looks for a screen that stopped answering.
 const LOOK_AGAIN_SECS: u64 = 30;
+const MAX_RECOVERY_ATTEMPTS: u32 = 3;
 
 /// Only re-probe when a previously working screen stopped answering (e.g.
 /// stale handle after sleep), not when no screen supported brightness at all.
@@ -991,7 +1039,9 @@ mod screen_tests {
             chosen: None,
             chosen_key: None,
             monitors: Vec::new(),
+            known: Vec::new(),
             looked: None,
+            recovery_attempts: 0,
         };
         display.replace_external_screens(vec![external("A", a), external("B", b)]);
         display
@@ -1074,6 +1124,59 @@ mod screen_tests {
         assert_eq!(d.chosen(), Some(Screen::External(1)));
         assert_eq!(levels[0].brightness, Some(0.3));
         assert_eq!(levels[1].brightness, Some(0.15));
+    }
+
+    #[test]
+    fn a_working_screen_that_stops_answering_is_retried_after_the_cooldown() {
+        let mut d = two_externals(0.8, 0.3);
+        d.monitors = d.ddc.iter().map(|monitor| monitor.target.key.clone()).collect();
+        d.replace_external_screens(vec![external("B", 0.3)]);
+        let now = std::time::Instant::now();
+        let mut attempts = 0;
+        let (levels, rebuilt) = d.refresh_levels_with(
+            |_| false,
+            |d| {
+                d.retry_screens_at(true, now, |d| {
+                    attempts += 1;
+                    d.replace_external_screens(vec![external("A", 0.8), external("B", 0.3)]);
+                })
+            },
+        );
+        assert!(rebuilt);
+        assert_eq!(attempts, 1);
+        assert_eq!(levels.len(), 2);
+        assert_eq!(levels[0].brightness, Some(0.8));
+        assert_eq!(d.recovery_attempts, 0, "a successful read starts a fresh budget");
+        assert!(d.known.iter().all(|target| d.ddc.iter().any(|monitor| monitor.target == *target)));
+    }
+
+    #[test]
+    fn automatic_recovery_stops_after_three_tries_and_when_the_monitor_disconnects() {
+        let mut d = two_externals(0.8, 0.3);
+        d.monitors = d.ddc.iter().map(|monitor| monitor.target.key.clone()).collect();
+        d.replace_external_screens(vec![external("B", 0.3)]);
+        let start = std::time::Instant::now();
+        let mut attempts = 0;
+        for i in 0..5 {
+            let now = start + std::time::Duration::from_secs(i * (LOOK_AGAIN_SECS + 1));
+            let (_, rebuilt) = d.refresh_levels_with(|_| false, |d| {
+                d.retry_screens_at(true, now, |_| attempts += 1)
+            });
+            assert_eq!(rebuilt, i < u64::from(MAX_RECOVERY_ATTEMPTS));
+        }
+        assert_eq!(attempts, MAX_RECOVERY_ATTEMPTS);
+
+        // 真正拔掉后不再把旧设备算作待恢复；再次接入可获得新的重试额度。
+        d.monitors.retain(|key| key.device == "B");
+        d.replace_external_screens(vec![external("B", 0.3)]);
+        assert_eq!(d.known.len(), 1);
+        assert_eq!(d.known[0].key.device, "B");
+        d.monitors = d.ddc.iter().map(|monitor| monitor.target.key.clone()).collect();
+        d.recovery_attempts = 0;
+        d.looked = None;
+        d.replace_external_screens(vec![external("B", 0.3), external("A", 0.8)]);
+        assert_eq!(d.known.len(), 2);
+        assert!(d.known.iter().all(|target| d.ddc.iter().any(|monitor| monitor.target == *target)));
     }
 
     #[test]

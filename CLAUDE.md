@@ -729,7 +729,9 @@ their lists are further down. The one before was 1.3.0
   is positional. Reopening waits for a snapshot from the new service. After
   rediscovery, retry only on the same identified physical screen and update
   its new row. Skip replay for missing device IDs and for a logical monitor
-  with several physical screens, even when just one answered DDC/CI.
+  with several physical screens, even when just one answered DDC/CI. A screen
+  that previously answered is re-probed at most three times, 30 seconds apart,
+  while it stays connected; reconnecting resets that budget.
 
 New in 1.4.0 (2026-12-22):
 
