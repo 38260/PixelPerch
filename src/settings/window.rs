@@ -567,7 +567,7 @@ impl Win {
                     self.text_cursor.lost_keyboard(self.hwnd);
                 }
                 // Pick up edits made in the file or the island meanwhile.
-                refresh_config(&mut self.view.cfg, &config::config_path());
+                self.view.reload_config(&config::config_path());
                 self.redraw();
                 return None;
             }
@@ -787,7 +787,7 @@ impl Win {
                 }
             }
             WM_REREAD_NOW => {
-                refresh_config(&mut self.view.cfg, &config::config_path());
+                self.view.reload_config(&config::config_path());
                 self.retitle();
                 self.redraw();
             }
@@ -1303,6 +1303,10 @@ fn search_slots(hits: &[SearchHit], top: f32, x: f32, w: f32) -> (Vec<SearchSlot
 }
 
 impl View {
+    fn reload_config(&mut self, path: &std::path::Path) -> bool {
+        refresh_config(&mut self.cfg, path)
+    }
+
     /// The whole window; `backdrop` when Windows paints no glass behind it.
     fn draw(&self, p: &mut Painter, backdrop: bool, hits: &mut Vec<(RectF, Hit)>) {
         let (w, h) = self.size;
@@ -2819,6 +2823,29 @@ mod tests {
         assert_eq!((cfg.window_light(), cfg.island.expanded_h), (true, 320.0));
         assert!(!refresh_config(&mut cfg, &path.with_extension("missing")));
         assert_eq!((cfg.window_light(), cfg.island.expanded_h), (true, 320.0));
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn external_window_theme_reload_keeps_search_edit_and_scroll() {
+        let path = std::env::temp_dir().join(format!("pixelperch-settings-q29-{}.toml", std::process::id()));
+        std::fs::write(&path, "[general]\nwindow_theme = \"light\"\n").unwrap();
+        let mut v = view("Appearance", Pointer::default());
+        let page = v.page;
+        v.search.text = "keep".into();
+        v.scroll = 37.0;
+        v.edit = Some(EditState { kind: EditKind::TabName, row: 0, field: Field::typed("草稿"), original: "旧名".into() });
+        let started = Instant::now();
+        v.highlight = Some((page, 0, started));
+        assert!(v.reload_config(&path));
+        assert_eq!(v.cfg.general.window_theme, Some(crate::config::WindowTheme::Light));
+        assert!(v.cfg.window_light());
+        assert_eq!(v.search.text, "keep");
+        assert_eq!(v.edit.as_ref().unwrap().field.text, "草稿");
+        assert_eq!(v.scroll, 37.0);
+        assert_eq!(v.page, page);
+        assert_eq!(v.highlight.map(|(p, row, _)| (p, row)), Some((page, 0)));
+        assert!(v.highlight.is_some_and(|(_, _, at)| at == started));
         std::fs::remove_file(&path).unwrap();
     }
 
