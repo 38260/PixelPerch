@@ -1964,6 +1964,23 @@ mod tests {
     }
 
     #[test]
+    fn directly_dragging_the_brightness_scrollbar_does_not_turn_the_tiles_page() {
+        let mut c = ControlsPanel::new();
+        let area = RectF { x: 0.0, y: 0.0, w: 528.0, h: 202.0 };
+        c.state = Some(ControlsState { brightnesses: brightnesses(6), ..state() });
+        let mut hits = Vec::new();
+        let _ = crate::ui::scroll::take();
+        crate::ui::painter::shot::take("controls-direct-scrollbar", 528, 202, |p| c.draw(p, area, &mut hits));
+        let info = crate::ui::scroll::take().expect("brightness scrollbar");
+        let thumb = info.thumb().expect("draggable brightness thumb");
+        c.on_hover(thumb.x + 1.0, thumb.y + 4.0);
+        c.set_scroll(22.5);
+        assert_eq!(c.brightness_scroll, 22.5);
+        assert_eq!(c.page_scroll, None, "the tiles stay on their page");
+        assert_eq!(c.page, 0);
+    }
+
+    #[test]
     fn sliding_one_screen_keeps_the_other_screens_level() {
         let mut c = ControlsPanel::new();
         c.state = Some(ControlsState { brightnesses: brightnesses(3), ..state() });

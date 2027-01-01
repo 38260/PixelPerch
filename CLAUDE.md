@@ -731,7 +731,9 @@ their lists are further down. The one before was 1.3.0
   its new row. Skip replay for missing device IDs and for a logical monitor
   with several physical screens, even when just one answered DDC/CI. A screen
   that previously answered is re-probed at most three times, 30 seconds apart,
-  while it stays connected; reconnecting resets that budget.
+  while it stays connected; reconnecting resets that budget. Pressing a
+  scrollbar first tells the panel where the pointer is, so a direct drag keeps
+  the column it grabbed even without an earlier hover.
 
 New in 1.4.0 (2026-12-22):
 

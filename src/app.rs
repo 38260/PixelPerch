@@ -1730,8 +1730,10 @@ impl App {
     /// A press on the scrollbar's thumb starts dragging it.
     fn grab_bar(&mut self, lparam: LPARAM) -> bool {
         let (x, y) = self.dip_from_lparam(lparam);
-        let Some(info) = self.scroll.filter(|i| i.grabs(x, y)) else { return false };
-        self.bar_drag = Some(info.along(x, y) - info.thumb_start());
+        let Some(offset) = self.scroll.and_then(|info| begin_scroll_drag(self.panels[self.active].as_mut(), info, x, y)) else {
+            return false;
+        };
+        self.bar_drag = Some(offset);
         self.press = None;
         self.touch = None;
         unsafe {
@@ -3374,6 +3376,15 @@ impl App {
     }
 }
 
+/// 直接抓住滚动条时也要确定指针所在的列，不能沿用上一次悬停的位置。
+fn begin_scroll_drag(panel: &mut dyn Panel, info: crate::ui::scroll::ScrollInfo, x: f32, y: f32) -> Option<f32> {
+    if !info.grabs(x, y) {
+        return None;
+    }
+    panel.on_hover(x, y);
+    Some(info.along(x, y) - info.thumb_start())
+}
+
 impl Drop for App {
     fn drop(&mut self) {
         crate::switcher::stop();
@@ -3619,6 +3630,53 @@ mod tests {
         fn on_event(&mut self, _e: &AppEvent, _ctx: &mut Ctx) -> bool {
             false
         }
+    }
+
+    struct ScrollProbePanel {
+        hovered: Option<(f32, f32)>,
+        scrolled: Option<f32>,
+    }
+
+    impl Panel for ScrollProbePanel {
+        fn id(&self) -> PanelId {
+            PanelId::Controls
+        }
+        fn on_open(&mut self, _ctx: &mut Ctx) {}
+        fn on_close(&mut self, _ctx: &mut Ctx) {}
+        fn draw(&mut self, _p: &mut Painter, _area: RectF, _hits: &mut Vec<HitRegion>) {}
+        fn on_action(&mut self, _a: &Action, _ctx: &mut Ctx) -> bool {
+            false
+        }
+        fn on_event(&mut self, _e: &AppEvent, _ctx: &mut Ctx) -> bool {
+            false
+        }
+        fn on_hover(&mut self, x: f32, y: f32) {
+            self.hovered = Some((x, y));
+        }
+        fn set_scroll(&mut self, offset: f32) {
+            self.scrolled = Some(offset);
+        }
+    }
+
+    #[test]
+    fn grabbing_a_scrollbar_binds_the_panel_to_the_pointer_column() {
+        let info = crate::ui::scroll::ScrollInfo {
+            view: RectF { x: 10.0, y: 20.0, w: 180.0, h: 60.0 },
+            offset: 0.0,
+            content: 180.0,
+            horizontal: false,
+            step: 20.0,
+            bar: true,
+        };
+        let thumb = info.thumb().expect("a draggable thumb");
+        let (x, y) = (thumb.x + 1.0, thumb.y + 4.0);
+        let mut panel = ScrollProbePanel { hovered: None, scrolled: None };
+        let grabbed = begin_scroll_drag(&mut panel, info, x, y).expect("the press lands on the thumb");
+        assert_eq!(panel.hovered, Some((x, y)));
+        assert_eq!(grabbed, y - info.thumb_start());
+        panel.set_scroll(24.0);
+        assert_eq!(panel.scrolled, Some(24.0));
+        assert_eq!(begin_scroll_drag(&mut panel, info, 0.0, 0.0), None);
     }
 
     #[test]
