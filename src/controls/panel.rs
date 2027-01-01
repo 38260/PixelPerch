@@ -1474,6 +1474,7 @@ impl Panel for ControlsPanel {
             return true;
         }
         if self.over_left && self.brightness_max_scroll > 0.0 {
+            let step = delta as f32 / 120.0 * BRIGHTNESS_MULTI_ROW_H;
             self.brightness_scroll = (self.brightness_scroll - step).clamp(0.0, self.brightness_max_scroll);
             return true;
         }
@@ -1978,6 +1979,35 @@ mod tests {
         assert_eq!(c.brightness_scroll, 22.5);
         assert_eq!(c.page_scroll, None, "the tiles stay on their page");
         assert_eq!(c.page, 0);
+    }
+
+    #[test]
+    fn every_brightness_row_is_reachable_without_animation_at_minimum_height() {
+        let area = RectF { x: 0.0, y: 0.0, w: 528.0, h: 122.0 };
+        let mut c = ControlsPanel::new();
+        c.state = Some(ControlsState { brightnesses: brightnesses(3), ..state() });
+        let mut hits = Vec::new();
+        crate::ui::painter::shot::take("controls-min-wheel", 528, 122, |p| c.draw(p, area, &mut hits));
+        assert!(c.brightness_max_scroll > 0.0);
+        c.on_hover(100.0, 80.0);
+        let mut seen = Vec::new();
+        for delta in [0, -120, -120, -120, 120, 120, 120] {
+            if delta != 0 {
+                assert!(c.on_wheel(delta));
+            }
+            hits.clear();
+            crate::ui::painter::shot::take("controls-min-wheel-step", 528, 122, |p| c.draw(p, area, &mut hits));
+            for hit in &hits {
+                if let Action::Ctl(CtlAction::Slider(Slider::Brightness(target))) = hit.action
+                    && hit.rect.h >= BRIGHTNESS_COMPACT_BAR_H
+                    && !seen.contains(&target.screen)
+                {
+                    seen.push(target.screen);
+                }
+            }
+        }
+        assert_eq!(seen, [Screen::BuiltIn, Screen::External(0), Screen::External(1)]);
+        assert_eq!((c.page, c.page_scroll), (0, None));
     }
 
     #[test]

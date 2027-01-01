@@ -733,7 +733,8 @@ their lists are further down. The one before was 1.3.0
   that previously answered is re-probed at most three times, 30 seconds apart,
   while it stays connected; reconnecting resets that budget. Pressing a
   scrollbar first tells the panel where the pointer is, so a direct drag keeps
-  the column it grabbed even without an earlier hover.
+  the column it grabbed even without an earlier hover. The brightness list
+  moves one screen row per wheel notch even when animations are off.
 
 New in 1.4.0 (2026-12-22):
 
