@@ -7,7 +7,7 @@ use windows::Win32::System::SystemInformation::GetTickCount64;
 
 use super::access::AccessItem;
 use super::bluetooth;
-use super::display::{Screen, ScreenBrightness};
+use super::display::{BrightnessTarget, Screen, ScreenBrightness};
 use super::project::{self, ProjectMode};
 use super::service::{ControlAction, ControlsState, DetailKind, Service};
 use super::system::KEYS_CAST;
@@ -23,7 +23,7 @@ use crate::ui::painter::{Align, Painter, TextStyle};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Slider {
     Volume,
-    Brightness(Screen),
+    Brightness(BrightnessTarget),
     /// The level of the app in that row of the apps list.
     App(usize),
 }
@@ -388,16 +388,25 @@ fn screen_levels(st: &ControlsState) -> Vec<ScreenBrightness> {
         .unwrap_or_default()
 }
 
+/// 拖动和松手都沿用按下时的列表。单屏兼容值不能替代列表中缺失的屏幕。
+fn brightness_slot(st: &mut ControlsState, target: BrightnessTarget) -> Option<&mut f32> {
+    if target.list != st.screen_list {
+        return None;
+    }
+    if st.brightnesses.is_empty() && st.screen.unwrap_or(Screen::BuiltIn) == target.screen {
+        return st.brightness.as_mut();
+    }
+    st.brightnesses.iter_mut().find(|row| row.screen == target.screen)?.brightness.as_mut()
+}
+
 /// A fresh state from the service, keeping the value under the pointer so a
 /// slider being dragged doesn't jump back.
 pub fn merged(mut incoming: ControlsState, dragging: Option<(Slider, f32)>) -> ControlsState {
     match dragging {
         Some((Slider::Volume, v)) => incoming.volume = incoming.volume.map(|(_, m)| (v, m)),
-        Some((Slider::Brightness(screen), v)) => {
-            if let Some(entry) = incoming.brightnesses.iter_mut().find(|entry| entry.screen == screen) {
-                entry.brightness = entry.brightness.map(|_| v);
-            } else if incoming.brightnesses.is_empty() {
-                incoming.brightness = incoming.brightness.map(|_| v);
+        Some((Slider::Brightness(target), v)) => {
+            if let Some(slot) = brightness_slot(&mut incoming, target) {
+                *slot = v;
             }
         }
         Some((Slider::App(i), v)) => {
@@ -582,23 +591,14 @@ impl ControlsPanel {
                 }
                 None => return false,
             },
-            Slider::Brightness(screen) => {
-                let entry = st.brightnesses.iter_mut().find(|entry| entry.screen == screen);
-                let has = entry.as_ref().is_some_and(|entry| entry.brightness.is_some())
-                    || (entry.is_none() && st.brightness.is_some());
-                if !has {
-                    return false;
-                }
-                if let Some(entry) = entry {
-                    entry.brightness = Some(f);
-                } else {
+            Slider::Brightness(target) => {
+                let Some(slot) = brightness_slot(st, target) else { return false };
+                *slot = f;
+                if st.screen == Some(target.screen) || st.screen.is_none() {
+                    st.screen = Some(target.screen);
                     st.brightness = Some(f);
                 }
-                if st.screen == Some(screen) || st.screen.is_none() {
-                    st.screen = Some(screen);
-                    st.brightness = Some(f);
-                }
-                ControlAction::Brightness(screen, f)
+                ControlAction::Brightness(target, f)
             }
             Slider::App(i) => {
                 let Some(a) = st.apps.get_mut(i) else { return false };
@@ -623,6 +623,26 @@ impl ControlsPanel {
             o.default = n == i;
         }
         self.act(ControlAction::OutputDevice(id));
+        true
+    }
+
+    fn stop_service(&mut self) {
+        self.service = None;
+        self.state = None;
+        self.dragging = None;
+        self.last_send = None;
+    }
+
+    fn take_state(&mut self, state: &ControlsState) -> bool {
+        if self.service.as_ref().is_none_or(|service| service.is_old(state)) {
+            return false;
+        }
+        if matches!(self.dragging, Some((Slider::Brightness(target), _)) if target.list != state.screen_list) {
+            self.dragging = None;
+            self.last_send = None;
+        }
+        self.pending = None;
+        self.state = Some(merged(state.clone(), self.dragging));
         true
     }
 
@@ -699,7 +719,7 @@ impl ControlsPanel {
                     h: BRIGHTNESS_COMPACT_BAR_H,
                 };
                 if let Some(level) = entry.brightness {
-                    draw_slider_compact(p, bar, level, true, Slider::Brightness(entry.screen), true, hits);
+                    draw_slider_compact(p, bar, level, true, Slider::Brightness(st.screen_list.target(entry.screen)), true, hits);
                     p.text(
                         &percent(level),
                         RectF { x: row.x + row.w - BRIGHTNESS_PERCENT_W, w: BRIGHTNESS_PERCENT_W, ..row },
@@ -726,7 +746,7 @@ impl ControlsPanel {
         heading(p, r, ico, tr("Brightness"), has.then(|| percent(level)).as_deref());
         let row = RectF { x: r.x + 14.0, y: ico.y + ico.h + gap, w: r.w - 28.0, h: BAR_H };
         if has {
-            draw_slider(p, row, level, true, Slider::Brightness(screen), true, hits);
+            draw_slider(p, row, level, true, Slider::Brightness(st.screen_list.target(screen)), true, hits);
         } else {
             let t = TextStyle { size: 11.5, color: theme.subtext, ..TextStyle::default() };
             p.text(tr("Not adjustable on this screen"), row, &t);
@@ -1286,10 +1306,7 @@ impl Panel for ControlsPanel {
     }
 
     fn on_close(&mut self, _ctx: &mut Ctx) {
-        // Dropping the service ends its thread.
-        self.service = None;
-        self.dragging = None;
-        self.last_send = None;
+        self.stop_service();
         self.outputs_open = false;
         self.outputs_scroll = 0.0;
         self.brightness_scroll = 0.0;
@@ -1455,14 +1472,7 @@ impl Panel for ControlsPanel {
 
     fn on_event(&mut self, e: &AppEvent, _ctx: &mut Ctx) -> bool {
         match e {
-            AppEvent::Controls(s) => {
-                if self.service.as_ref().is_some_and(|v| v.is_old(s)) {
-                    return false;
-                }
-                self.pending = None;
-                self.state = Some(merged(s.clone(), self.dragging));
-                true
-            }
+            AppEvent::Controls(s) => self.take_state(s),
             AppEvent::Volume { level, muted, .. } => {
                 let Some(st) = &mut self.state else { return false };
                 if !matches!(self.dragging, Some((Slider::Volume, _))) {
@@ -1479,7 +1489,7 @@ impl Panel for ControlsPanel {
                 let Some(st) = &mut self.state else { return false };
                 let level = f32::from(*b) / 100.0;
                 if let Some(screen) = st.screen {
-                    if !matches!(self.dragging, Some((Slider::Brightness(dragging), _)) if dragging == screen)
+                    if !matches!(self.dragging, Some((Slider::Brightness(target), _)) if target.screen == screen)
                         && let Some(entry) = st.brightnesses.iter_mut().find(|entry| entry.screen == screen)
                     {
                         entry.brightness = Some(level);
@@ -1502,6 +1512,8 @@ fn app_row_rects(body: RectF, y: f32) -> (RectF, RectF) {
 
 #[cfg(test)]
 mod tests {
+    use crate::controls::display::ScreenListId;
+
     #[test]
     fn quick_tiles_stay_compact_however_tall_the_island_is() {
         // #57: short, wide buttons like Windows' quick settings, centred.
@@ -1591,7 +1603,7 @@ mod tests {
         let got = merged(state(), Some((Slider::Volume, 0.8)));
         assert_eq!(got.volume, Some((0.8, false)));
         assert_eq!(got.brightness, Some(0.5));
-        let got = merged(state(), Some((Slider::Brightness(Screen::BuiltIn), 0.1)));
+        let got = merged(state(), Some((Slider::Brightness(ScreenListId::default().target(Screen::BuiltIn)), 0.1)));
         assert_eq!(got.brightness, Some(0.1));
         assert_eq!(merged(state(), None), state());
     }
@@ -1829,7 +1841,7 @@ mod tests {
         let brightness: Vec<Screen> = hits
             .iter()
             .filter_map(|hit| match &hit.action {
-                Action::Ctl(CtlAction::Slider(Slider::Brightness(screen))) => Some(*screen),
+                Action::Ctl(CtlAction::Slider(Slider::Brightness(target))) => Some(target.screen),
                 _ => None,
             })
             .collect();
@@ -1870,7 +1882,7 @@ mod tests {
         c.state = Some(ControlsState { brightnesses: brightnesses(6), ..state() });
         let mut hits = Vec::new();
         crate::ui::painter::shot::take("controls-six-screens-top", 528, 202, |p| c.draw(p, area, &mut hits));
-        let last = Screen::External(4);
+        let last = ScreenListId::default().target(Screen::External(4));
         assert!(!hits.iter().any(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(screen))) if screen == last)));
         assert!(c.brightness_max_scroll > 0.0);
 
@@ -1903,19 +1915,20 @@ mod tests {
         hits.clear();
         crate::ui::painter::shot::take("controls-back-to-single", 528, 202, |p| c.draw(p, area, &mut hits));
         assert_eq!((c.brightness_scroll, c.brightness_max_scroll), (0.0, 0.0));
-        assert!(hits.iter().any(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(Screen::BuiltIn))))));
+        assert!(hits.iter().any(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(target))) if target.screen == Screen::BuiltIn)));
     }
 
     #[test]
     fn sliding_one_screen_keeps_the_other_screens_level() {
         let mut c = ControlsPanel::new();
         c.state = Some(ControlsState { brightnesses: brightnesses(3), ..state() });
-        assert!(c.slide(Slider::Brightness(Screen::External(0)), 0.25, false));
+        let slider = Slider::Brightness(ScreenListId::default().target(Screen::External(0)));
+        assert!(c.slide(slider, 0.25, false));
         let st = c.state.as_ref().unwrap();
         assert_eq!(st.brightnesses[0].brightness, Some(0.1));
         assert_eq!(st.brightnesses[1].brightness, Some(0.25));
         assert_eq!(st.brightnesses[2].brightness, Some(0.3));
-        assert_eq!(c.dragging, Some((Slider::Brightness(Screen::External(0)), 0.25)));
+        assert_eq!(c.dragging, Some((slider, 0.25)));
     }
 
     #[test]
@@ -1927,9 +1940,64 @@ mod tests {
             ],
             ..state()
         };
-        let got = merged(st, Some((Slider::Brightness(Screen::External(0)), 0.2)));
+        let slider = Slider::Brightness(st.screen_list.target(Screen::External(0)));
+        let got = merged(st, Some((slider, 0.2)));
         assert_eq!(got.brightnesses[0].brightness, Some(0.5));
         assert_eq!(got.brightnesses[1].brightness, Some(0.2));
+    }
+
+    #[test]
+    fn an_old_slider_release_cannot_retarget_the_same_row_after_rediscovery() {
+        let list = ScreenListId::new();
+        let (service, rx) = Service::channel(list);
+        let mut c = ControlsPanel::new();
+        c.service = Some(service);
+        let original = ControlsState { screen_list: list, brightnesses: brightnesses(3), ..state() };
+        assert!(c.take_state(&original));
+        let mut hits = Vec::new();
+        let area = RectF { x: 0.0, y: 0.0, w: 528.0, h: 202.0 };
+        crate::ui::painter::shot::take("controls-before-unplug", 528, 202, |p| c.draw(p, area, &mut hits));
+        let target = list.target(Screen::External(0));
+        let slider = Slider::Brightness(target);
+        let base = hits.iter().find(|h| h.action == Action::Ctl(CtlAction::Slider(slider))).unwrap();
+        assert!(c.slide(slider, 0.12, false));
+        assert_eq!(rx.try_recv().unwrap(), ControlAction::Brightness(target, 0.12));
+        let next = ControlsState { screen_list: list.next_revision(), answered: 1, brightnesses: brightnesses(2), ..state() };
+        assert_eq!(merged(next.clone(), c.dragging), next);
+        assert!(c.take_state(&next));
+        assert_eq!((c.dragging, c.last_send), (None, None));
+        let Action::Ctl(CtlAction::Slide(captured, value, done)) = crate::ui::hit::drag_action(&base.action, 0.05, true) else {
+            panic!("expected a slider release");
+        };
+        assert!(!c.slide(captured, value, done));
+        assert_eq!(c.state.as_ref(), Some(&next));
+        assert!(rx.try_recv().is_err());
+        let current = next.screen_list.target(Screen::External(0));
+        assert!(c.slide(Slider::Brightness(current), 0.6, true));
+        assert_eq!(rx.try_recv().unwrap(), ControlAction::Brightness(current, 0.6));
+    }
+
+    #[test]
+    fn closing_and_reopening_discards_late_snapshots_and_old_single_screen_hits() {
+        let old = ScreenListId::new();
+        let stale = ControlsState { screen_list: old, answered: 100, brightnesses: brightnesses(1), ..state() };
+        let mut c = ControlsPanel::new();
+        c.service = Some(Service::channel(old).0);
+        assert!(c.take_state(&stale));
+        c.stop_service();
+        assert!(!c.take_state(&stale));
+        assert!(c.state.is_none());
+        let new = ScreenListId::new();
+        let (service, rx) = Service::channel(new);
+        c.service = Some(service);
+        assert!(!c.take_state(&stale));
+        assert!(c.state.is_none());
+        let current = ControlsState { screen_list: new, brightnesses: brightnesses(1), ..state() };
+        assert!(c.take_state(&current));
+        assert!(!c.slide(Slider::Brightness(old.target(Screen::BuiltIn)), 0.05, true));
+        assert!(!c.slide(Slider::Brightness(new.target(Screen::External(0))), 0.05, true));
+        assert!(rx.try_recv().is_err());
+        assert_eq!(c.state.as_ref(), Some(&current));
     }
 
     #[test]

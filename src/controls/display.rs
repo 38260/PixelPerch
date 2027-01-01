@@ -4,6 +4,7 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use windows::Win32::Devices::Display::{
     DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR, GetPhysicalMonitorsFromHMONITOR,
@@ -33,6 +34,38 @@ pub enum Screen {
     External(usize),
 }
 
+/// 屏幕序号只在同一服务、同一次枚举中有效。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScreenListId {
+    service: u64,
+    revision: u64,
+}
+
+impl ScreenListId {
+    pub fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self { service: NEXT.fetch_add(1, Ordering::Relaxed), revision: 0 }
+    }
+
+    pub fn same_service(self, other: Self) -> bool {
+        self.service == other.service
+    }
+
+    pub(super) fn next_revision(self) -> Self {
+        Self { revision: self.revision + 1, ..self }
+    }
+
+    pub fn target(self, screen: Screen) -> BrightnessTarget {
+        BrightnessTarget { list: self, screen }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BrightnessTarget {
+    pub list: ScreenListId,
+    pub screen: Screen,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScreenBrightness {
     pub screen: Screen,
@@ -46,6 +79,7 @@ pub fn screens(built_in: bool, externals: usize) -> Vec<Screen> {
 }
 
 pub struct Display {
+    list: ScreenListId,
     wmi: Option<IWbemServices>,
     built_in: bool,
     /// External monitors that answered DDC/CI when last looked for.
@@ -63,11 +97,15 @@ pub struct Display {
 }
 
 impl Display {
-    pub fn new() -> Display {
+    pub fn new(list: ScreenListId) -> Display {
         let wmi = connect().ok();
-        let mut d = Display { wmi, built_in: false, ddc: Vec::new(), chosen: None, chosen_key: None, monitors: Vec::new(), looked: None };
+        let mut d = Display { list, wmi, built_in: false, ddc: Vec::new(), chosen: None, chosen_key: None, monitors: Vec::new(), looked: None };
         d.find_screens();
         d
+    }
+
+    pub fn list_id(&self) -> ScreenListId {
+        self.list
     }
 
     /// Looks again for the screens whose brightness can change. It talks to
@@ -77,8 +115,14 @@ impl Display {
     fn find_screens(&mut self) {
         self.built_in = self.wmi.as_ref().is_some_and(|s| wmi_brightness(s).is_ok());
         let list = connected_monitors();
-        self.ddc = ddc_screens(&list);
+        let ddc = ddc_screens(&list);
         self.monitors = list.into_iter().map(|(_, k)| k).collect();
+        self.replace_external_screens(ddc);
+    }
+
+    fn replace_external_screens(&mut self, ddc: Vec<Ddc>) {
+        self.list = self.list.next_revision();
+        self.ddc = ddc;
         let all = self.screens();
         if let Some(target) = &self.chosen_key {
             if let Some(i) = self.ddc.iter().position(|m| &m.target == target) {
@@ -102,7 +146,7 @@ impl Display {
 
     /// A monitor was plugged in, out or swapped: look again. True means the
     /// screen list was rebuilt, so old positional levels must not be reused.
-    pub fn follow_monitors(&mut self) -> bool {
+    fn follow_monitors(&mut self) -> bool {
         let now: Vec<MonitorKey> = connected_monitors().into_iter().map(|(_, k)| k).collect();
         if now != self.monitors {
             self.find_screens();
@@ -138,16 +182,8 @@ impl Display {
         (levels, rebuilt)
     }
 
-    /// Re-probes after a failed write and reports whether the rediscovered
-    /// screen is the same physical target. `None` means the cooldown skipped
-    /// the retry, so callers keep their cached levels.
-    pub fn look_again_same_target(&mut self) -> Option<bool> {
-        let before = (self.chosen.map(|s| matches!(s, Screen::BuiltIn)), self.chosen_key.clone());
-        if !self.retry_screens(self.chosen.is_some()) {
-            return None;
-        }
-        let after = (self.chosen.map(|s| matches!(s, Screen::BuiltIn)), self.chosen_key.clone());
-        Some(same_target(before, after))
+    fn chosen_target(&self) -> (Option<bool>, Option<DdcTarget>) {
+        (self.chosen.map(|s| matches!(s, Screen::BuiltIn)), self.chosen_key.clone())
     }
 
     pub fn screens(&self) -> Vec<Screen> {
@@ -177,7 +213,7 @@ impl Display {
     }
 
     /// Changes the chosen screen only.
-    pub fn set_brightness(&self, v: f32) -> bool {
+    fn set_brightness(&self, v: f32) -> bool {
         let pct = (v.clamp(0.0, 1.0) * 100.0).round() as u8;
         match self.chosen {
             Some(Screen::BuiltIn) => self.wmi.as_ref().is_some_and(|s| wmi_set(s, pct).is_ok()),
@@ -186,11 +222,46 @@ impl Display {
         }
     }
 
-    /// Changes one particular screen and remembers it for recovery.
-    pub fn set_brightness_for(&mut self, screen: Screen, v: f32) -> bool {
-        self.chosen = Some(screen);
+    pub fn change_brightness(&mut self, target: BrightnessTarget, v: f32, levels: &mut Vec<ScreenBrightness>) -> bool {
+        self.change_brightness_with(target, v, levels, Self::follow_monitors, |d| d.retry_screens(true), Self::set_brightness)
+    }
+
+    /// 旧动作在选择目标前就终止，不能借用上次操作的目标重试。
+    fn change_brightness_with(
+        &mut self,
+        target: BrightnessTarget,
+        v: f32,
+        levels: &mut Vec<ScreenBrightness>,
+        follow: impl FnOnce(&mut Self) -> bool,
+        retry: impl FnOnce(&mut Self) -> bool,
+        mut write: impl FnMut(&Self, f32) -> bool,
+    ) -> bool {
+        if target.list != self.list || !levels.iter().any(|row| row.screen == target.screen && row.brightness.is_some()) {
+            return false;
+        }
+        // 连续拖动期间接收队列可能一直不空，不能只等定时刷新发现拔屏。
+        if matches!(target.screen, Screen::External(_)) && follow(self) {
+            *levels = self.levels();
+            return false;
+        }
+        self.chosen = Some(target.screen);
         self.chosen_key = self.chosen_external_key();
-        self.set_brightness(v)
+        if !write(self, v) {
+            let before = self.chosen_target();
+            if !retry(self) {
+                return false;
+            }
+            let written = same_target(before, self.chosen_target()) && write(self, v);
+            *levels = self.levels();
+            if !written {
+                return false;
+            }
+        }
+        // 同一物理屏恢复后可能已有新的序号。
+        if let Some(entry) = levels.iter_mut().find(|entry| Some(entry.screen) == self.chosen) {
+            entry.brightness = Some(v);
+        }
+        true
     }
 }
 
@@ -285,6 +356,8 @@ impl ProbeReply {
 struct DdcTarget {
     key: MonitorKey,
     physical_index: usize,
+    // 同一逻辑屏下各物理屏共用设备标识，重新枚举后不能仅凭组内序号重放。
+    shared: bool,
 }
 
 /// One external monitor that speaks DDC/CI, with the range it reported.
@@ -326,7 +399,12 @@ fn target_level(min: u32, max: u32, v: f32) -> u32 {
 
 /// True only when both targets refer to the exact same physical screen.
 fn same_target(before: (Option<bool>, Option<DdcTarget>), after: (Option<bool>, Option<DdcTarget>)) -> bool {
-    before.0.is_some() && before == after
+    // 外屏缺少设备标识时，枚举顺序和句柄都不足以证明仍是同一台。
+    before == after && match before {
+        (Some(true), None) => true,
+        (Some(false), Some(target)) => !target.shared && !target.key.device.is_empty(),
+        _ => false,
+    }
 }
 
 /// Where `cur` lies in the range a monitor reported, 0..=1.
@@ -635,7 +713,7 @@ fn probe_ddc_monitor(h: HMONITOR, key: &MonitorKey) -> (Vec<Ddc>, Option<bool>) 
             && let Some(v) = level(min, cur, max)
         {
             out.push(Ddc {
-                target: DdcTarget { key: key.clone(), physical_index: idx },
+                target: DdcTarget { key: key.clone(), physical_index: idx, shared: n > 1 },
                 monitor,
                 way: Cell::new(way),
                 min: Cell::new(min),
@@ -844,24 +922,9 @@ mod screen_tests {
 
     #[test]
     fn a_monitor_is_not_asked_again_right_after_it_was_found() {
-        // This handle is no monitor: asked, it fails as a busy one does (#273).
-        let found = |v, id: &str| Ddc {
-            target: DdcTarget { key: MonitorKey { handle: 1, device: id.into() }, physical_index: 0 },
-            monitor: PHYSICAL_MONITOR { hPhysicalMonitor: HANDLE(0xFFFF as *mut _), ..Default::default() },
-            way: Cell::new(DdcWay::HighLevel),
-            min: Cell::new(0),
-            max: Cell::new(100),
-            said: Cell::new(Some(v)),
-        };
-        let d = Display {
-            wmi: None,
-            built_in: false,
-            ddc: vec![found(0.3, "A"), found(0.7, "B")],
-            chosen: Some(Screen::External(1)),
-            chosen_key: Some(DdcTarget { key: MonitorKey { handle: 1, device: "B".into() }, physical_index: 0 }),
-            monitors: Vec::new(),
-            looked: None,
-        };
+        let mut d = two_externals(0.3, 0.7);
+        d.chosen = Some(Screen::External(1));
+        d.chosen_key = d.chosen_external_key();
         assert_eq!(d.brightness(), Some(0.7));
         // From then on it is asked.
         assert_eq!(d.brightness(), None);
@@ -869,23 +932,9 @@ mod screen_tests {
 
     #[test]
     fn all_supported_screens_report_their_own_levels() {
-        let found = |v, id: &str| Ddc {
-            target: DdcTarget { key: MonitorKey { handle: 1, device: id.into() }, physical_index: 0 },
-            monitor: PHYSICAL_MONITOR { hPhysicalMonitor: HANDLE(0xFFFF as *mut _), ..Default::default() },
-            way: Cell::new(DdcWay::HighLevel),
-            min: Cell::new(0),
-            max: Cell::new(100),
-            said: Cell::new(Some(v)),
-        };
-        let d = Display {
-            wmi: None,
-            built_in: false,
-            ddc: vec![found(0.3, "A"), found(0.7, "B")],
-            chosen: Some(Screen::External(1)),
-            chosen_key: None,
-            monitors: Vec::new(),
-            looked: None,
-        };
+        let mut d = two_externals(0.3, 0.7);
+        d.chosen = Some(Screen::External(1));
+        d.chosen_key = None;
         assert_eq!(
             d.levels(),
             [
@@ -907,15 +956,124 @@ mod screen_tests {
 
     #[test]
     fn recovery_refuses_to_replay_a_write_onto_another_monitor() {
-        let a = DdcTarget { key: MonitorKey { handle: 1, device: "MONITOR\\A".into() }, physical_index: 0 };
-        let a_sibling = DdcTarget { key: MonitorKey { handle: 1, device: "MONITOR\\A".into() }, physical_index: 1 };
-        let b = DdcTarget { key: MonitorKey { handle: 2, device: "MONITOR\\B".into() }, physical_index: 0 };
+        let a = DdcTarget { key: MonitorKey { handle: 1, device: "MONITOR\\A".into() }, physical_index: 0, shared: false };
+        let a_sibling = DdcTarget { physical_index: 1, shared: true, ..a.clone() };
+        let b = DdcTarget { key: MonitorKey { handle: 2, device: "MONITOR\\B".into() }, physical_index: 0, shared: false };
         assert!(same_target((Some(false), Some(a.clone())), (Some(false), Some(a.clone()))));
         assert!(!same_target((Some(false), Some(a.clone())), (Some(false), Some(a_sibling))));
         assert!(!same_target((Some(false), Some(a)), (Some(false), Some(b))));
         assert!(same_target((Some(true), None), (Some(true), None)));
         assert!(!same_target((Some(true), None), (Some(false), None)));
         assert!(!same_target((None, None), (None, None)));
+        assert!(!same_target((Some(false), None), (Some(false), None)));
+        let unknown = DdcTarget { key: MonitorKey { handle: 1, device: String::new() }, physical_index: 0, shared: false };
+        assert!(!same_target((Some(false), Some(unknown.clone())), (Some(false), Some(unknown))));
+    }
+
+    // 虚拟外屏使用无效句柄，缓存耗尽后模拟读失败（#273）。写入由回调记录。
+    fn external(id: &str, level: f32) -> Ddc {
+        Ddc {
+            target: DdcTarget { key: MonitorKey { handle: 1, device: id.into() }, physical_index: 0, shared: false },
+            monitor: PHYSICAL_MONITOR { hPhysicalMonitor: HANDLE(0xFFFF as *mut _), ..Default::default() },
+            way: Cell::new(DdcWay::HighLevel),
+            min: Cell::new(0),
+            max: Cell::new(100),
+            said: Cell::new(Some(level)),
+        }
+    }
+
+    fn two_externals(a: f32, b: f32) -> Display {
+        let mut display = Display {
+            list: ScreenListId::new(),
+            wmi: None,
+            built_in: false,
+            ddc: Vec::new(),
+            chosen: None,
+            chosen_key: None,
+            monitors: Vec::new(),
+            looked: None,
+        };
+        display.replace_external_screens(vec![external("A", a), external("B", b)]);
+        display
+    }
+
+    #[test]
+    fn unplugging_during_a_drag_rejects_the_move_and_release_before_writing() {
+        let mut d = two_externals(0.8, 0.3);
+        let mut levels = d.levels();
+        let old = d.list_id().target(Screen::External(0));
+        assert!(!d.change_brightness_with(old, 0.1, &mut levels, |d| {
+            d.replace_external_screens(vec![external("B", 0.3)]);
+            true
+        }, |_| panic!("must not retry"), |_, _| panic!("must not write")));
+        assert_eq!(levels, [ScreenBrightness { screen: Screen::External(0), brightness: Some(0.3) }]);
+        assert!(!d.change_brightness_with(old, 0.05, &mut levels, |_| false, |_| panic!("stale retry"), |_, _| panic!("stale release")));
+        let current = d.list_id().target(Screen::External(0));
+        assert_ne!(current, old);
+        assert!(d.change_brightness_with(current, 0.6, &mut levels, |_| false, |_| false, |d, v| {
+            assert_eq!(d.chosen_external_key().unwrap().key.device, "B");
+            assert_eq!(v, 0.6);
+            true
+        }));
+        assert_eq!(levels[0].brightness, Some(0.6));
+    }
+
+    #[test]
+    fn failed_write_followed_by_release_cannot_change_the_replacement_screen() {
+        let mut d = two_externals(0.8, 0.3);
+        let old = d.list_id().target(Screen::External(0));
+        let mut levels = d.levels();
+        let mut attempts = Vec::new();
+        let mut write = |d: &Display, _| {
+            attempts.push(d.chosen_external_key().unwrap().key.device);
+            false
+        };
+        assert!(!d.change_brightness_with(old, 0.12, &mut levels, |_| false, |d| {
+            d.replace_external_screens(vec![external("B", 0.3)]);
+            true
+        }, &mut write));
+        assert!(!d.change_brightness_with(old, 0.05, &mut levels, |_| false, |_| false, &mut write));
+        assert_eq!(attempts, ["A"]);
+        assert_eq!(levels[0].brightness, Some(0.3));
+    }
+
+    #[test]
+    fn a_shared_monitor_id_does_not_identify_a_replacement_in_the_same_position() {
+        let mut d = two_externals(0.8, 0.3);
+        d.ddc[0].target.shared = true;
+        let target = d.list_id().target(Screen::External(0));
+        let mut levels = d.levels();
+        let mut attempts = 0;
+        assert!(!d.change_brightness_with(target, 0.05, &mut levels, |_| false, |d| {
+            let mut replacement = external("A", 0.4);
+            replacement.target.shared = true;
+            d.replace_external_screens(vec![replacement]);
+            true
+        }, |_, _| {
+            attempts += 1;
+            false
+        }));
+        assert_eq!(attempts, 1);
+        assert_eq!(levels[0].brightness, Some(0.4));
+    }
+
+    #[test]
+    fn a_retry_follows_the_physical_screen_and_updates_only_its_new_row() {
+        let mut d = two_externals(0.8, 0.3);
+        let mut levels = d.levels();
+        let old = d.list_id().target(Screen::External(0));
+        let mut attempts = Vec::new();
+        assert!(d.change_brightness_with(old, 0.15, &mut levels, |_| false, |d| {
+            d.replace_external_screens(vec![external("B", 0.3), external("A", 0.8)]);
+            true
+        }, |d, _| {
+            attempts.push(d.chosen_external_key().unwrap().key.device);
+            attempts.len() == 2
+        }));
+        assert_eq!(attempts, ["A", "A"]);
+        assert_eq!(d.chosen(), Some(Screen::External(1)));
+        assert_eq!(levels[0].brightness, Some(0.3));
+        assert_eq!(levels[1].brightness, Some(0.15));
     }
 
     #[test]
@@ -967,7 +1125,7 @@ mod screen_tests {
         unsafe {
             let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
         }
-        let mut d = Display::new();
+        let mut d = Display::new(ScreenListId::new());
         println!("{:?}, chosen {:?}: {:?}", d.screens(), d.chosen(), d.brightness());
         let first = d.brightness().expect("a screen that says its brightness");
         assert!((0.0..=1.0).contains(&first));

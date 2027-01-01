@@ -720,11 +720,14 @@ their lists are further down. The one before was 1.3.0
   busy. One that answered but can't be used, or was silent twice, is left alone,
   because asking makes some screens go black (#85).
 - **Quick Controls brightness:** every supported screen has its own slider, in
-  the same built-in-first order as `Display::screens()`. When the connected
-  monitor list changes, cached levels are replaced because `Screen::External(i)`
-  is positional. A transient missed reading keeps only that screen's last value,
-  and a stale DDC handle is re-probed for the screen last adjusted. A recovered
-  write is replayed only when the physical monitor identity is unchanged.
+  the same built-in-first order as `Display::screens()`. Each slider carries its
+  service and screen list revision from drawing through mouse release. External
+  writes check the connected monitors on the service thread. Rebuilding the
+  list invalidates old drags and queued writes because `Screen::External(i)`
+  is positional. Reopening waits for a snapshot from the new service. After
+  rediscovery, retry only on the same identified physical screen and update
+  its new row. Skip replay for missing device IDs and for a logical monitor
+  with several physical screens, even when just one answered DDC/CI.
 
 New in 1.4.0 (2026-12-22):
 

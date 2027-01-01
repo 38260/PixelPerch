@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 
 use super::audio::{AppVolume, Audio, Output, set_default_output};
-use super::display::{Display, Screen, ScreenBrightness};
+use super::display::{BrightnessTarget, Display, Screen, ScreenBrightness, ScreenListId};
 use super::radios::{Kind, Radios};
 use super::access::{self, AccessItem, AccessState};
 use super::bluetooth::{self, BtDevice};
@@ -34,7 +34,7 @@ pub enum ControlAction {
     SpeakerMute(bool),
     OutputDevice(String),
     MicMute(bool),
-    Brightness(Screen, f32),
+    Brightness(BrightnessTarget, f32),
     Wifi(bool),
     Bluetooth(bool),
     Airplane(bool),
@@ -79,6 +79,7 @@ pub struct ControlsState {
     pub brightness: Option<f32>,
     /// The screen last adjusted.
     pub screen: Option<Screen>,
+    pub screen_list: ScreenListId,
     /// Every supported screen with its own last brightness.
     pub brightnesses: Vec<ScreenBrightness>,
     pub wifi: Option<bool>,
@@ -161,21 +162,28 @@ const RESCAN_SECS: u64 = 10;
 pub struct Service {
     cmd: Sender<ControlAction>,
     sent: Cell<u64>,
+    initial_list: ScreenListId,
 }
 
 impl Service {
-    pub fn start(tx: EventSender) -> Service {
+    pub(super) fn channel(initial_list: ScreenListId) -> (Service, Receiver<ControlAction>) {
         let (cmd, rx) = channel();
+        (Service { cmd, sent: Cell::new(0), initial_list }, rx)
+    }
+
+    pub fn start(tx: EventSender) -> Service {
+        let initial_list = ScreenListId::new();
+        let (service, rx) = Service::channel(initial_list);
         let spawned = std::thread::Builder::new().name("controls".into()).spawn(move || {
             unsafe {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             }
-            run(&tx, &rx);
+            run(&tx, &rx, initial_list);
         });
         if let Err(e) = spawned {
             log::debug(&format!("controls thread failed to start: {e}"));
         }
-        Service { cmd, sent: Cell::new(0) }
+        service
     }
 
     pub fn act(&self, a: ControlAction) {
@@ -186,7 +194,7 @@ impl Service {
 
     /// `s` is from before the last click: a newer one is on its way.
     pub fn is_old(&self, s: &ControlsState) -> bool {
-        s.answered < self.sent.get()
+        !self.initial_list.same_service(s.screen_list) || s.answered < self.sent.get()
     }
 }
 
@@ -376,10 +384,10 @@ impl List {
 }
 
 /// Runs until the panel drops its `Service` (the channel disconnects).
-fn run(tx: &EventSender, rx: &Receiver<ControlAction>) {
+fn run(tx: &EventSender, rx: &Receiver<ControlAction>, initial_list: ScreenListId) {
     let mut d = Devices {
         audio: Audio::new().ok(),
-        display: Display::new(),
+        display: Display::new(initial_list),
         radios: Radios::new(),
         procs: ProcReader::default(),
         brightnesses: Vec::new(),
@@ -450,27 +458,8 @@ fn apply(d: &mut Devices, a: &ControlAction) -> Result<(), String> {
             Support::Available(()) => Ok(()),
             Support::Unsupported(m) => Err(m),
         },
-        ControlAction::Brightness(screen, v) => {
-            // Handles go stale over sleep: look again once before giving up,
-            // but only replay the write if the same physical monitor came back.
-            if d.display.set_brightness_for(*screen, *v) {
-                if let Some(entry) = d.brightnesses.iter_mut().find(|entry| entry.screen == *screen) {
-                    entry.brightness = Some(*v);
-                }
-                return Ok(());
-            }
-            if let Some(same) = d.display.look_again_same_target() {
-                let written = same && d.display.set_brightness(*v);
-                d.brightnesses = d.display.levels();
-                if written {
-                    if let Some(entry) = d.brightnesses.iter_mut().find(|entry| entry.screen == *screen) {
-                        entry.brightness = Some(*v);
-                    }
-                    return Ok(());
-                }
-            }
-            Err(k!("Brightness can't be changed on this screen").into())
-        }
+        ControlAction::Brightness(target, v) => d.display.change_brightness(*target, *v, &mut d.brightnesses)
+            .then_some(()).ok_or_else(|| k!("Brightness can't be changed on this screen").into()),
         ControlAction::Wifi(on) => set_radio(&d.radios, Kind::Wifi, *on),
         ControlAction::Bluetooth(on) => set_radio(&d.radios, Kind::Bluetooth, *on),
         ControlAction::Airplane(on) => {
@@ -605,6 +594,7 @@ fn read(d: &mut Devices, answered: u64, error: Option<String>) -> ControlsState 
         mic_muted: d.audio.as_ref().and_then(|a| a.mic_muted()),
         brightness,
         screen,
+        screen_list: d.display.list_id(),
         brightnesses: d.brightnesses.clone(),
         wifi,
         wifi_name: wifi.filter(|on| *on).and_then(|_| network::wifi_name()),
@@ -742,37 +732,50 @@ mod tests {
 
     #[test]
     fn a_fast_drag_applies_only_the_last_value() {
+        let built_in = ScreenListId::new().target(Screen::BuiltIn);
         let got = coalesce(vec![
             ControlAction::Volume(0.1),
             ControlAction::MicMute(true),
             ControlAction::Volume(0.4),
-            ControlAction::Brightness(Screen::BuiltIn, 0.2),
-            ControlAction::Brightness(Screen::BuiltIn, 0.9),
+            ControlAction::Brightness(built_in, 0.2),
+            ControlAction::Brightness(built_in, 0.9),
         ]);
         assert_eq!(
             got,
             [
                 ControlAction::MicMute(true),
                 ControlAction::Volume(0.4),
-                ControlAction::Brightness(Screen::BuiltIn, 0.9),
+                ControlAction::Brightness(built_in, 0.9),
             ]
         );
     }
 
     #[test]
     fn fast_drags_keep_the_newest_value_for_each_screen() {
+        let list = ScreenListId::new();
+        let built_in = list.target(Screen::BuiltIn);
+        let external = list.target(Screen::External(0));
         let got = coalesce(vec![
-            ControlAction::Brightness(Screen::BuiltIn, 0.2),
-            ControlAction::Brightness(Screen::External(0), 0.4),
-            ControlAction::Brightness(Screen::BuiltIn, 0.9),
+            ControlAction::Brightness(built_in, 0.2),
+            ControlAction::Brightness(external, 0.4),
+            ControlAction::Brightness(built_in, 0.9),
         ]);
         assert_eq!(
             got,
             [
-                ControlAction::Brightness(Screen::External(0), 0.4),
-                ControlAction::Brightness(Screen::BuiltIn, 0.9),
+                ControlAction::Brightness(external, 0.4),
+                ControlAction::Brightness(built_in, 0.9),
             ]
         );
+    }
+
+    #[test]
+    fn a_stale_release_cannot_replace_a_new_screens_action_in_the_batch() {
+        let old = ScreenListId::new();
+        let new = old.next_revision();
+        let stale = ControlAction::Brightness(old.target(Screen::External(0)), 0.05);
+        let current = ControlAction::Brightness(new.target(Screen::External(0)), 0.6);
+        assert_eq!(coalesce(vec![current.clone(), stale.clone()]), [current, stale]);
     }
 
     #[test]
@@ -827,8 +830,7 @@ mod tests {
 
     #[test]
     fn a_state_from_before_the_last_click_is_old() {
-        let (cmd, _rx) = channel();
-        let s = Service { cmd, sent: Cell::new(0) };
+        let (s, _rx) = Service::channel(ScreenListId::default());
         let state = |answered| ControlsState { answered, ..Default::default() };
         assert!(!s.is_old(&state(0)));
         s.act(ControlAction::NightLight(true));
