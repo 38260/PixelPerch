@@ -928,3 +928,7 @@ Dark	Escuro
 Follow system	Seguir o sistema
 Window theme	Tema da janela
 Dark, light or follow Windows	Escuro, claro ou seguir o Windows
+Codex quota reset	Cota do Codex redefinida
+Codex reset popup	Aviso de redefinição do Codex
+Notify when the 5-hour window resets	Notificar quando a janela de 5 horas for redefinida
+The 5-hour limit has reset	O limite de 5 horas foi redefinido

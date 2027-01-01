@@ -928,3 +928,7 @@ Dark	Tối
 Follow system	Theo hệ thống
 Window theme	Giao diện cửa sổ
 Dark, light or follow Windows	Tối, sáng hoặc theo Windows
+Codex quota reset	Đã đặt lại hạn mức Codex
+Codex reset popup	Thông báo đặt lại Codex
+Notify when the 5-hour window resets	Thông báo khi cửa sổ 5 giờ được đặt lại
+The 5-hour limit has reset	Giới hạn 5 giờ đã được đặt lại

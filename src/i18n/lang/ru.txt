@@ -928,3 +928,7 @@ Dark	Тёмная
 Follow system	Как в системе
 Window theme	Тема окна
 Dark, light or follow Windows	Тёмная, светлая или как в Windows
+Codex quota reset	Квота Codex сброшена
+Codex reset popup	Уведомление о сбросе Codex
+Notify when the 5-hour window resets	Сообщать о сбросе 5-часового окна
+The 5-hour limit has reset	Лимит на 5 часов сброшен

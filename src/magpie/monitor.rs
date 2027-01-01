@@ -36,12 +36,20 @@ struct Monitor {
     enabled: bool,
     tab_open: bool,
     component_enabled: bool,
+    alert_enabled: bool,
     waiting: bool,
     generation: u64,
     last_request: Option<Instant>,
     cache_until: Option<Instant>,
     failures: u32,
     state: QuotaState,
+    /// The 5-hour window's reset time from the last accepted or restored
+    /// reading. Kept apart from `state` so a refresh or a failed read cannot
+    /// lose the moment to tell the user about.
+    last_reset: Option<DateTime<Utc>>,
+    /// The window already announced, so each reset is mentioned once.
+    alerted_reset: Option<DateTime<Utc>>,
+    pending_alert: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
@@ -58,12 +66,16 @@ impl Default for Monitor {
             enabled: false,
             tab_open: false,
             component_enabled: false,
+            alert_enabled: false,
             waiting: false,
             generation: 0,
             last_request: None,
             cache_until: None,
             failures: 0,
             state: QuotaState::Disabled,
+            last_reset: None,
+            alerted_reset: None,
+            pending_alert: false,
         }
     }
 }
@@ -91,6 +103,19 @@ fn cache_duration(now_utc: DateTime<Utc>, resets_at: DateTime<Utc>) -> Duration 
 
 fn cache_deadline(now: Instant, now_utc: DateTime<Utc>, resets_at: DateTime<Utc>) -> Instant {
     now + cache_duration(now_utc, resets_at)
+}
+
+/// Whether the user should be told that the 5-hour window has reset.
+fn alert_due(
+    enabled: bool,
+    alert_enabled: bool,
+    last_reset: Option<DateTime<Utc>>,
+    alerted_reset: Option<DateTime<Utc>>,
+    now_utc: DateTime<Utc>,
+) -> bool {
+    enabled
+        && alert_enabled
+        && last_reset.is_some_and(|reset| now_utc >= reset && alerted_reset != Some(reset))
 }
 
 fn automatic_due(
@@ -206,6 +231,7 @@ impl Monitor {
     fn from_cache(saved: Option<(CodexQuota, Duration)>, now: Instant) -> Self {
         let mut monitor = Self::default();
         if let Some((quota, remaining)) = saved {
+            monitor.last_reset = Some(quota.resets_at);
             monitor.state = QuotaState::Ready(quota);
             monitor.cache_until = Some(now + remaining);
         }
@@ -217,10 +243,22 @@ impl Monitor {
     }
 
     fn active(&self) -> bool {
-        self.enabled && (self.tab_open || self.component_enabled)
+        self.enabled && (self.tab_open || self.component_enabled || self.alert_enabled)
+    }
+
+    fn note_alert_at(&mut self, now_utc: DateTime<Utc>) {
+        if alert_due(self.enabled, self.alert_enabled, self.last_reset, self.alerted_reset, now_utc) {
+            self.alerted_reset = self.last_reset;
+            self.pending_alert = true;
+        }
+    }
+
+    fn take_alert(&mut self) -> bool {
+        std::mem::take(&mut self.pending_alert)
     }
 
     fn refresh(&mut self, tx: &EventSender, manual: bool) -> bool {
+        self.note_alert_at(Utc::now());
         if self.waiting
             || !self.enabled
             || (!manual
@@ -261,10 +299,14 @@ impl Monitor {
         self.state = QuotaState::Error(trouble);
     }
 
-    fn configure(&mut self, enabled: bool, component: bool, tx: &EventSender) {
+    fn configure(&mut self, enabled: bool, component: bool, alert: bool, tx: &EventSender) {
         let was_active = self.active();
         self.enabled = enabled;
         self.component_enabled = component;
+        self.alert_enabled = alert;
+        if !alert {
+            self.pending_alert = false;
+        }
         if !enabled {
             self.generation = self.generation.wrapping_add(1);
             self.waiting = false;
@@ -272,6 +314,9 @@ impl Monitor {
             self.cache_until = None;
             self.failures = 0;
             self.state = QuotaState::Disabled;
+            self.last_reset = None;
+            self.alerted_reset = None;
+            self.pending_alert = false;
             #[cfg(not(test))]
             clear_cache_file();
         } else if self.active() && !was_active {
@@ -288,6 +333,7 @@ impl Monitor {
     }
 
     fn tick(&mut self, tx: &EventSender) -> bool {
+        self.note_alert_at(Utc::now());
         if self.active()
             && !self.waiting
             && automatic_due(
@@ -308,6 +354,7 @@ impl Monitor {
         if generation != self.generation {
             return false;
         }
+        self.note_alert_at(Utc::now());
         self.waiting = false;
         self.cache_until = None;
         if !self.enabled {
@@ -321,6 +368,7 @@ impl Monitor {
                         return true;
                     }
                     self.failures = 0;
+                    self.last_reset = Some(quota.resets_at);
                     self.cache_until = Some(cache_deadline(Instant::now(), now_utc, quota.resets_at));
                     #[cfg(not(test))]
                     if !write_saved_at(&cache_path(), &quota, now_utc) {
@@ -335,8 +383,8 @@ impl Monitor {
     }
 }
 
-pub fn configure(enabled: bool, component: bool, tx: &EventSender) {
-    MONITOR.with_borrow_mut(|monitor| monitor.configure(enabled, component, tx));
+pub fn configure(enabled: bool, component: bool, alert: bool, tx: &EventSender) {
+    MONITOR.with_borrow_mut(|monitor| monitor.configure(enabled, component, alert, tx));
 }
 
 pub fn set_tab_open(open: bool, tx: &EventSender) {
@@ -355,6 +403,11 @@ pub fn accept(generation: u64, result: Result<CodexQuota, Trouble>) -> bool {
     MONITOR.with_borrow_mut(|monitor| monitor.accept(generation, result))
 }
 
+/// Takes the reset notice waiting to be shown, if any.
+pub fn take_alert() -> bool {
+    MONITOR.with_borrow_mut(|monitor| monitor.take_alert())
+}
+
 pub fn view() -> QuotaView {
     MONITOR.with_borrow(|monitor| QuotaView {
         state: monitor.state.clone(),
@@ -364,7 +417,50 @@ pub fn view() -> QuotaView {
 }
 
 pub fn tick_ms() -> Option<u32> {
-    MONITOR.with_borrow(|monitor| (monitor.active() && !monitor.waiting).then_some(1000))
+    MONITOR.with_borrow(|monitor| monitor.wake_ms())
+}
+
+impl Monitor {
+    /// When the monitor next needs the UI thread: every second while a tab or
+    /// the ring is watching, otherwise once at the next refresh or reset.
+    fn wake_ms(&self) -> Option<u32> {
+        if !self.active() || self.waiting {
+            return None;
+        }
+        if self.tab_open || self.component_enabled {
+            return Some(1000);
+        }
+        let now = Instant::now();
+        if automatic_due(self.last_request, self.cache_until, now, &self.state, self.failures) {
+            return Some(1);
+        }
+        let mut wait: Option<Duration> = None;
+        match &self.state {
+            QuotaState::Ready(_) => {
+                if let Some(until) = self.cache_until {
+                    wait = Some(until.saturating_duration_since(now));
+                }
+                if let Some(reset) = self.last_reset.filter(|reset| self.alerted_reset != Some(*reset)) {
+                    let ms = (reset - Utc::now()).num_milliseconds();
+                    if ms <= 0 {
+                        return Some(1);
+                    }
+                    let until_reset = Duration::from_millis(ms as u64);
+                    wait = Some(wait.map_or(until_reset, |wait| wait.min(until_reset)));
+                }
+            }
+            QuotaState::Error(_) => {
+                if let Some(last) = self.last_request {
+                    wait = Some((last + retry_delay(self.failures)).saturating_duration_since(now));
+                }
+            }
+            _ => {}
+        }
+        Some(match wait {
+            Some(wait) => wait.as_millis().clamp(1, u32::MAX as u128) as u32,
+            None => 1000,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -638,7 +734,175 @@ mod tests {
     fn a_collapsed_component_keeps_the_monitor_active_without_the_codex_tab() {
         let monitor = Monitor { enabled: true, component_enabled: true, ..Monitor::default() };
         assert!(monitor.active());
+        assert!(Monitor { enabled: true, alert_enabled: true, ..Monitor::default() }.active());
+        assert!(!Monitor { enabled: false, alert_enabled: true, ..Monitor::default() }.active());
         assert!(!Monitor { enabled: false, component_enabled: true, ..Monitor::default() }.active());
         assert!(!Monitor { enabled: true, ..Monitor::default() }.active());
+    }
+
+    fn test_sender() -> EventSender {
+        let (tx, _rx) = EventSender::new(windows::Win32::Foundation::HWND(std::ptr::null_mut()));
+        tx
+    }
+
+    #[test]
+    fn a_reset_alert_is_due_only_at_and_after_the_reset_time() {
+        let now = DateTime::parse_from_rfc3339("2026-12-31T07:00:00Z").unwrap().with_timezone(&Utc);
+        let reset = now + chrono::Duration::hours(5);
+        assert!(!alert_due(true, true, Some(reset), None, now));
+        assert!(alert_due(true, true, Some(reset), None, reset));
+        assert!(alert_due(true, true, Some(reset), None, reset + chrono::Duration::seconds(1)));
+        assert!(!alert_due(false, true, Some(reset), None, reset));
+        assert!(!alert_due(true, false, Some(reset), None, reset));
+        assert!(!alert_due(true, true, None, None, reset));
+        assert!(!alert_due(true, true, Some(reset), Some(reset), reset));
+        assert!(alert_due(true, true, Some(reset), Some(reset - chrono::Duration::hours(5)), reset));
+    }
+
+    #[test]
+    fn each_reset_alerts_once_and_a_new_window_alerts_again() {
+        let now = Utc::now();
+        let first = now - chrono::Duration::seconds(1);
+        let mut monitor = Monitor {
+            enabled: true,
+            alert_enabled: true,
+            last_reset: Some(first),
+            ..Monitor::default()
+        };
+        monitor.note_alert_at(now);
+        assert!(monitor.take_alert());
+        assert!(!monitor.take_alert());
+        monitor.note_alert_at(now + chrono::Duration::hours(1));
+        assert!(!monitor.take_alert());
+
+        let next = now + chrono::Duration::hours(5);
+        monitor.last_reset = Some(next);
+        monitor.note_alert_at(next - chrono::Duration::seconds(1));
+        assert!(!monitor.take_alert());
+        monitor.note_alert_at(next);
+        assert!(monitor.take_alert());
+    }
+
+    #[test]
+    fn refresh_and_tick_at_the_reset_time_note_the_alert_before_anything_else() {
+        let reset = Utc::now() - chrono::Duration::seconds(1);
+        let quota = CodexQuota { remaining_percent: 30.0, resets_at: reset, read_at: None };
+        let tx = test_sender();
+        let mut monitor = Monitor {
+            enabled: true,
+            alert_enabled: true,
+            waiting: true,
+            state: QuotaState::Ready(quota.clone()),
+            last_reset: Some(reset),
+            ..Monitor::default()
+        };
+        assert!(!monitor.refresh(&tx, false), "waiting: no new request starts");
+        assert!(monitor.take_alert());
+        assert!(!monitor.take_alert());
+
+        let mut monitor = Monitor {
+            enabled: true,
+            alert_enabled: true,
+            waiting: true,
+            state: QuotaState::Ready(quota),
+            last_reset: Some(reset),
+            ..Monitor::default()
+        };
+        assert!(!monitor.tick(&tx));
+        assert_eq!(monitor.alerted_reset, Some(reset));
+        assert!(monitor.take_alert());
+        monitor.state = QuotaState::Loading;
+        assert!(!monitor.take_alert(), "a refresh cannot bring the notice back or drop it twice");
+        monitor.state = QuotaState::Error(Trouble::Unreachable);
+        assert!(!monitor.take_alert());
+    }
+
+    #[test]
+    fn turning_the_integration_or_the_alert_off_clears_the_reset_notice() {
+        let reset = Utc::now() - chrono::Duration::seconds(1);
+        let tx = test_sender();
+        let mut monitor = Monitor {
+            enabled: true,
+            alert_enabled: true,
+            last_reset: Some(reset),
+            alerted_reset: Some(reset),
+            pending_alert: true,
+            ..Monitor::default()
+        };
+        monitor.configure(true, false, false, &tx);
+        assert!(!monitor.take_alert());
+        monitor.note_alert_at(Utc::now());
+        assert!(!monitor.take_alert(), "a switched-off alert stays quiet");
+        assert!(monitor.alerted_reset.is_some());
+
+        let mut monitor = Monitor {
+            enabled: true,
+            alert_enabled: true,
+            last_reset: Some(reset),
+            alerted_reset: Some(reset),
+            pending_alert: true,
+            ..Monitor::default()
+        };
+        monitor.configure(false, false, true, &tx);
+        assert!(monitor.last_reset.is_none());
+        assert!(monitor.alerted_reset.is_none());
+        assert!(!monitor.take_alert());
+    }
+
+    #[test]
+    fn a_restored_cache_arms_the_reset_alert_without_an_expired_one_doing_so() {
+        let reset = Utc::now() + chrono::Duration::hours(3);
+        let quota = CodexQuota { remaining_percent: 50.0, resets_at: reset, read_at: None };
+        let monitor = Monitor::from_cache(Some((quota, Duration::from_secs(3 * 60 * 60))), Instant::now());
+        assert_eq!(monitor.last_reset, Some(reset));
+        assert!(!monitor.alerted_reset.is_some());
+        assert!(Monitor::from_cache(None, Instant::now()).last_reset.is_none());
+    }
+
+    #[test]
+    fn an_expired_response_does_not_arm_the_reset_alert() {
+        let mut monitor = Monitor { enabled: true, alert_enabled: true, waiting: true, generation: 2, ..Monitor::default() };
+        let expired = CodexQuota {
+            remaining_percent: 10.0,
+            resets_at: Utc::now() - chrono::Duration::seconds(1),
+            read_at: None,
+        };
+        assert!(monitor.accept(2, Ok(expired)));
+        assert!(monitor.last_reset.is_none());
+        assert!(!monitor.take_alert());
+        assert_eq!(monitor.state, QuotaState::Error(Trouble::BadResponse));
+    }
+
+    #[test]
+    fn the_alert_alone_sleeps_until_the_reset_instead_of_polling_each_second() {
+        let reset = Utc::now() + chrono::Duration::hours(2);
+        let now = Instant::now();
+        let mut monitor = Monitor {
+            enabled: true,
+            alert_enabled: true,
+            state: QuotaState::Ready(CodexQuota { remaining_percent: 70.0, resets_at: reset, read_at: None }),
+            last_reset: Some(reset),
+            last_request: Some(now),
+            cache_until: Some(now + Duration::from_secs(2 * 60 * 60)),
+            ..Monitor::default()
+        };
+        assert!(monitor.active());
+        let wait = monitor.wake_ms().expect("armed");
+        assert!(wait > 60 * 60 * 1000, "waited only {wait} ms");
+        assert!(wait <= 2 * 60 * 60 * 1000 + 1000, "waited {wait} ms");
+
+        monitor.tab_open = true;
+        assert_eq!(monitor.wake_ms(), Some(1000));
+        monitor.tab_open = false;
+        monitor.component_enabled = true;
+        assert_eq!(monitor.wake_ms(), Some(1000));
+        monitor.component_enabled = false;
+        monitor.alert_enabled = false;
+        assert!(!monitor.active());
+        assert_eq!(monitor.wake_ms(), None);
+
+        monitor.alert_enabled = true;
+        monitor.last_reset = Some(Utc::now() - chrono::Duration::seconds(1));
+        assert_eq!(monitor.wake_ms(), Some(1), "a reset already due wakes at once");
     }
 }

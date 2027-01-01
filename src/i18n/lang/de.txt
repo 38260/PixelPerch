@@ -928,3 +928,7 @@ Dark	Dunkel
 Follow system	System folgen
 Window theme	Fensterthema
 Dark, light or follow Windows	Dunkel, hell oder Windows folgen
+Codex quota reset	Codex-Kontingent zurückgesetzt
+Codex reset popup	Codex-Reset-Hinweis
+Notify when the 5-hour window resets	Benachrichtigen, wenn das 5-Stunden-Fenster zurückgesetzt wird
+The 5-hour limit has reset	Das 5-Stunden-Limit wurde zurückgesetzt

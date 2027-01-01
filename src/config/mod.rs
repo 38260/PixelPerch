@@ -548,10 +548,19 @@ pub struct AiApp {
 
 /// Local Magpie integration. Off at first: reading Codex quota may make
 /// Magpie ask the vendor for a fresh reading.
-#[derive(Clone, Debug, PartialEq, Deserialize, Default)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MagpieCfg {
     pub enabled: bool,
+    /// Popup when the 5-hour Codex window resets. On by default once the
+    /// integration is enabled.
+    pub reset_popup: bool,
+}
+
+impl Default for MagpieCfg {
+    fn default() -> Self {
+        Self { enabled: false, reset_popup: true }
+    }
 }
 
 /// Optional components shown on the closed island instead of its idle content.
@@ -1826,8 +1835,12 @@ dodge = \"off\"").unwrap().island.dodge, Dodge::Off);
     #[test]
     fn magpie_quota_reading_defaults_off_and_parses_opt_in() {
         assert!(!parse("").unwrap().magpie.enabled);
+        assert!(parse("").unwrap().magpie.reset_popup);
         assert!(!parse("[magpie]\n").unwrap().magpie.enabled);
+        assert!(parse("[magpie]\nenabled = true\n").unwrap().magpie.reset_popup);
         assert!(parse("[magpie]\nenabled = true\n").unwrap().magpie.enabled);
+        assert!(!parse("[magpie]\nenabled = true\nreset_popup = false\n").unwrap().magpie.reset_popup);
+        assert!(parse("[magpie]\nreset_popup = true\n").unwrap().magpie.reset_popup);
     }
 
     #[test]

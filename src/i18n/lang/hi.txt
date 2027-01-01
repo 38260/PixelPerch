@@ -928,3 +928,7 @@ Dark	गहरा
 Follow system	सिस्टम का अनुसरण करें
 Window theme	विंडो थीम
 Dark, light or follow Windows	गहरा, हल्का या Windows का अनुसरण
+Codex quota reset	Codex कोटा रीसेट हो गया
+Codex reset popup	Codex रीसेट सूचना
+Notify when the 5-hour window resets	5 घंटे की विंडो रीसेट होने पर सूचित करें
+The 5-hour limit has reset	5 घंटे की सीमा रीसेट हो गई

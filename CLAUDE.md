@@ -480,15 +480,21 @@ it.
   in `~/.config/magpie/gateway.json`, accepting only loopback addresses. It
   selects the `last` Codex account and its `5 hours` window, and keeps only the
   remaining percentage, reset time, read time and cache deadline. The UI-thread
-  monitor is shared by the tab and the optional collapsed component. A
-  successful reading is reused for five hours, capped at its reset time, across
-  tab switches and restarts; the timer refreshes it at expiry and manual
-  refresh still runs immediately. The small cache lives in
-  `data/codex-quota-cache.json`, is removed on failure, expiry, reset or when
-  the integration is disabled, and never stores the account email or
-  credentials. Requests happen only while the tab or component is active, with
-  bounded retry backoff after failures. PixelPerch does not call Magpie's
-  page-only `/api/warm-now`; warm-up remains a separate feature.
+  monitor is shared by the tab, the optional collapsed component and the reset
+  popup. A successful reading is reused for five hours, capped at its reset
+  time, across tab switches and restarts; the timer refreshes it at expiry and
+  manual refresh still runs immediately. With `[magpie] reset_popup` on (the
+  default), reaching the reported reset time queues one `PopupKind::CodexReset`
+  (12 s, waits while the island is open) for that window, marked by its
+  `resets_at` so it is never repeated; the alert does not depend on the state
+  staying `Ready`, and the notice is taken from `monitor::take_alert` on the
+  UI thread. The small cache lives in `data/codex-quota-cache.json`, is removed
+  on failure, expiry, reset or when the integration is disabled, and never
+  stores the account email or credentials. Requests happen only while the tab,
+  component or reset popup is active, with bounded retry backoff after
+  failures; the reset popup alone arms one timer at the next reset instead of
+  polling each second. PixelPerch does not call Magpie's page-only
+  `/api/warm-now`; warm-up remains a separate feature.
 - **No Task Manager or File Explorer of our own** (owner, 2026-12-22). The
   island's Task Manager tab stays as it is; no full window replacing Windows'
   one, and no file manager replacing Explorer. Decline such pull requests.

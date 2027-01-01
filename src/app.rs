@@ -956,6 +956,7 @@ impl App {
         crate::magpie::monitor::configure(
             app.cfg.current.magpie.enabled,
             app.cfg.current.components.collapsed == CollapsedComponent::CodexQuota,
+            app.cfg.current.magpie.reset_popup,
             &app.tx,
         );
         app.update_foreground_watch();
@@ -2206,6 +2207,9 @@ impl App {
                 if crate::magpie::monitor::accept(generation, result) {
                     self.redraw();
                 }
+                if crate::magpie::monitor::take_alert() {
+                    self.push_popup(PopupKind::CodexReset);
+                }
             }
             AppEvent::Update(s) => self.on_update(s),
             AppEvent::Identity(ref how) => {
@@ -2380,6 +2384,7 @@ impl App {
         crate::magpie::monitor::configure(
             cfg.magpie.enabled,
             cfg.components.collapsed == config::CollapsedComponent::CodexQuota,
+            cfg.magpie.reset_popup,
             &self.tx,
         );
         taskbar::sync(cfg, &self.dev, &self.tx);
@@ -3373,6 +3378,9 @@ impl App {
                     redraw = true;
                 }
                 redraw |= crate::magpie::monitor::tick(&self.tx);
+                if crate::magpie::monitor::take_alert() {
+                    self.push_popup(PopupKind::CodexReset);
+                }
                 if redraw {
                     self.redraw();
                 }
@@ -4492,6 +4500,7 @@ mod tests {
             })
         };
         assert!(check(&PopupKind::Reminder { what: "Dentist".into(), when: "10:00".into() }, true));
+        assert!(check(&PopupKind::CodexReset, true));
         assert!(check(&PopupKind::Volume { level: 0.5, muted: false }, true));
         assert_eq!(asked.get(), 0, "non-notification popups stay unaffected and never query DND");
         assert!(!check(&notice("a.b"), true));

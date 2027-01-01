@@ -928,3 +928,7 @@ Dark	Koyu
 Follow system	Sistemi izle
 Window theme	Pencere teması
 Dark, light or follow Windows	Koyu, açık veya Windows'u izle
+Codex quota reset	Codex kotası sıfırlandı
+Codex reset popup	Codex sıfırlama bildirimi
+Notify when the 5-hour window resets	5 saatlik pencere sıfırlandığında bildir
+The 5-hour limit has reset	5 saatlik sınır sıfırlandı

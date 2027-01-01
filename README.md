@@ -423,7 +423,9 @@ reused across restarts until it expires, resets, fails or the feature is turned
 off. Magpie itself may ask Codex for a fresh reading; that request is made
 by Magpie under its own privacy rules. Under **Settings, Appearance**,
 **Collapsed component** can show the same five-hour quota as a ring on the
-closed island, with its reset date and time and the time remaining.
+closed island, with its reset date and time and the time remaining. With
+**Codex reset popup** on (the default in **Settings, AI**), the island pops up
+once when the five-hour window resets.
 
 ## Your data
 

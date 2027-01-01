@@ -928,3 +928,7 @@ Dark	Sombre
 Follow system	Suivre le système
 Window theme	Thème de la fenêtre
 Dark, light or follow Windows	Sombre, clair ou suivre Windows
+Codex quota reset	Quota Codex réinitialisé
+Codex reset popup	Alerte de réinitialisation Codex
+Notify when the 5-hour window resets	Notifier quand la fenêtre de 5 heures est réinitialisée
+The 5-hour limit has reset	La limite de 5 heures a été réinitialisée

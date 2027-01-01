@@ -28,6 +28,8 @@ pub enum PopupKind {
     Error(String),
     /// The Widgets tab's timer ran out.
     Timer { minutes: u32 },
+    /// The Codex 5-hour quota window has reset.
+    CodexReset,
     /// A reminder from the Calendar tab.
     Reminder { what: String, when: String },
     /// `aumid`: the app it came from, opened by a click (empty: unknown).
@@ -89,7 +91,7 @@ impl PopupKind {
         match self {
             PopupKind::Error(_) => ERROR_MS,
             PopupKind::Timer { .. } => TIMER_MS,
-            PopupKind::Reminder { .. } | PopupKind::Rate => REMINDER_MS,
+            PopupKind::Reminder { .. } | PopupKind::Rate | PopupKind::CodexReset => REMINDER_MS,
             PopupKind::Notification { .. } => notification,
             PopupKind::Bluetooth { .. } | PopupKind::BluetoothGone { .. } | PopupKind::Wifi { .. } | PopupKind::Note { .. } => LONG_MS,
             _ => configured,
@@ -104,7 +106,7 @@ impl PopupKind {
                 let rows = b.levels.len().clamp(1, MAX_BRIGHTNESS_ROWS) as u8;
                 if rows == 1 { SizeClass::Level } else { SizeClass::Levels(rows) }
             }
-            PopupKind::Bluetooth { .. } | PopupKind::BluetoothGone { .. } | PopupKind::Wifi { .. } | PopupKind::Error(_) | PopupKind::Timer { .. } | PopupKind::Reminder { .. } | PopupKind::Notification { .. } | PopupKind::Rate | PopupKind::Note { .. } => {
+            PopupKind::Bluetooth { .. } | PopupKind::BluetoothGone { .. } | PopupKind::Wifi { .. } | PopupKind::Error(_) | PopupKind::Timer { .. } | PopupKind::CodexReset | PopupKind::Reminder { .. } | PopupKind::Notification { .. } | PopupKind::Rate | PopupKind::Note { .. } => {
                 SizeClass::Popup
             },
         }
@@ -117,7 +119,7 @@ impl PopupKind {
 
     /// Waits until it can be seen, when the island is hidden or open.
     pub fn can_wait(&self) -> bool {
-        matches!(self, PopupKind::Reminder { .. } | PopupKind::Rate)
+        matches!(self, PopupKind::Reminder { .. } | PopupKind::Rate | PopupKind::CodexReset)
     }
 
     /// `other` takes its place; two reminders both show.
@@ -280,6 +282,7 @@ pub fn popup_content(k: &PopupKind) -> PopupContent {
         }
         PopupKind::Error(msg) => ('\u{E783}', tr("Settings error").into(), msg.clone(), None),
         PopupKind::Timer { minutes } => ('\u{E916}', tr("Time's up").into(), trf("Your {} minute timer", &[minutes]), None),
+        PopupKind::CodexReset => ('\u{E756}', tr("Codex quota reset").into(), tr("The 5-hour limit has reset").into(), None),
         PopupKind::Reminder { what, when } => ('\u{E787}', what.clone(), when.clone(), None),
         PopupKind::Notification { app, title, body, .. } => {
             let (head, line) = notification_lines(app, title, body);
@@ -566,6 +569,53 @@ mod tests {
                 let r = RectF { x: (i % 2) as f32 * 390.0 + 5.0, y: (i / 2) as f32 * H + 2.0, w: 380.0, h: 60.0 };
                 p.round_rect(r, 28.0, Rgba(0, 0, 0, 0xFF));
                 draw(p, r, &PopupKind::Rate);
+            }
+        });
+        set(Lang::En);
+    }
+
+    #[test]
+    fn the_codex_reset_popup_waits_and_keeps_the_codex_words() {
+        let k = PopupKind::CodexReset;
+        assert_eq!(k.size(), SizeClass::Popup);
+        assert!(k.can_wait());
+        assert!(!k.doubles_windows());
+        let c = popup_content(&k);
+        assert_eq!((c.glyph, c.title.as_str(), c.detail.as_str()), ('\u{E756}', "Codex quota reset", "The 5-hour limit has reset"));
+
+        let mut q = PopupQueue::default();
+        q.push(PopupKind::Caps(true), 0, 1000, 5000);
+        q.push(PopupKind::CodexReset, 100, 1000, 5000);
+        q.push(PopupKind::CodexReset, 200, 1000, 5000);
+        assert_eq!(q.clear(), [PopupKind::CodexReset], "waiting while the island is open, kept once");
+        q.push(PopupKind::CodexReset, 0, 1000, 5000);
+        assert_eq!(q.current(REMINDER_MS - 1), Some(&PopupKind::CodexReset));
+        assert_eq!(q.current(REMINDER_MS + 1), None);
+        assert!(!q.remove_notifications(REMINDER_MS + 2));
+    }
+
+    #[test]
+    fn the_codex_reset_popup_draws_in_the_popup_size() {
+        let r = RectF { x: 0.0, y: 0.0, w: 380.0, h: 60.0 };
+        crate::ui::painter::shot::take("popup-codex-reset", 380, 60, |p| {
+            p.round_rect(r, 28.0, Rgba(0, 0, 0, 0xFF));
+            draw(p, r, &PopupKind::CodexReset);
+        });
+    }
+
+    /// Run alone with NP_SHOTS set: it changes the app's language.
+    #[test]
+    #[ignore = "pictures to look at"]
+    fn picture_the_codex_reset_popup_in_every_language() {
+        use crate::i18n::{Lang, set};
+        const H: f32 = 64.0;
+        let rows = Lang::ALL.len() as f32 / 2.0;
+        crate::ui::painter::shot::take("popup-codex-reset-langs", 780, (rows * H) as u32, |p| {
+            for (i, lang) in Lang::ALL.into_iter().enumerate() {
+                set(lang);
+                let r = RectF { x: (i % 2) as f32 * 390.0 + 5.0, y: (i / 2) as f32 * H + 2.0, w: 380.0, h: 60.0 };
+                p.round_rect(r, 28.0, Rgba(0, 0, 0, 0xFF));
+                draw(p, r, &PopupKind::CodexReset);
             }
         });
         set(Lang::En);

@@ -122,7 +122,9 @@ Closing…
 Cloud storage
 Cloudy
 Codex
+Codex quota reset
 Codex quota ring
+Codex reset popup
 Collapsed component
 Collapsed state
 Color filters
@@ -461,6 +463,7 @@ Notifications in the island
 Notifications need your permission
 Notifications: not set up yet: see the Notifications tab
 Notifications: set up
+Notify when the 5-hour window resets
 Ocean
 Of the words in the island, the dock and Settings
 Off
@@ -702,6 +705,7 @@ That kind of file can't be converted
 That link gives a web page, not a calendar: copy the secret (iCal) address.
 That picture couldn't be written
 That time is over
+The 5-hour limit has reset
 The AI apps on this PC are all in the AI tab.
 The AI tab is full. Hide or remove another assistant first.
 The AI tab is full: hide one to add another.

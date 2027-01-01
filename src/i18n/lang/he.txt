@@ -929,3 +929,7 @@ Dark	כהה
 Follow system	לפי המערכת
 Window theme	ערכת נושא לחלון
 Dark, light or follow Windows	כהה, בהיר או לפי Windows
+Codex quota reset	מכסת Codex אופסה
+Codex reset popup	התראת איפוס Codex
+Notify when the 5-hour window resets	התראה כאשר חלון 5 השעות מתאפס
+The 5-hour limit has reset	מגבלת 5 השעות אופסה

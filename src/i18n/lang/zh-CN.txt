@@ -928,3 +928,7 @@ Dark	深色
 Follow system	跟随系统
 Window theme	窗口主题
 Dark, light or follow Windows	深色、浅色或跟随 Windows
+Codex quota reset	Codex 额度已重置
+Codex reset popup	Codex 重置提醒
+Notify when the 5-hour window resets	5 小时窗口重置时提醒
+The 5-hour limit has reset	5 小时限额已重置

@@ -928,3 +928,7 @@ Dark	ダーク
 Follow system	システムに従う
 Window theme	ウィンドウのテーマ
 Dark, light or follow Windows	ダーク、ライト、または Windows に従う
+Codex quota reset	Codex クォータがリセットされました
+Codex reset popup	Codex リセット通知
+Notify when the 5-hour window resets	5 時間の枠がリセットされたら通知
+The 5-hour limit has reset	5 時間の上限がリセットされました

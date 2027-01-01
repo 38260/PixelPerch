@@ -139,7 +139,12 @@ impl Panel for CodexPanel {
     }
 
     fn on_open(&mut self, ctx: &mut Ctx) {
-        monitor::configure(ctx.cfg.magpie.enabled, ctx.cfg.components.collapsed == crate::config::CollapsedComponent::CodexQuota, ctx.tx);
+        monitor::configure(
+            ctx.cfg.magpie.enabled,
+            ctx.cfg.components.collapsed == crate::config::CollapsedComponent::CodexQuota,
+            ctx.cfg.magpie.reset_popup,
+            ctx.tx,
+        );
         monitor::set_tab_open(true, ctx.tx);
     }
 

@@ -759,6 +759,11 @@ pub fn pages() -> Vec<Page> {
                     k!("Show Codex quota"),
                     k!("Read the 5-hour Codex quota from Magpie on this PC"),
                     toggle("magpie", "enabled", |c| c.magpie.enabled),
+                ),
+                row(
+                    k!("Codex reset popup"),
+                    k!("Notify when the 5-hour window resets"),
+                    toggle("magpie", "reset_popup", |c| c.magpie.reset_popup),
                 ).apart(),
             ],
         },
