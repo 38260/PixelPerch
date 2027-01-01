@@ -118,7 +118,9 @@ right to left, and the whole layout is mirrored: draw and place hits as for
 English. `Painter::mirror` flips the drawing (text, icons and pictures stay the
 right way round; `upright` does that for anything else), and each window flips
 the pointer the same way (`island_px`, `Flyout::to_dip`, the Settings and setup
-windows). What is put on screen by other means, such as composition visuals,
+windows). Wheel messages arrive in screen pixels, so `island_screen_dip` applies
+the same mirroring before a tab decides which column the pointer is over. What
+is put on screen by other means, such as composition visuals,
 uses `painter::mirror_x`. The dock itself is not mirrored.
 
 **Config.** `data\config.toml` next to the exe. Every key is optional, unknown

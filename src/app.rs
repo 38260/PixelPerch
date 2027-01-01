@@ -3099,8 +3099,14 @@ impl App {
                 let delta = ((wparam.0 >> 16) & 0xFFFF) as i16 as i32;
                 // The wheel tells where on the screen, everything else where in the window.
                 let (sx, sy) = ((lparam.0 & 0xFFFF) as i16 as i32, ((lparam.0 >> 16) & 0xFFFF) as i16 as i32);
-                let s = self.monitor.scale;
-                let (x, y) = ((sx - self.target_rect.left) as f32 / s, (sy - self.target_rect.top) as f32 / s);
+                let (x, y) = island_screen_dip(
+                    self.target_rect,
+                    self.window_rect,
+                    sx,
+                    sy,
+                    self.monitor.scale,
+                    crate::i18n::rtl(),
+                );
                 // Over the tabs it goes from tab to tab: down is the next one.
                 if y < TAB_ROW_HEIGHT {
                     self.turn_tabs(-delta);
@@ -3488,6 +3494,14 @@ fn island_region(target: RectI, window: RectI) -> RectI {
     RectI { left: target.left - window.left, top: target.top - window.top, right: target.right - window.left, bottom: target.bottom - window.top }
 }
 
+/// 屏幕坐标的滚轮消息与窗口坐标的鼠标消息，在镜像布局下都换成绘制坐标。
+fn island_screen_dip(target: RectI, window: RectI, sx: i32, sy: i32, scale: f32, rtl: bool) -> (f32, f32) {
+    let region = island_region(target, window);
+    let x = sx - target.left;
+    let x = if rtl { region.width() - x } else { x };
+    (x as f32 / scale, (sy - target.top) as f32 / scale)
+}
+
 fn input_region(size: SizeClass, target: RectI, window: RectI, through: bool) -> Option<RectI> {
     if size == SizeClass::Expanded || !through {
         Some(island_region(target, window))
@@ -3677,6 +3691,21 @@ mod tests {
         panel.set_scroll(24.0);
         assert_eq!(panel.scrolled, Some(24.0));
         assert_eq!(begin_scroll_drag(&mut panel, info, 0.0, 0.0), None);
+    }
+
+    #[test]
+    fn wheel_coordinates_use_the_same_mirroring_as_clicks_at_every_scale() {
+        for scale in [1.0, 1.5, 2.0] {
+            let target = RectI { left: 100, top: 20, right: 100 + (520.0 * scale) as i32, bottom: 20 + (260.0 * scale) as i32 };
+            let window = RectI { left: 80, top: 0, right: target.right + 20, bottom: target.bottom + 20 };
+            let right_x = 100 + (450.0 * scale) as i32;
+            let left_x = 100 + (70.0 * scale) as i32;
+            let y = 20 + (100.0 * scale) as i32;
+            assert_eq!(island_screen_dip(target, window, right_x, y, scale, false), (450.0, 100.0));
+            assert_eq!(island_screen_dip(target, window, right_x, y, scale, true), (70.0, 100.0));
+            assert_eq!(island_screen_dip(target, window, left_x, y, scale, false), (70.0, 100.0));
+            assert_eq!(island_screen_dip(target, window, left_x, y, scale, true), (450.0, 100.0));
+        }
     }
 
     #[test]
