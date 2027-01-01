@@ -320,8 +320,11 @@ const BRIGHTNESS_BODY_H: f32 = CARD_ICON + ROW_GAP + BAR_H;
 const BRIGHTNESS_MIN_H: f32 = CARD_ICON + BAR_H + 9.0;
 const BRIGHTNESS_MULTI_HEADER_H: f32 = 18.0;
 const BRIGHTNESS_MULTI_ROW_H: f32 = 20.0;
-const BRIGHTNESS_MULTI_PAD: f32 = 2.0;
+const BRIGHTNESS_MULTI_PAD: f32 = 1.0;
 const BRIGHTNESS_MULTI_GAP: f32 = 1.0;
+const BRIGHTNESS_MULTI_MIN_H: f32 =
+    2.0 * BRIGHTNESS_MULTI_PAD + BRIGHTNESS_MULTI_HEADER_H + BRIGHTNESS_MULTI_GAP + BRIGHTNESS_MULTI_ROW_H;
+const VOLUME_SLIDER_MIN_H: f32 = CARD_ICON + BAR_H;
 const BRIGHTNESS_COMPACT_BAR_H: f32 = 10.0;
 const BRIGHTNESS_COMPACT_GRAB: f32 = 5.0;
 const BRIGHTNESS_PERCENT_W: f32 = 36.0;
@@ -1171,11 +1174,14 @@ fn left_cards_for(left: RectF, screens: usize) -> (RectF, RectF) {
         let vol_h = if room >= VOLUME_CARD_LOW_H { room } else { (both / 2.0).floor() };
         return (RectF { h: vol_h, ..left }, RectF { y: left.y + vol_h + GAP, h: left.h - vol_h - GAP, ..left });
     }
-    // Keep the volume slider reachable and let the brightness rows scroll
-    // when there are more screens than fit beside it.
-    let room = (both - BRIGHTNESS_MIN_H).max(0.0);
+    // 默认高度下优先保住输出设备行，多出来的屏幕在亮度卡片内滚动。
+    // 最小高度下两张卡片各留一行可用的空间，音量暂时收起设备行。
+    let room = (both - VOLUME_SLIDER_MIN_H).max(0.0);
     let needed = brightness_card_height(screens).min(room);
-    let vol_h = (both - needed).min(VOLUME_CARD_H).max(0.0);
+    let mut vol_h = (both - needed).min(VOLUME_CARD_H).max(0.0);
+    if vol_h < VOLUME_CARD_LOW_H && both >= VOLUME_CARD_LOW_H + BRIGHTNESS_MULTI_MIN_H {
+        vol_h = VOLUME_CARD_LOW_H;
+    }
     (RectF { h: vol_h, ..left }, RectF { y: left.y + vol_h + GAP, h: left.h - vol_h - GAP, ..left })
 }
 
@@ -1861,16 +1867,53 @@ mod tests {
 
     #[test]
     fn many_screen_rows_scroll_without_squeezing_out_the_volume_slider() {
-        for area_h in [142.0f32, 202.0, 302.0] {
+        for area_h in [122.0f32, 182.0, 322.0] {
             let left = RectF { x: 0.0, y: 0.0, w: 220.0, h: area_h - FOOT_H - GAP };
             for screens in 2..=8 {
                 let (volume, brightness) = left_cards_for(left, screens);
-                assert!(volume.h >= BRIGHTNESS_MIN_H, "{area_h} / {screens}: volume {}", volume.h);
+                assert!(volume.h >= VOLUME_SLIDER_MIN_H, "{area_h} / {screens}: volume {}", volume.h);
                 assert_eq!(volume.y + volume.h + GAP, brightness.y);
                 assert_eq!(brightness.y + brightness.h, left.h);
                 let view_h = brightness.h - 2.0 * BRIGHTNESS_MULTI_PAD - BRIGHTNESS_MULTI_HEADER_H - BRIGHTNESS_MULTI_GAP;
                 assert!(view_h >= BRIGHTNESS_MULTI_ROW_H, "{area_h} / {screens}: view {view_h}");
+                let (pad, gap) = spread(volume.h);
+                assert!(pad + CARD_ICON + gap + BAR_H <= volume.h, "{area_h} / {screens}: volume content");
             }
+        }
+    }
+
+    #[test]
+    fn two_screens_at_default_height_keep_audio_entries() {
+        let outputs = (0..2)
+            .map(|i| crate::controls::audio::Output { id: format!("out-{i}"), name: format!("Output {i}"), default: i == 0 })
+            .collect();
+        let mut c = ControlsPanel::new();
+        c.state = Some(ControlsState { outputs, brightnesses: brightnesses(2), ..state() });
+        let mut hits = Vec::new();
+        let cfg = crate::config::Config::default();
+        let order = crate::panels::panel_order(&cfg.panels);
+        let shoulders = 2.0 * crate::layout::shoulder_dip(&cfg.island, crate::layout::SizeClass::Expanded);
+        let width = cfg.island.expanded_w - shoulders;
+        crate::ui::painter::shot::take("controls-two-screens-default", width as u32, 260, |p| {
+            let full = RectF { x: 0.0, y: 0.0, w: width, h: 260.0 };
+            let area = crate::ui::tabs::draw_tabs(p, full, &order, PanelId::Controls, None, &mut hits);
+            c.draw(p, area, &mut hits);
+        });
+        let has = |action: CtlAction| hits.iter().any(|hit| hit.action == Action::Ctl(action.clone()));
+        assert!(has(CtlAction::ShowApps), "app volume stays reachable");
+        assert!(has(CtlAction::ShowOutputs), "sound output stays reachable");
+        assert_eq!(
+            hits.iter()
+                .filter(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(_)))))
+                .count(),
+            2
+        );
+        let left = RectF { w: 220.0, h: 152.0, ..RectF::default() };
+        for screens in 2..=8 {
+            let (volume, brightness) = left_cards_for(left, screens);
+            assert!(volume.h >= VOLUME_CARD_LOW_H, "{screens}: output row");
+            let view_h = brightness.h - 2.0 * BRIGHTNESS_MULTI_PAD - BRIGHTNESS_MULTI_HEADER_H - BRIGHTNESS_MULTI_GAP;
+            assert!(view_h >= BRIGHTNESS_MULTI_ROW_H, "{screens}: one full row");
         }
     }
 
@@ -1887,16 +1930,21 @@ mod tests {
         assert!(c.brightness_max_scroll > 0.0);
 
         c.on_hover(100.0, 100.0);
-        assert!(c.on_wheel(-120));
-        hits.clear();
-        crate::ui::painter::shot::take("controls-six-screens-scrolled", 528, 202, |p| c.draw(p, area, &mut hits));
-        let visible = hits
-            .iter()
-            .find(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(screen))) if screen == last))
-            .expect("the last screen's slider comes into reach");
+        let mut visible = None;
+        for _ in 0..6 {
+            assert!(c.on_wheel(-120));
+            hits.clear();
+            crate::ui::painter::shot::take("controls-six-screens-scrolled", 528, 202, |p| c.draw(p, area, &mut hits));
+            visible = hits.iter().find(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(screen))) if screen == last)).cloned();
+            if visible.is_some() {
+                break;
+            }
+        }
+        let visible = visible.expect("the last screen's slider comes into reach");
         let center = (visible.rect.x + visible.rect.w / 2.0, visible.rect.y + visible.rect.h / 2.0);
         assert!(hit_test(&hits, center.0, center.1).is_some_and(|hit| hit.action == visible.action));
-        assert!(hits.iter().filter(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(_))))).all(|hit| hit.rect.y >= 80.0 && hit.rect.y + hit.rect.h <= 170.0));
+        let info = crate::ui::scroll::take().expect("brightness list reports scrolling");
+        assert!(hits.iter().filter(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(_))))).all(|hit| hit.rect.y >= info.view.y && hit.rect.y + hit.rect.h <= info.view.y + info.view.h));
         assert!(hits.iter().any(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Volume)))));
     }
 
