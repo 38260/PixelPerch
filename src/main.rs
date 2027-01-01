@@ -133,11 +133,15 @@ fn run() -> Result<()> {
 
         let hwnd = window::overlay::create()?;
         let (tx, rx) = events::EventSender::new(hwnd);
-        if let Some(e) = cfg_err {
+        if let Some(e) = &cfg_err {
             log::debug(&e.to_string());
         }
+        let notice = tx.clone();
         let app = app::App::new(cfg, cfg_text, tx, rx, mutex)?;
         window::overlay::attach(hwnd, Box::new(app));
+        if let Some(e) = cfg_err {
+            notice.send(events::AppEvent::ConfigError(e));
+        }
         if launch::opens_settings(args, false) {
             let _ = PostMessageW(Some(hwnd), events::WM_APP_SHOW, WPARAM(1), LPARAM(0));
         }

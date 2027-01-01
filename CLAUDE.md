@@ -127,7 +127,9 @@ uses `painter::mirror_x`. The dock itself is not mirrored.
 keys are reported, and edits take effect at once (`config/watch.rs`). The
 Settings window only changes single keys in the text (`settings/edit.rs`), so
 comments and order stay. While the file can't be read, the last good settings stay;
-the open Settings window keeps its last valid copy during color refreshes too.
+the open Settings window keeps its last valid copy during color refreshes too. If
+startup cannot read or parse the file, collectors, autostart, updates and other
+background integrations use a closed safe config until a valid file is read.
 Todo time recognition is `[todo] auto_time`, on by default. It gates both the
 new-task preview and saving; existing due dates stay as stored.
 Settings search uses `search_pages` in `settings/model.rs` against translated

@@ -944,6 +944,7 @@ impl App {
         if let Err(e) = crate::clipboard::watch::listen(hwnd) {
             log::debug(&format!("clipboard listener failed: {e}"));
         }
+        // 安全配置关闭自动启动，也负责移除旧注册项；修好配置后会按原值恢复。
         app.apply_autostart();
         app.look_at_wallpaper(false);
         if app.config_text.is_none() {
@@ -3480,13 +3481,31 @@ pub fn load_config(path: &Path) -> (Config, Option<String>, Option<config::Confi
     let text = read.ok();
     match parsed {
         Ok(c) => (c, text, None),
-        Err(e) => {
-            let mut c = Config::default();
-            // How long was chosen isn't known: no screen time goes until it is.
-            c.screentime.keep = config::KeepTime::TwoYears;
-            (c, text, Some(e))
-        }
+        Err(e) => (safe_startup_config(), text, Some(e)),
     }
+}
+
+/// 配置文件存在却读不懂时，不用默认值重新开启采集或系统集成。
+fn safe_startup_config() -> Config {
+    let mut c = Config::default();
+    // 不知道原来的保留期限：不删旧数据，同时暂停屏幕时间采集。
+    c.screentime.keep = config::KeepTime::TwoYears;
+    c.general.start_with_windows = false;
+    c.general.updates = false;
+    c.clipboard.enabled = false;
+    c.clipboard.capture_private = false;
+    c.clipboard.paste_on_click = false;
+    c.notifications.enabled = false;
+    c.popups.notifications = false;
+    c.music.lyrics = false;
+    c.ai.fetch_icons = false;
+    c.wallpapers.daily = false;
+    c.widgets.place.clear();
+    c.magpie.enabled = false;
+    c.taskbar.enabled = false;
+    c.preview.enabled = false;
+    c.panels.retain(|panel| !["clipboard", "notifications", "screentime"].iter().any(|name| panel.eq_ignore_ascii_case(name)));
+    c
 }
 
 /// The clip and mouse messages both use pixels from the window's top-left.
@@ -3845,10 +3864,19 @@ mod tests {
         std::fs::write(&file, "[screentime]\nkeep = \"1 year\"\n[general]\nno_such_key = 1").unwrap();
         let (cfg, _, e) = load_config(&file);
         assert!(e.is_some() && cfg.screentime.keep == config::KeepTime::TwoYears);
+        assert!(!cfg.clipboard.enabled && !cfg.clipboard.capture_private && !cfg.clipboard.paste_on_click);
+        assert!(!cfg.notifications.enabled && !cfg.popups.notifications);
+        assert!(!cfg.general.start_with_windows && !cfg.general.updates);
+        assert!(!cfg.preview.enabled && !cfg.magpie.enabled && !cfg.taskbar.enabled);
+        assert!(!cfg.ai.fetch_icons && !cfg.music.lyrics && !cfg.wallpapers.daily && cfg.widgets.place.is_empty());
+        for panel in ["clipboard", "notifications", "screentime"] {
+            assert!(!cfg.panels.iter().any(|p| p == panel), "{panel} would start collecting");
+        }
         std::fs::remove_file(&file).unwrap();
         let (cfg, text, e) = load_config(&file);
         assert!(e.is_none() && cfg.screentime.keep == config::KeepTime::TwoWeeks);
         assert_eq!(text.as_deref(), Some(""), "a missing file is an empty one");
+        assert!(cfg.clipboard.enabled && cfg.notifications.enabled && cfg.panels.iter().any(|p| p == "screentime"));
     }
 
     #[test]
