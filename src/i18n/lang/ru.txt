@@ -932,3 +932,9 @@ Codex quota reset	Квота Codex сброшена
 Codex reset popup	Уведомление о сбросе Codex
 Notify when the 5-hour window resets	Сообщать о сбросе 5-часового окна
 The 5-hour limit has reset	Лимит на 5 часов сброшен
+Magpie's gateway.json was not found	Файл gateway.json Magpie не найден
+Magpie's gateway.json has an invalid address	Адрес в gateway.json Magpie недействителен
+Magpie didn't answer in time	Magpie не ответил вовремя
+Magpie answered with HTTP {}	Magpie ответил с HTTP {}
+Magpie's answer wasn't valid	Ответ Magpie недействителен
+No Codex account was found in Magpie	В Magpie не найден аккаунт Codex

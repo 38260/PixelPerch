@@ -18,6 +18,7 @@ tree started clean.
 
 - [x] `[magpie] reset_popup`（默认开启）：Codex 5 小时窗口到达重置时间时，灵动岛弹出一次 `PopupKind::CodexReset`（12 秒，岛展开时排队后补弹）；同一 `resets_at` 只提醒一次，到点刷新进入 Loading 或读取失败都不丢不重复；仅开提醒、未开圆环和 Codex 页时也跟踪额度，只在下次重置前唤醒。Settings, AI 增加开关，补齐 14 种语言与 `keys.txt`。
   - 普通版与 Store 版 `cargo check --locked --offline` 通过；按模块分段全量单测 0 失败（沙箱仍跳过注册表用例）。`magpie` 38 通过/1 忽略，`popups` 42 通过/5 忽略，`app` 49 通过/2 忽略，`config` 63 通过/1 忽略，`i18n` 14 通过/0 忽略，`settings` 98 通过/11 忽略。未实机弹窗验收，未推送远端。
+- [x] Codex 读取失败时在标题下方显示具体原因：找不到或地址无效的 `gateway.json`、Magpie 未运行、响应超时、HTTP 状态码、响应无效、没有 Codex 账号或 5 小时窗口；补齐 14 种语言。`magpie` 39 通过/1 忽略，`i18n` 14 通过，`app` 49 通过/2 忽略，`settings` 98 通过/11 忽略。
 
 ## 全面代码质量与安全评审（基线 `3e8ec89`）
 

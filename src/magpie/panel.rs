@@ -39,6 +39,19 @@ fn refresh_button(p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
     hits.push(HitRegion { rect: r, action: Action::Codex(CodexAction::Refresh), drag: false });
 }
 
+fn trouble_reason(trouble: Trouble) -> String {
+    match trouble {
+        Trouble::NoMagpie => tr("Magpie's gateway.json was not found").into(),
+        Trouble::BadAddress => tr("Magpie's gateway.json has an invalid address").into(),
+        Trouble::Unreachable => tr("Magpie isn't running").into(),
+        Trouble::Timeout => tr("Magpie didn't answer in time").into(),
+        Trouble::Http(code) => trf("Magpie answered with HTTP {}", &[&code]),
+        Trouble::BadResponse => tr("Magpie's answer wasn't valid").into(),
+        Trouble::NoCodex => tr("No Codex account was found in Magpie").into(),
+        Trouble::NoFiveHour => tr("No 5-hour Codex quota was found").into(),
+    }
+}
+
 fn draw_message(p: &mut Painter, r: RectF, title: &str, sub: Option<&str>, theme: &Theme) {
     let top = r.y + if r.h < 160.0 { 48.0 } else { 80.0 };
     let st = TextStyle { size: 18.0, weight: 600, color: theme.text, align: Align::Center, ..TextStyle::default() };
@@ -100,12 +113,8 @@ fn draw_quota(p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>, view: &Qu
             draw_message(p, area, tr("Reading Codex quota…"), None, &theme);
         }
         QuotaState::Error(trouble) => {
-            let sub = match trouble {
-                Trouble::NoMagpie | Trouble::Unreachable => tr("Magpie isn't running"),
-                Trouble::NoCodex | Trouble::NoFiveHour => tr("No 5-hour Codex quota was found"),
-                _ => tr("Check Magpie's local gateway and refresh"),
-            };
-            draw_message(p, area, tr("Can't read the Codex quota from Magpie"), Some(sub), &theme);
+            let sub = trouble_reason(*trouble);
+            draw_message(p, area, tr("Can't read the Codex quota from Magpie"), Some(&sub), &theme);
         }
         QuotaState::Ready(quota) => {
             let now = Utc::now();
@@ -193,6 +202,23 @@ mod tests {
             draw_quota(p, RectF { x: 0.0, y: 0.0, w: 560.0, h: 202.0 }, &mut hits, &view);
         });
         assert!(hits.iter().any(|h| matches!(h.action, Action::Codex(CodexAction::Refresh))));
+    }
+
+    #[test]
+    fn every_read_trouble_explains_itself_below_the_title() {
+        for trouble in [
+            Trouble::NoMagpie,
+            Trouble::BadAddress,
+            Trouble::Unreachable,
+            Trouble::Timeout,
+            Trouble::Http(502),
+            Trouble::BadResponse,
+            Trouble::NoCodex,
+            Trouble::NoFiveHour,
+        ] {
+            assert!(!trouble_reason(trouble).is_empty(), "{trouble:?}");
+        }
+        assert!(trouble_reason(Trouble::Http(503)).contains("503"));
     }
 
     #[test]

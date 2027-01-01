@@ -355,8 +355,13 @@ Lower shows more of what is behind the island and the dock
 Lyrics and colours while something plays
 Lyrics on closed island
 Magnifier
+Magpie answered with HTTP {}
+Magpie didn't answer in time
 Magpie integration is off
 Magpie isn't running
+Magpie's answer wasn't valid
+Magpie's gateway.json has an invalid address
+Magpie's gateway.json was not found
 Main screen
 Make it…
 Make them… (one PDF for all)
@@ -415,6 +420,7 @@ Night light
 Night light can't be changed on this Windows build
 No 5-hour Codex quota was found
 No AI apps found on this PC.
+No Codex account was found in Magpie
 No Wi-Fi adapter
 No app has an icon there now.
 No app is playing sound

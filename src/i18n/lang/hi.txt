@@ -932,3 +932,9 @@ Codex quota reset	Codex कोटा रीसेट हो गया
 Codex reset popup	Codex रीसेट सूचना
 Notify when the 5-hour window resets	5 घंटे की विंडो रीसेट होने पर सूचित करें
 The 5-hour limit has reset	5 घंटे की सीमा रीसेट हो गई
+Magpie's gateway.json was not found	Magpie की gateway.json नहीं मिली
+Magpie's gateway.json has an invalid address	Magpie की gateway.json में पता अमान्य है
+Magpie didn't answer in time	Magpie ने समय पर जवाब नहीं दिया
+Magpie answered with HTTP {}	Magpie ने HTTP {} के साथ जवाब दिया
+Magpie's answer wasn't valid	Magpie का जवाब मान्य नहीं था
+No Codex account was found in Magpie	Magpie में कोई Codex खाता नहीं मिला

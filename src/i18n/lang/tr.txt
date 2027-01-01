@@ -932,3 +932,9 @@ Codex quota reset	Codex kotası sıfırlandı
 Codex reset popup	Codex sıfırlama bildirimi
 Notify when the 5-hour window resets	5 saatlik pencere sıfırlandığında bildir
 The 5-hour limit has reset	5 saatlik sınır sıfırlandı
+Magpie's gateway.json was not found	Magpie'nin gateway.json dosyası bulunamadı
+Magpie's gateway.json has an invalid address	Magpie'nin gateway.json dosyasındaki adres geçersiz
+Magpie didn't answer in time	Magpie zamanında yanıt vermedi
+Magpie answered with HTTP {}	Magpie HTTP {} ile yanıt verdi
+Magpie's answer wasn't valid	Magpie'nin yanıtı geçersizdi
+No Codex account was found in Magpie	Magpie'de Codex hesabı bulunamadı

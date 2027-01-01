@@ -932,3 +932,9 @@ Codex quota reset	Codex 额度已重置
 Codex reset popup	Codex 重置提醒
 Notify when the 5-hour window resets	5 小时窗口重置时提醒
 The 5-hour limit has reset	5 小时限额已重置
+Magpie's gateway.json was not found	找不到 Magpie 的 gateway.json
+Magpie's gateway.json has an invalid address	Magpie 的 gateway.json 中地址无效
+Magpie didn't answer in time	Magpie 没有及时响应
+Magpie answered with HTTP {}	Magpie 返回了 HTTP {}
+Magpie's answer wasn't valid	Magpie 的响应内容无效
+No Codex account was found in Magpie	Magpie 里没有找到 Codex 账号

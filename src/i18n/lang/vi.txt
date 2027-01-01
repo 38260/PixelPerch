@@ -932,3 +932,9 @@ Codex quota reset	Đã đặt lại hạn mức Codex
 Codex reset popup	Thông báo đặt lại Codex
 Notify when the 5-hour window resets	Thông báo khi cửa sổ 5 giờ được đặt lại
 The 5-hour limit has reset	Giới hạn 5 giờ đã được đặt lại
+Magpie's gateway.json was not found	Không tìm thấy gateway.json của Magpie
+Magpie's gateway.json has an invalid address	Địa chỉ trong gateway.json của Magpie không hợp lệ
+Magpie didn't answer in time	Magpie không phản hồi kịp thời
+Magpie answered with HTTP {}	Magpie trả lời với HTTP {}
+Magpie's answer wasn't valid	Câu trả lời của Magpie không hợp lệ
+No Codex account was found in Magpie	Không tìm thấy tài khoản Codex nào trong Magpie

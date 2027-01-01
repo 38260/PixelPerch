@@ -933,3 +933,9 @@ Codex quota reset	מכסת Codex אופסה
 Codex reset popup	התראת איפוס Codex
 Notify when the 5-hour window resets	התראה כאשר חלון 5 השעות מתאפס
 The 5-hour limit has reset	מגבלת 5 השעות אופסה
+Magpie's gateway.json was not found	gateway.json של Magpie לא נמצא
+Magpie's gateway.json has an invalid address	הכתובת ב-gateway.json של Magpie אינה תקינה
+Magpie didn't answer in time	Magpie לא ענה בזמן
+Magpie answered with HTTP {}	Magpie השיב עם HTTP {}
+Magpie's answer wasn't valid	התשובה של Magpie לא הייתה תקינה
+No Codex account was found in Magpie	לא נמצא חשבון Codex ב-Magpie

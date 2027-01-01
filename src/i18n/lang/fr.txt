@@ -932,3 +932,9 @@ Codex quota reset	Quota Codex réinitialisé
 Codex reset popup	Alerte de réinitialisation Codex
 Notify when the 5-hour window resets	Notifier quand la fenêtre de 5 heures est réinitialisée
 The 5-hour limit has reset	La limite de 5 heures a été réinitialisée
+Magpie's gateway.json was not found	Le gateway.json de Magpie est introuvable
+Magpie's gateway.json has an invalid address	L'adresse du gateway.json de Magpie est invalide
+Magpie didn't answer in time	Magpie n'a pas répondu à temps
+Magpie answered with HTTP {}	Magpie a répondu avec HTTP {}
+Magpie's answer wasn't valid	La réponse de Magpie n'était pas valide
+No Codex account was found in Magpie	Aucun compte Codex n'a été trouvé dans Magpie

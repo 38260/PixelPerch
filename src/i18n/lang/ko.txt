@@ -932,3 +932,9 @@ Codex quota reset	Codex 할당량이 초기화됨
 Codex reset popup	Codex 초기화 알림
 Notify when the 5-hour window resets	5시간 창이 초기화되면 알림
 The 5-hour limit has reset	5시간 한도가 초기화되었습니다
+Magpie's gateway.json was not found	Magpie의 gateway.json을 찾을 수 없습니다
+Magpie's gateway.json has an invalid address	Magpie의 gateway.json에 있는 주소가 잘못되었습니다
+Magpie didn't answer in time	Magpie가 제시간에 응답하지 않았습니다
+Magpie answered with HTTP {}	Magpie가 HTTP {}로 응답했습니다
+Magpie's answer wasn't valid	Magpie의 응답이 올바르지 않았습니다
+No Codex account was found in Magpie	Magpie에서 Codex 계정을 찾을 수 없습니다
