@@ -535,7 +535,7 @@ impl Win {
             content,
             surface,
             text: TextCache::default(),
-            view: View { pages: pages(), page: 0, cfg: read_config(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None, edit: None, preview_scene: 0 },
+            view: View { pages: pages(), page: 0, cfg: read_config(&config::config_path()).unwrap_or_default(), scroll: 0.0, drag: None, provider: 0, apps_said: None, unsaved: None, ptr: Pointer::default(), size: (0.0, 0.0), flip: None, notes: None, releases: Vec::new(), notes_h: Cell::new(0.0), tray: Vec::new(), search: Field::default(), search_return: None, nav_scroll: 0.0, highlight: None, edit: None, preview_scene: 0 },
             hits: Vec::new(),
             finger: None,
             tracking: false,
@@ -567,7 +567,7 @@ impl Win {
                     self.text_cursor.lost_keyboard(self.hwnd);
                 }
                 // Pick up edits made in the file or the island meanwhile.
-                self.view.cfg = read_config();
+                refresh_config(&mut self.view.cfg, &config::config_path());
                 self.redraw();
                 return None;
             }
@@ -787,7 +787,7 @@ impl Win {
                 }
             }
             WM_REREAD_NOW => {
-                self.view.cfg = read_config();
+                refresh_config(&mut self.view.cfg, &config::config_path());
                 self.retitle();
                 self.redraw();
             }
@@ -2527,9 +2527,20 @@ fn capitalise(s: &str) -> String {
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
-fn read_config() -> Config {
-    let text = std::fs::read_to_string(config::config_path()).unwrap_or_default();
-    config::parse(&text).unwrap_or_default()
+fn read_config(path: &std::path::Path) -> Option<Config> {
+    let text = std::fs::read_to_string(path).ok()?;
+    config::parse(&text).ok()
+}
+
+/// 临时无效的配置不能覆盖窗口里的最后一次有效设置。
+fn refresh_config(cfg: &mut Config, path: &std::path::Path) -> bool {
+    match read_config(path) {
+        Some(next) => {
+            *cfg = next;
+            true
+        }
+        None => false,
+    }
 }
 
 fn shell_open(path: &str) {
@@ -2793,6 +2804,22 @@ mod tests {
         ime.active = false;
         assert_eq!(field.text, "课");
         assert!(!field.all_selected());
+    }
+
+    #[test]
+    fn an_invalid_config_during_a_color_refresh_keeps_the_last_good_settings() {
+        let path = std::env::temp_dir().join(format!("pixelperch-settings-q25-{}.toml", std::process::id()));
+        std::fs::write(&path, "[general]\nwindow_theme = \"light\"\n[island]\nexpanded_h = 320\n").unwrap();
+        let mut cfg = Config::default();
+        assert!(refresh_config(&mut cfg, &path));
+        assert_eq!((cfg.window_light(), cfg.island.expanded_h), (true, 320.0));
+
+        std::fs::write(&path, "[general]\nwindow_theme = ").unwrap();
+        assert!(!refresh_config(&mut cfg, &path));
+        assert_eq!((cfg.window_light(), cfg.island.expanded_h), (true, 320.0));
+        assert!(!refresh_config(&mut cfg, &path.with_extension("missing")));
+        assert_eq!((cfg.window_light(), cfg.island.expanded_h), (true, 320.0));
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]
