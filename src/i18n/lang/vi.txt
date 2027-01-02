@@ -946,4 +946,3 @@ Codex low quota popup	Thông báo hạn mức Codex thấp
 Notify once when less than 10% remains	Thông báo một lần khi còn dưới 10%
 Codex pre-reset popup	Thông báo trước khi đặt lại Codex
 Notify 15 minutes before the 5-hour window resets	Thông báo trước 15 phút khi cửa sổ 5 giờ được đặt lại
-Today's resets {}	Đặt lại hôm nay {}

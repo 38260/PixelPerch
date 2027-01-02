@@ -947,4 +947,3 @@ Codex low quota popup	התראת מכסת Codex נמוכה
 Notify once when less than 10% remains	התראה פעם אחת כשנותרים פחות מ-10%
 Codex pre-reset popup	התראה לפני איפוס Codex
 Notify 15 minutes before the 5-hour window resets	התראה 15 דקות לפני איפוס חלון 5 השעות
-Today's resets {}	איפוסים היום {}

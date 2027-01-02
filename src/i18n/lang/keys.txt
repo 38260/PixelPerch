@@ -419,6 +419,7 @@ New note
 New notifications drop down from the island
 New notifications from your apps show up here
 New wallpaper every day
+Next 20 hours resets {}
 Next to the original, which is unchanged
 Next: {}
 Night light
@@ -775,7 +776,6 @@ To {}  ·  {}%
 Today
 Today {} to {}
 Today's
-Today's resets {}
 Todo
 Tomorrow
 Tools

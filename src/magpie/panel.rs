@@ -39,35 +39,30 @@ fn refresh_button(p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
     hits.push(HitRegion { rect: r, action: Action::Codex(CodexAction::Refresh), drag: false });
 }
 
-/// The reset moments that fall on `now`'s local day, every five hours from
-/// the window's reset time, oldest first.
-fn today_reset_points(resets_at: DateTime<Utc>, now: DateTime<Utc>) -> Vec<String> {
-    let today = now.with_timezone(&Local).date_naive();
+const RESET_STEP_HOURS: i64 = 5;
+const RESET_WINDOW_HOURS: i64 = 20;
+
+/// The reset moments from `now` through the next 20 hours, every five hours
+/// from the window's reset time, oldest first. Times already past are left out.
+fn next_reset_points(resets_at: DateTime<Utc>, now: DateTime<Utc>) -> Vec<String> {
+    let step = chrono::Duration::hours(RESET_STEP_HOURS);
+    let end = now + chrono::Duration::hours(RESET_WINDOW_HOURS);
+    let delta = now - resets_at;
+    let mut at = resets_at + chrono::Duration::seconds(delta.num_seconds().div_euclid(step.num_seconds()) * step.num_seconds());
+    if at <= now {
+        at += step;
+    }
     let mut times = Vec::new();
-    let mut at = resets_at;
-    for _ in 0..6 {
-        let local = at.with_timezone(&Local);
-        if local.date_naive() == today {
-            times.push(local);
-        }
-        at -= chrono::Duration::hours(5);
+    while at <= end {
+        times.push(at.with_timezone(&Local).format("%H:%M").to_string());
+        at += step;
     }
-    let mut at = resets_at + chrono::Duration::hours(5);
-    for _ in 0..6 {
-        let local = at.with_timezone(&Local);
-        if local.date_naive() == today {
-            times.push(local);
-        }
-        at += chrono::Duration::hours(5);
-    }
-    times.sort_by_key(|time| time.timestamp());
-    times.dedup_by_key(|time| time.timestamp());
-    times.iter().map(|time| time.format("%H:%M").to_string()).collect()
+    times
 }
 
-fn today_resets_text(resets_at: DateTime<Utc>, now: DateTime<Utc>) -> String {
-    let times = today_reset_points(resets_at, now).join(" · ");
-    trf("Today's resets {}", &[&times])
+fn next_resets_text(resets_at: DateTime<Utc>, now: DateTime<Utc>) -> String {
+    let times = next_reset_points(resets_at, now).join(" · ");
+    trf("Next 20 hours resets {}", &[&times])
 }
 
 fn trouble_reason(trouble: Trouble) -> String {
@@ -156,7 +151,7 @@ fn draw_quota(p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>, view: &Qu
                 tr("Reset time has passed").to_string()
             };
             let reset = trf("Reset at {}", &[&monitor::time_of(quota.resets_at)]);
-            let resets = today_resets_text(quota.resets_at, now);
+            let resets = next_resets_text(quota.resets_at, now);
             let percent = quota.remaining_percent.round() as i32;
             let remaining = trf("Remaining {}%", &[&percent]);
             let layout = ready_layout(area);
@@ -264,7 +259,7 @@ mod tests {
     }
 
     #[test]
-    fn todays_reset_points_follow_the_five_hour_cycle_and_stay_on_today() {
+    fn next_reset_points_cover_only_the_next_twenty_hours() {
         use chrono::TimeZone;
         let day = Local::now().date_naive();
         let local = |offset_days: i64, hour: u32, minute: u32| {
@@ -274,16 +269,22 @@ mod tests {
         };
         let now = local(0, 20, 0).with_timezone(&Utc);
         let reset = local(0, 19, 5).with_timezone(&Utc);
-        assert_eq!(today_reset_points(reset, now), ["04:05", "09:05", "14:05", "19:05"]);
+        assert_eq!(next_reset_points(reset, now), ["00:05", "05:05", "10:05", "15:05"]);
+        assert!(next_resets_text(reset, now).contains("00:05 · 05:05 · 10:05 · 15:05"));
 
-        // A reset just after midnight still derives that day's earlier points.
-        let after_midnight = local(1, 0, 30).with_timezone(&Utc);
-        assert_eq!(today_reset_points(after_midnight, now), ["04:30", "09:30", "14:30", "19:30"]);
-        assert!(today_resets_text(reset, now).contains("04:05 · 09:05 · 14:05 · 19:05"));
+        // A future reset inside the window keeps its own point and drops the
+        // one that would fall beyond 20 hours.
+        let earlier = local(0, 18, 0).with_timezone(&Utc);
+        assert_eq!(next_reset_points(reset, earlier), ["19:05", "00:05", "05:05", "10:05"]);
+
+        // At the exact reset moment it has just happened; the next 20 hours
+        // start with the following point.
+        let at_reset = reset;
+        assert_eq!(next_reset_points(reset, at_reset), ["00:05", "05:05", "10:05", "15:05"]);
     }
 
     #[test]
-    fn todays_reset_points_follow_a_changed_reading_and_a_new_day() {
+    fn next_reset_points_follow_a_changed_reading_and_the_clock() {
         use chrono::TimeZone;
         let day = Local::now().date_naive();
         let local = |offset_days: i64, hour: u32, minute: u32| {
@@ -294,11 +295,11 @@ mod tests {
         let now = local(0, 20, 0).with_timezone(&Utc);
         let old_reset = local(0, 19, 5).with_timezone(&Utc);
         let new_reset = local(0, 20, 30).with_timezone(&Utc);
-        assert_eq!(today_reset_points(old_reset, now), ["04:05", "09:05", "14:05", "19:05"]);
-        assert_eq!(today_reset_points(new_reset, now), ["00:30", "05:30", "10:30", "15:30", "20:30"]);
+        assert_eq!(next_reset_points(old_reset, now), ["00:05", "05:05", "10:05", "15:05"]);
+        assert_eq!(next_reset_points(new_reset, now), ["20:30", "01:30", "06:30", "11:30"]);
 
-        let next_day = local(1, 20, 0).with_timezone(&Utc);
-        assert_eq!(today_reset_points(new_reset, next_day), ["01:30", "06:30", "11:30", "16:30", "21:30"]);
+        let later = local(1, 0, 0).with_timezone(&Utc);
+        assert_eq!(next_reset_points(new_reset, later), ["01:30", "06:30", "11:30", "16:30"]);
     }
 
     #[test]
@@ -327,4 +328,5 @@ mod tests {
         });
         assert!(hits.iter().all(|hit| hit.rect.y + hit.rect.h <= area.h));
     }
+
 }

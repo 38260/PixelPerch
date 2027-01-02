@@ -946,4 +946,3 @@ Codex low quota popup	Codex düşük kota bildirimi
 Notify once when less than 10% remains	%10'dan az kaldığında bir kez bildir
 Codex pre-reset popup	Codex sıfırlama öncesi bildirimi
 Notify 15 minutes before the 5-hour window resets	5 saatlik pencere sıfırlanmadan 15 dakika önce bildir
-Today's resets {}	Bugünkü sıfırlamalar {}

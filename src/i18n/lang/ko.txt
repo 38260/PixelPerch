@@ -946,4 +946,3 @@ Codex low quota popup	Codex 할당량 부족 알림
 Notify once when less than 10% remains	남은 양이 10% 미만이면 한 번 알림
 Codex pre-reset popup	Codex 초기화 전 알림
 Notify 15 minutes before the 5-hour window resets	5시간 창이 초기화되기 15분 전에 알림
-Today's resets {}	오늘의 초기화 {}

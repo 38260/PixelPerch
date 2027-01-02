@@ -509,13 +509,14 @@ it.
   Codex tab keeps the last reading visible and immediately forces a fresh
   read (manual semantics), replacing the numbers when the answer arrives; a
   first load with nothing cached still shows the loading text. Beside the
-  remaining percentage the tab lists today's reset moments ("Today's resets
-  01:55 · 06:55 · 11:55 · 16:55 · 21:55"), stepping the window's `resets_at`
-  back and forward every five hours and keeping only the local-date times,
-  oldest first (`today_reset_points` in `magpie/panel.rs`). It is worked out
-  on every draw, so a new reading's `resets_at` and a new local day update it
-  as well. PixelPerch does not call Magpie's page-only `/api/warm-now`;
-  warm-up remains a separate feature.
+  remaining percentage the tab lists the reset moments in the next 20 hours
+  ("Next 20 hours resets 00:05 · 05:05 · 10:05 · 15:05"), taking the window's
+  `resets_at` lattice every five hours, keeping points from just after `now`
+  through `now + 20h`, oldest first and leaving out times already past
+  (`next_reset_points` in `magpie/panel.rs`). It is worked out on every draw,
+  so a new reading's `resets_at` and the passing clock update it as well.
+  PixelPerch does not call Magpie's page-only `/api/warm-now`; warm-up remains
+  a separate feature.
 - **No Task Manager or File Explorer of our own** (owner, 2026-12-22). The
   island's Task Manager tab stays as it is; no full window replacing Windows'
   one, and no file manager replacing Explorer. Decline such pull requests.

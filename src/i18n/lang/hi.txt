@@ -946,4 +946,3 @@ Codex low quota popup	Codex कम कोटा सूचना
 Notify once when less than 10% remains	10% से कम बचने पर एक बार सूचित करें
 Codex pre-reset popup	Codex रीसेट से पहले सूचना
 Notify 15 minutes before the 5-hour window resets	5 घंटे की विंडो रीसेट होने से 15 मिनट पहले सूचित करें
-Today's resets {}	आज के रीसेट {}

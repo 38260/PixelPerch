@@ -946,4 +946,3 @@ Codex low quota popup	Уведомление о низкой квоте Codex
 Notify once when less than 10% remains	Уведомить один раз, когда останется меньше 10%
 Codex pre-reset popup	Уведомление перед сбросом Codex
 Notify 15 minutes before the 5-hour window resets	Уведомить за 15 минут до сброса 5-часового окна
-Today's resets {}	Сбросы сегодня {}

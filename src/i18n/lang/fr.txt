@@ -946,4 +946,3 @@ Codex low quota popup	Alerte de quota Codex bas
 Notify once when less than 10% remains	Notifier une fois quand il reste moins de 10%
 Codex pre-reset popup	Alerte avant la réinitialisation de Codex
 Notify 15 minutes before the 5-hour window resets	Notifier 15 minutes avant la réinitialisation de la fenêtre de 5 heures
-Today's resets {}	Resets du jour {}
