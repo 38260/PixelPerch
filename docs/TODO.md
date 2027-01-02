@@ -20,11 +20,13 @@ tree started clean.
 
 - [x] 将 Codex 页“今日重置时段”改为“未来 20 小时重置时段”：以当前 `resets_at` 为 5 小时锚点，只保留 `now` 之后到 `now + 20h` 之间的具体时间点，过滤已过去的时间并按时间排序；英文 key 改为 `Next 20 hours resets {}`，中文简繁更新，暂停语言移除旧 key、新 key 回退英文。
   - 更新 `next_reset_points_cover_only_the_next_twenty_hours` 与 `next_reset_points_follow_a_changed_reading_and_the_clock`（过去时间过滤、20 小时边界、读数变化与时间推进）；中英文在 496/536 宽、202/122 高下文本均不溢出（最宽 256.4/293.0 DIP）。
+  - 验证：`magpie` 46 通过/1 忽略、`i18n` 14 通过/1 忽略；提交 `f6b4414`。
 
 ## 设置调整时灵动岛弹出预览（2027-01-02）
 
 - [x] 设置窗口打开时，调整灵动岛外观相关设置会弹出并保持展开灵动岛 4 秒，持续调整会续期；仅影响关闭态的改动保持关闭岛实时更新，关闭岛原本不可见时也会弹出。新增 `settings::window::is_open`、`island_look_changes` 与 `preview_island_from_settings`。
-  - 新增 `island_settings_preview_only_follows_island_look_changes`（区分关闭态/展开态/非灵动岛设置）；`app` 50 通过/2 忽略、`settings` 98 通过/11 忽略。
+  - 新增 `island_settings_preview_only_follows_island_look_changes`（区分关闭态/展开态/非灵动岛设置）；`app` 50 通过/2 忽略、`settings` 98 通过/11 忽略；提交 `e0bfda5`。
+  - 整体回归：顶层模块分段全量 0 失败，Store 版 `cargo check --offline --locked --features store` 通过。
 
 ## 顶部标签栏大小可调（2027-01-02）
 
