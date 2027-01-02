@@ -211,6 +211,10 @@ saved preference returns on a taller screen.
 it from any app too. With two screens it can stay on the main one, on the other
 one, or follow the mouse.
 
+While **Settings** is open, changing an island look setting pops the island out
+for a few seconds so the change can be seen; closed-island changes update the
+closed island and the preview in place.
+
 The open island's top row shows each tab's icon and a short name in the current
 language, so the functions are visible without opening them first. Long names
 shorten with an ellipsis in narrow windows, and the row keeps the selected

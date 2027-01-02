@@ -167,6 +167,11 @@ button. That reset changes only closed keys across `[island]`, `[music]` and
 override. `[components] collapsed` defaults to `none`; `codex_quota` replaces
 idle closed content with a ring showing the five-hour quota, reset date/time
 and remaining time while music is not playing.
+While Settings is open, a successful reload compares `island_look_changes`:
+open-look changes (and closed-only changes while the closed island would be
+unseen) call `preview_island_from_settings`, which expands the island and holds
+`held_until` for `SETTINGS_PREVIEW_MS`; continued changes extend the hold, and
+closed-only changes update the closed island in place.
 The notifications panel keeps unread notification IDs in memory, adds only
 fresh filtered items while closed, removes IDs missing from the latest
 snapshot, and clears them on open. A rebaseline request stays pending until a

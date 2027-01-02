@@ -330,6 +330,11 @@ pub fn open(dev: &RenderDevice) {
     }
 }
 
+/// Whether the Settings window is open.
+pub fn is_open() -> bool {
+    OPEN.with(|o| o.get() != 0)
+}
+
 /// Something it shows has changed elsewhere.
 pub fn refresh() {
     tell(WM_REDRAW_NOW);

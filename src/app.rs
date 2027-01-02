@@ -1945,6 +1945,26 @@ impl App {
         let _ = self.visual.fade_content(1.0, FADE_IN_MS, FADE_IN_DELAY_MS);
     }
 
+    /// Keeps the island open for a moment after a setting changed in Settings,
+    /// opening it when the change is about the open island or the closed one
+    /// would otherwise be unseen. Continued changes extend the hold.
+    fn preview_island_from_settings(&mut self, expand: bool) {
+        if !allows_island_action(self.paused, self.presence) {
+            return;
+        }
+        if expand && self.size != SizeClass::Expanded {
+            self.expand();
+        }
+        if self.size == SizeClass::Expanded {
+            self.held_until = Some(Self::now_ms() + SETTINGS_PREVIEW_MS);
+            self.collapse_pending = false;
+            unsafe {
+                let _ = KillTimer(Some(self.hwnd()), TIMER_COLLAPSE);
+            }
+            self.redraw();
+        }
+    }
+
     fn collapse(&mut self) {
         self.collapse_pending = false;
         self.held_until = None;
@@ -2297,10 +2317,16 @@ impl App {
                 SetTimer(Some(self.hwnd()), TIMER_CONFIG, CONFIG_AGAIN_MS, None);
             }
         }
+        let before = self.cfg.current.clone();
         match take_config(&mut self.cfg, &mut self.config_text, &mut self.config_rejected, read) {
             Ok(false) => {}
             Ok(true) => {
+                let (closed_changed, open_changed) = island_look_changes(&before, &self.cfg.current);
                 self.apply_config();
+                if crate::settings::window::is_open() && (closed_changed || open_changed) {
+                    let hidden = unseen(self.rest_size(), self.is_live(), self.cfg.current.island.idle);
+                    self.preview_island_from_settings(open_changed || hidden);
+                }
                 self.apply_autostart();
                 self.look_at_wallpaper(false);
             }
@@ -3579,6 +3605,49 @@ fn input_region(size: SizeClass, target: RectI, window: RectI, through: bool) ->
 
 /// How long the notch, opened from elsewhere, waits for the pointer.
 const DOCK_HOLD_MS: u64 = 5_000;
+/// How long an island setting change keeps the island open in Settings.
+const SETTINGS_PREVIEW_MS: u64 = 4_000;
+
+/// What a config reload changed about the island: (closed-only look, open look).
+/// Other settings do not bring the island up while Settings is open.
+fn island_look_changes(before: &config::Config, after: &config::Config) -> (bool, bool) {
+    let closed = before.island.collapsed_w != after.island.collapsed_w
+        || before.island.collapsed_h != after.island.collapsed_h
+        || before.island.radius_collapsed != after.island.radius_collapsed
+        || before.island.clock_size != after.island.clock_size
+        || before.island.solid != after.island.solid
+        || before.island.closed_opacity != after.island.closed_opacity
+        || before.island.idle != after.island.idle
+        || before.island.clock_date != after.island.clock_date
+        || before.island.countdown_replaces_date != after.island.countdown_replaces_date
+        || before.island.unread_display != after.island.unread_display
+        || before.island.music_line != after.island.music_line
+        || before.island.music_title != after.island.music_title
+        || before.music.show_cover != after.music.show_cover
+        || before.music.clock != after.music.clock
+        || before.music.closed_lyrics != after.music.closed_lyrics
+        || before.components != after.components;
+    let open = before.island.expanded_w != after.island.expanded_w
+        || before.island.expanded_h != after.island.expanded_h
+        || before.island.radius_expanded != after.island.radius_expanded
+        || before.island.tab_size != after.island.tab_size
+        || before.island.opacity != after.island.opacity
+        || before.island.shape != after.island.shape
+        || before.island.top_offset != after.island.top_offset
+        || before.island.dodge != after.island.dodge
+        || before.island.hide_in_fullscreen != after.island.hide_in_fullscreen
+        || before.island.fullscreen_clock != after.island.fullscreen_clock
+        || before.theme != after.theme
+        || before.themes != after.themes
+        || before.general.language != after.general.language
+        || before.general.windows_accent != after.general.windows_accent
+        || before.general.follow != after.general.follow
+        || before.general.fixed_monitor != after.general.fixed_monitor
+        || before.music.lyrics != after.music.lyrics
+        || before.music.pin_closed_lyrics != after.music.pin_closed_lyrics
+        || before.music.tint != after.music.tint;
+    (closed, open)
+}
 
 /// Whether popups, expanding the island, Quick Controls and volume-key capture
 /// are allowed: blocked while paused or in fullscreen suppression (`Hidden` or
@@ -4534,6 +4603,23 @@ mod tests {
         let ids = panel_ids(&cfg);
         assert!(!ids.contains(&PanelId::Controls));
         assert_eq!(ids.len(), panel_ids(&Config::default()).len() - 1);
+    }
+
+    #[test]
+    fn island_settings_preview_only_follows_island_look_changes() {
+        let base = Config::default();
+        let closed = |change: &dyn Fn(&mut Config)| {
+            let mut cfg = base.clone();
+            change(&mut cfg);
+            island_look_changes(&base, &cfg)
+        };
+        assert_eq!(closed(&|c| c.island.clock_size = 130.0), (true, false));
+        assert_eq!(closed(&|c| c.components.collapsed = crate::config::CollapsedComponent::CodexQuota), (true, false));
+        assert_eq!(closed(&|c| c.island.tab_size = 130.0), (false, true));
+        assert_eq!(closed(&|c| c.island.expanded_h = 320.0), (false, true));
+        assert_eq!(closed(&|c| c.theme = "light".into()), (false, true));
+        assert_eq!(closed(&|c| c.general.window_theme = Some(crate::config::WindowTheme::Light)), (false, false));
+        assert_eq!(closed(&|c| c.general.start_with_windows = false), (false, false));
     }
 
     #[test]
