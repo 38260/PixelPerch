@@ -14,9 +14,11 @@ tree started clean.
 - `[~]` in progress
 - `[x]` done
 
+> 历史条目中的“14 种语言”“13 份译文”为当时交付记录；现行策略见“多语言后续开发”，只维护中英文，其他语言列为后续开发。
+
 ## 多语言后续开发（2027-01-02 用户决定）
 
-- [x] 新增文案只维护英文与中文（`zh-CN`、`zh-TW`），其他语言暂停；缺失键回退英文。`every_key_is_translated_in_chinese` 保持中文完整，`every_key_is_translated_in_every_language` 改为 `#[ignore]` 供恢复时启用。`bb5f6cd` 已为 `Today's resets {}` 补齐全部 14 种语言，保留不删。
+- [x] 新增文案只维护英文与中文（`zh-CN`、`zh-TW`），其他语言暂停；缺失键回退英文。`every_key_is_translated_in_chinese` 保持中文完整，`every_key_is_translated_in_every_language` 改为 `#[ignore]` 供恢复时启用。`bb5f6cd` 已为 `Today's resets {}` 补齐全部 14 种语言，保留不删。README、ACCESSIBILITY、CONTRIBUTING、CHANGELOG 的语言说明已同步改为中英文维护、其他语言后续开发。
 - [ ] 后续恢复多语言时，补齐暂停语言的新增文案并取消完整性测试的 `#[ignore]`：`pt-BR`、`es`、`fr`、`de`、`hi`、`ja`、`ko`、`ru`、`vi`、`tr`、`he`。
 
 ## Codex 今日重置时段与进入即刷新（2027-01-02）
@@ -641,8 +643,9 @@ tree started clean.
       and their windows can't be closed or ended from it.
 - [ ] Adding an AI app in Settings only works from the clipboard ("Paste
       link"); there is no field to type a website or program path.
-- [ ] ACCESSIBILITY.md lists 12 languages while README says 14 (misses
-      Traditional Chinese and Hebrew); docs mismatch.
+- [x] ACCESSIBILITY.md and README language descriptions now both say English
+      and Chinese are maintained and other languages are planned for future
+      development (was a 12-vs-14 docs mismatch).
 - [ ] Windows 10 and ARM64 have limited/zero real-PC coverage; mixed-DPI
       multi-screen layouts are logic-tested only.
 - [ ] Unverified in `CLAUDE.md` "Not proven yet": Store self-update, #304

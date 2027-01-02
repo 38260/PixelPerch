@@ -108,12 +108,11 @@ from a test is not the app's: measure the installed one after real use.
 made with the old device is dead, so the app starts again by itself once there
 is one that works (#189).
 
-**Languages** (`i18n/`). English and 13 others ship, but since the owner's
-decision on 2027-01-02 only English and Chinese (`zh-CN`, `zh-TW`) are kept up
-to date: add a new string to the Chinese files only, and the other 11 languages
-stay paused (listed in `docs/TODO.md`) with missing keys falling back to the
-English key. The English text is the key, and every word a user sees goes
-through `tr("...")` or `k!("...")` with a literal.
+**Languages** (`i18n/`). English and Chinese (`zh-CN`, `zh-TW`) are kept up to
+date; other languages are paused for future development (listed in
+`docs/TODO.md`) and missing keys fall back to the English key. The English text
+is the key, and every word a user sees goes through `tr("...")` or `k!("...")`
+with a literal.
 `i18n/lang/<code>.txt` has one line per key, a tab between key and translation;
 `build.rs` packs the files with Windows' own compression. After changing a
 string, add it to the Chinese files, then run
@@ -189,7 +188,7 @@ both survive tab switches; a failed save changes neither the task nor the draft.
 | `preview/` | Space on a file in Explorer |
 | `taskbar/` | the dock |
 | `settings/` | the Settings window |
-| `i18n/` | the words in every language |
+| `i18n/` | the words in English and Chinese (paused languages kept) |
 | `setup/`, `update/` | installing, package identity, removing; updates |
 | `winver.rs`, `launch.rs` | which Windows this is; when a second start brings Settings forward |
 | `backup.rs` | Export and Restore: settings, notes, tasks and reminders in one file |
@@ -458,8 +457,8 @@ it.
 ## Decisions already made
 
 - **Translations are paused outside Chinese and English** (owner, 2027-01-02):
-  new text is added to English and Chinese (`zh-CN`, `zh-TW`) only. The other
-  11 languages keep their existing translations, fall back to English for new
+  new text is added to English and Chinese (`zh-CN`, `zh-TW`) only. Other
+  languages keep their existing translations, fall back to English for new
   keys, and are listed for later catch-up in `docs/TODO.md`.
 - **Light above all.** No background polling beyond the cursor check of the
   closed island and, while screen time is on, one look every five seconds at
@@ -698,8 +697,9 @@ When trying things in the running app on somebody's PC:
 - **Not every player can jump or gives a length.** `snapshot` in
   `music/session.rs` asks both: without seeking the time bar can't be dragged
   (#244), without a length it says so (#247).
-- **Merging two branches that add strings** clashes at the end of every language
-  file. Keep both sides, then write `keys.txt` again (see "Languages").
+- **Merging two branches that add strings** clashes at the end of the Chinese
+  language files (and any paused language file both sides touch). Keep both
+  sides, then write `keys.txt` again (see "Languages").
 - **Windows answers late in Quick Controls.** It says yes to a radio before it
   has switched it, needs seconds for the Bluetooth list right after, and lets the
   first Wi-Fi list wait until the user answered its question about location. So

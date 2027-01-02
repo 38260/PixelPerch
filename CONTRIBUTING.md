@@ -54,16 +54,19 @@ cargo build --release
 ## Translations
 
 The words PixelPerch shows are in `src\i18n\lang`, one file per language. Each
-line is the English text, a Tab, and the translation. Whenever you add or change
-English text in the code, add a line to every language file, then update the
-list of texts:
+line is the English text, a Tab, and the translation. New text is currently
+maintained in English and Chinese (`zh-CN`, `zh-TW`) only: whenever you add or
+change English text in the code, add lines to the two Chinese files, then
+update the list of texts:
 
 ```powershell
 $env:NP_WRITE_KEYS = "1"; cargo test keys_txt
 ```
 
-To fix a translation, change the text after the Tab. If you speak a language
-PixelPerch doesn't have yet, open an issue and we'll work it out together.
+Other languages are paused for future development: they keep their existing
+translations and fall back to English for new text. To fix a translation or
+help resume a paused language, change the text after the Tab or open an issue
+and we'll work it out together.
 
 ## Who decides
 

@@ -11,7 +11,7 @@ What changed in each version of PixelPerch, newest first: the notes of each rele
 - **On by default**: **Codex reset popup** is on by default in **Settings, AI**; turn it off there to keep the tab and the quota ring without the notice.
 - **Waits its turn**: the notice waits while the island is open and appears afterwards; each five-hour window is announced only once, even if the quota is refreshed or a reading fails at the same moment.
 - **Settings switch**: the option sits right under **Show Codex quota** in **Settings, AI**.
-- **Translations**: the notice and the new error reasons are translated in all 14 languages PixelPerch speaks.
+- **Translations**: the notice and the new error reasons are available in English and Chinese; other languages are planned for future development.
 
 ## Fixes
 - The Codex tab now shows the specific reason below "Can't read the Codex quota from Magpie".

@@ -8,9 +8,9 @@ problem.
 
 - **Display scaling.** The island, the dock and Settings follow Windows'
   scaling, so they grow with your text and display size.
-- **Languages.** PixelPerch speaks English, Chinese (Simplified), French,
-  German, Hindi, Japanese, Korean, Portuguese (Brazil), Russian, Spanish,
-  Turkish and Vietnamese.
+- **Languages.** PixelPerch is currently maintained in English and Chinese
+  (Simplified and Traditional). Other languages are planned for future
+  development and fall back to English for new text.
 - **Colours.** There are light and dark themes, and several colour sets to
   choose from in Settings.
 - **Keyboard shortcuts.** Search opens with Alt+Space (or Ctrl+Space), and
