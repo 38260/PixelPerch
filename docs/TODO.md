@@ -20,6 +20,7 @@ tree started clean.
 
 - [x] 新增 `[island] tab_size`（80–150%，默认 100%），同步缩放展开岛顶部标签的图标、文字、单元格最大宽度与悬停光圈，行高保持 56 DIP；设置 → 外观新增“标签栏大小”滑块，补齐中英文文案与 `keys.txt`。
   - 新增 `tab_size_defaults_to_100_and_clamps_to_80_150`、`tab_size_scales_icons_labels_and_cells_inside_the_row`、`tab_size_changes_the_drawn_icons_and_labels`；离屏检查 100%/150% 在 520/536/800 宽度下效果（16 标签窄宽度长名按既有规则省略，800 宽度完整显示）。
+  - 验证：`ui::tabs` 11 通过/1 忽略、`config` 64 通过/1 忽略、`settings` 98 通过/11 忽略、`i18n` 14 通过/1 忽略、`controls` 107 通过/11 忽略、`app` 49 通过/2 忽略；顶层模块分段全量 0 失败，Store 版 `cargo check --offline --locked --features store` 通过。提交 `1df1957`。
 
 ## 多语言后续开发（2027-01-02 用户决定）
 
