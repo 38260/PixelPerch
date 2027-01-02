@@ -760,7 +760,12 @@ their lists are further down. The one before was 1.3.0
   while it stays connected; reconnecting resets that budget. Pressing a
   scrollbar first tells the panel where the pointer is, so a direct drag keeps
   the column it grabbed even without an earlier hover. The brightness list
-  moves one screen row per wheel notch even when animations are off.
+  moves one screen row per wheel notch even when animations are off. With two
+  or more screens each row is two lines - sun, screen name and percentage
+  over a full-width slider - with no separate card heading, so both screens
+  fit at a 250-tall island; a scrolling list keeps 8 DIP clear of the
+  scrollbar, and the volume card compacts to 80 tall while keeping its output
+  row (`VOLUME_CARD_MULTI_LOW_H`).
 
 New in 1.4.0 (2026-12-22):
 

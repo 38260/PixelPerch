@@ -314,16 +314,20 @@ const CHIP_H: f32 = 24.0;
 const VOLUME_CARD_H: f32 = CARD_PAD + CARD_ICON + ROW_GAP + BAR_H + ROW_GAP + CHIP_H + CARD_PAD;
 /// The same with little under the output, for an island a bit lower.
 const VOLUME_CARD_LOW_H: f32 = VOLUME_CARD_H - 6.0;
+/// The compact volume card that still keeps the output row (multi-screen
+/// layouts share the column with a taller brightness list).
+const VOLUME_CARD_MULTI_LOW_H: f32 = 80.0;
 /// The brightness card's: icon and heading over its slider.
 const BRIGHTNESS_BODY_H: f32 = CARD_ICON + ROW_GAP + BAR_H;
 /// The least the brightness card needs, drawn close together (see `spread`).
 const BRIGHTNESS_MIN_H: f32 = CARD_ICON + BAR_H + 9.0;
-const BRIGHTNESS_MULTI_HEADER_H: f32 = 18.0;
-const BRIGHTNESS_MULTI_ROW_H: f32 = 20.0;
-const BRIGHTNESS_MULTI_PAD: f32 = 1.0;
-const BRIGHTNESS_MULTI_GAP: f32 = 1.0;
-const BRIGHTNESS_MULTI_MIN_H: f32 =
-    2.0 * BRIGHTNESS_MULTI_PAD + BRIGHTNESS_MULTI_HEADER_H + BRIGHTNESS_MULTI_GAP + BRIGHTNESS_MULTI_ROW_H;
+/// A screen's two-line row in the multi-screen brightness list: its name
+/// and percentage over a full-width slider.
+const BRIGHTNESS_MULTI_ROW_H: f32 = 25.0;
+const BRIGHTNESS_MULTI_LABEL_H: f32 = 14.0;
+const BRIGHTNESS_MULTI_PAD: f32 = 2.0;
+const BRIGHTNESS_MULTI_MIN_H: f32 = 2.0 * BRIGHTNESS_MULTI_PAD + BRIGHTNESS_MULTI_ROW_H;
+const BRIGHTNESS_SCROLL_INSET: f32 = 8.0;
 const VOLUME_SLIDER_MIN_H: f32 = CARD_ICON + BAR_H;
 const BRIGHTNESS_COMPACT_BAR_H: f32 = 10.0;
 const BRIGHTNESS_COMPACT_GRAB: f32 = 5.0;
@@ -664,8 +668,14 @@ impl ControlsPanel {
         let (level, muted) = st.volume.unwrap_or((0.0, false));
         let has = st.volume.is_some();
         // Without room for the output's row, what is left stands halfway down.
-        let outputs = r.h >= VOLUME_CARD_LOW_H;
-        let (pad, gap) = if !outputs { spread(r.h) } else { (CARD_PAD, ROW_GAP) };
+        let outputs = r.h >= VOLUME_CARD_MULTI_LOW_H;
+        let (pad, gap) = if !outputs {
+            spread(r.h)
+        } else if r.h < VOLUME_CARD_LOW_H {
+            (4.0, 3.0)
+        } else {
+            (CARD_PAD, ROW_GAP)
+        };
         let btn = RectF { x: r.x + CARD_PAD, y: r.y + pad, w: CARD_ICON, h: CARD_ICON };
         let (bg, fg) = if muted { (fade(DANGER, 0x38), DANGER) } else { (fade(theme.text, 0x18), theme.text) };
         p.round_rect(btn, CARD_ICON / 2.0, bg);
@@ -700,19 +710,23 @@ impl ControlsPanel {
         card(p, r);
         let levels = screen_levels(st);
         if levels.len() > 1 {
-            let ico = RectF { x: r.x + CARD_PAD, y: r.y + BRIGHTNESS_MULTI_PAD, w: BRIGHTNESS_MULTI_HEADER_H, h: BRIGHTNESS_MULTI_HEADER_H };
-            p.round_rect(ico, BRIGHTNESS_MULTI_HEADER_H / 2.0, fade(theme.text, 0x18));
-            p.icon(GLYPH_SUN, ico, 10.0, theme.text);
-            heading(p, r, ico, tr("Brightness"), None);
-            let top = r.y + BRIGHTNESS_MULTI_PAD + BRIGHTNESS_MULTI_HEADER_H + BRIGHTNESS_MULTI_GAP;
-            let bottom = r.y + r.h - BRIGHTNESS_MULTI_PAD;
-            let view = RectF { x: r.x + 10.0, y: top, w: (r.w - 20.0).max(0.0), h: (bottom - top).max(0.0) };
+            let view = RectF {
+                x: r.x + 10.0,
+                y: r.y + BRIGHTNESS_MULTI_PAD,
+                w: (r.w - 20.0).max(0.0),
+                h: (r.h - 2.0 * BRIGHTNESS_MULTI_PAD).max(0.0),
+            };
             let content = levels.len() as f32 * BRIGHTNESS_MULTI_ROW_H;
             self.brightness_max_scroll = (content - view.h).max(0.0);
             self.brightness_scroll = self.brightness_scroll.clamp(0.0, self.brightness_max_scroll);
             if self.brightness_max_scroll > 0.0 {
                 crate::ui::scroll::report(view, self.brightness_scroll, content, false, BRIGHTNESS_MULTI_ROW_H);
             }
+            let inset = if self.brightness_max_scroll > 0.0 { BRIGHTNESS_SCROLL_INSET } else { 0.0 };
+            let inner_w = (view.w - inset).max(0.0);
+            let label_h = BRIGHTNESS_MULTI_LABEL_H;
+            let label_style = TextStyle { size: 10.5, color: theme.subtext, ellipsis: true, ..TextStyle::default() };
+            let percent_style = TextStyle { size: 10.5, color: theme.subtext, align: Align::Right, mono: true, ..TextStyle::default() };
             let first_hit = hits.len();
             p.push_clip(view);
             for (i, entry) in levels.iter().enumerate() {
@@ -720,25 +734,21 @@ impl ControlsPanel {
                 if y + BRIGHTNESS_MULTI_ROW_H <= view.y || y >= view.y + view.h {
                     continue;
                 }
-                let row = RectF { x: view.x, y, w: view.w, h: BRIGHTNESS_MULTI_ROW_H };
-                let label_w = (view.w * 0.34).clamp(54.0, 78.0);
-                let label_style = TextStyle { size: 10.5, color: theme.subtext, ellipsis: true, ..TextStyle::default() };
-                p.text(&screen_name(entry.screen), RectF { x: row.x, w: label_w, ..row }, &label_style);
-                let bar = RectF {
-                    x: row.x + label_w + 6.0,
-                    y: row.y + (BRIGHTNESS_MULTI_ROW_H - BRIGHTNESS_COMPACT_BAR_H) / 2.0,
-                    w: (row.w - label_w - 6.0 - BRIGHTNESS_PERCENT_W - 6.0).max(0.0),
-                    h: BRIGHTNESS_COMPACT_BAR_H,
-                };
+                let row = RectF { x: view.x, y, w: inner_w, h: BRIGHTNESS_MULTI_ROW_H };
+                p.icon(GLYPH_SUN, RectF { x: row.x, y: row.y, w: 12.0, h: label_h }, 8.5, theme.subtext);
+                let text_x = row.x + 14.0;
+                let text_w = (row.x + row.w - BRIGHTNESS_PERCENT_W - text_x - 2.0).max(0.0);
+                p.text(&screen_name(entry.screen), RectF { x: text_x, y: row.y, w: text_w, h: label_h }, &label_style);
+                let bar = RectF { x: row.x, y: row.y + label_h, w: row.w, h: BRIGHTNESS_COMPACT_BAR_H };
                 if let Some(level) = entry.brightness {
                     draw_slider_compact(p, bar, level, true, Slider::Brightness(st.screen_list.target(entry.screen)), true, hits);
                     p.text(
                         &percent(level),
-                        RectF { x: row.x + row.w - BRIGHTNESS_PERCENT_W, w: BRIGHTNESS_PERCENT_W, ..row },
-                        &TextStyle { size: 10.5, color: theme.subtext, align: Align::Right, mono: true, ..TextStyle::default() },
+                        RectF { x: row.x + row.w - BRIGHTNESS_PERCENT_W, y: row.y, w: BRIGHTNESS_PERCENT_W, h: label_h },
+                        &percent_style,
                     );
                 } else {
-                    p.text(tr("Not adjustable on this screen"), RectF { x: bar.x, w: row.x + row.w - bar.x, ..row }, &label_style);
+                    p.text(tr("Not adjustable on this screen"), RectF { x: text_x, y: row.y, w: (row.x + row.w - text_x).max(0.0), h: label_h }, &label_style);
                 }
             }
             p.pop_clip();
@@ -1172,7 +1182,7 @@ fn brightness_card_height(screens: usize) -> f32 {
     if screens <= 1 {
         BRIGHTNESS_MIN_H
     } else {
-        2.0 * BRIGHTNESS_MULTI_PAD + BRIGHTNESS_MULTI_HEADER_H + BRIGHTNESS_MULTI_GAP + screens as f32 * BRIGHTNESS_MULTI_ROW_H
+        2.0 * BRIGHTNESS_MULTI_PAD + screens as f32 * BRIGHTNESS_MULTI_ROW_H
     }
 }
 
@@ -1188,8 +1198,8 @@ fn left_cards_for(left: RectF, screens: usize) -> (RectF, RectF) {
     let room = (both - VOLUME_SLIDER_MIN_H).max(0.0);
     let needed = brightness_card_height(screens).min(room);
     let mut vol_h = (both - needed).min(VOLUME_CARD_H).max(0.0);
-    if vol_h < VOLUME_CARD_LOW_H && both >= VOLUME_CARD_LOW_H + BRIGHTNESS_MULTI_MIN_H {
-        vol_h = VOLUME_CARD_LOW_H;
+    if vol_h < VOLUME_CARD_MULTI_LOW_H && both >= VOLUME_CARD_MULTI_LOW_H + BRIGHTNESS_MULTI_MIN_H {
+        vol_h = VOLUME_CARD_MULTI_LOW_H;
     }
     (RectF { h: vol_h, ..left }, RectF { y: left.y + vol_h + GAP, h: left.h - vol_h - GAP, ..left })
 }
@@ -1872,7 +1882,7 @@ mod tests {
                 assert!(volume.h >= VOLUME_SLIDER_MIN_H, "{area_h} / {screens}: volume {}", volume.h);
                 assert_eq!(volume.y + volume.h + GAP, brightness.y);
                 assert_eq!(brightness.y + brightness.h, left.h);
-                let view_h = brightness.h - 2.0 * BRIGHTNESS_MULTI_PAD - BRIGHTNESS_MULTI_HEADER_H - BRIGHTNESS_MULTI_GAP;
+                let view_h = brightness.h - 2.0 * BRIGHTNESS_MULTI_PAD;
                 assert!(view_h >= BRIGHTNESS_MULTI_ROW_H, "{area_h} / {screens}: view {view_h}");
                 let (pad, gap) = spread(volume.h);
                 assert!(pad + CARD_ICON + gap + BAR_H <= volume.h, "{area_h} / {screens}: volume content");
@@ -1909,10 +1919,49 @@ mod tests {
         let left = RectF { w: 220.0, h: 152.0, ..RectF::default() };
         for screens in 2..=8 {
             let (volume, brightness) = left_cards_for(left, screens);
-            assert!(volume.h >= VOLUME_CARD_LOW_H, "{screens}: output row");
-            let view_h = brightness.h - 2.0 * BRIGHTNESS_MULTI_PAD - BRIGHTNESS_MULTI_HEADER_H - BRIGHTNESS_MULTI_GAP;
+            assert!(volume.h >= VOLUME_CARD_MULTI_LOW_H, "{screens}: output row");
+            let view_h = brightness.h - 2.0 * BRIGHTNESS_MULTI_PAD;
             assert!(view_h >= BRIGHTNESS_MULTI_ROW_H, "{screens}: one full row");
         }
+    }
+
+    #[test]
+    fn two_screens_fit_the_brightness_card_at_a_250_tall_island() {
+        // User's 590 x 250 island: 42% left column, 142 tall after the footer.
+        let left = RectF { x: 0.0, y: 0.0, w: 234.0, h: 142.0 };
+        let (volume, brightness) = left_cards_for(left, 2);
+        assert_eq!(brightness.h, 2.0 * BRIGHTNESS_MULTI_PAD + 2.0 * BRIGHTNESS_MULTI_ROW_H);
+        assert_eq!(volume.h, VOLUME_CARD_MULTI_LOW_H);
+        assert!(volume.y + volume.h + GAP == brightness.y);
+
+        let outputs = (0..2)
+            .map(|i| crate::controls::audio::Output { id: format!("out-{i}"), name: format!("Output {i}"), default: i == 0 })
+            .collect();
+        let mut c = ControlsPanel::new();
+        c.state = Some(ControlsState { outputs, brightnesses: brightnesses(2), ..state() });
+        let mut cfg = crate::config::Config::default();
+        cfg.island.expanded_w = 590.0;
+        cfg.island.expanded_h = 250.0;
+        let order = crate::panels::panel_order(&cfg.panels);
+        let shoulders = 2.0 * crate::layout::shoulder_dip(&cfg.island, crate::layout::SizeClass::Expanded);
+        let width = cfg.island.expanded_w - shoulders;
+        let full = RectF { x: 0.0, y: 0.0, w: width, h: 250.0 };
+        let mut hits = Vec::new();
+        crate::ui::painter::shot::take("controls-two-screens-250", width as u32, 250, |p| {
+            let area = crate::ui::tabs::draw_tabs(p, full, &order, PanelId::Controls, None, &mut hits);
+            c.draw(p, area, &mut hits);
+        });
+        let sliders: Vec<RectF> = hits
+            .iter()
+            .filter(|hit| matches!(hit.action, Action::Ctl(CtlAction::Slider(Slider::Brightness(_)))))
+            .map(|hit| hit.rect)
+            .collect();
+        assert_eq!(sliders.len(), 2, "both screens are reachable without scrolling");
+        assert!(c.brightness_max_scroll == 0.0, "no scrolling needed for two screens");
+        for bar in sliders {
+            assert!(bar.h >= BRIGHTNESS_COMPACT_BAR_H, "a slider is clipped: {bar:?}");
+        }
+        assert!(hits.iter().any(|hit| hit.action == Action::Ctl(CtlAction::ShowOutputs)), "sound outputs stay reachable");
     }
 
     #[test]
