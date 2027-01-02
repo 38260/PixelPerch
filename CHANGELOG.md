@@ -2,6 +2,16 @@
 
 What changed in each version of PixelPerch, newest first: the notes of each release on GitHub. The app shows them in Settings, Data & about, What's new.
 
+# 1.5.3 (2027-01-02)
+
+**This update adds a reset notice for the Codex five-hour window and explains why reading the Codex quota failed.**
+
+## New
+- **Codex reset popup**: with **Codex reset popup** on (the default in Settings, AI), the island pops up once when the five-hour Codex window resets. The notice waits while the island is open and appears once per window, even if a refresh or a failed reading happens at the same moment.
+
+## Fixes
+- The Codex tab now shows the specific reason below "Can't read the Codex quota from Magpie": a missing or invalid gateway.json, Magpie not running, a timeout, an HTTP status, an invalid response, or no Codex account or five-hour window.
+
 # 1.5.2 (2026-12-31)
 
 **This update makes the Codex quota clearer and lighter to read, and lets brightness popups show several recent adjustments together.**
