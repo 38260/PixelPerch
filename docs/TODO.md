@@ -16,6 +16,11 @@ tree started clean.
 
 > 历史条目中的“14 种语言”“13 份译文”为当时交付记录；现行策略见“多语言后续开发”，只维护中英文，其他语言列为后续开发。
 
+## 顶部标签栏大小可调（2027-01-02）
+
+- [x] 新增 `[island] tab_size`（80–150%，默认 100%），同步缩放展开岛顶部标签的图标、文字、单元格最大宽度与悬停光圈，行高保持 56 DIP；设置 → 外观新增“标签栏大小”滑块，补齐中英文文案与 `keys.txt`。
+  - 新增 `tab_size_defaults_to_100_and_clamps_to_80_150`、`tab_size_scales_icons_labels_and_cells_inside_the_row`、`tab_size_changes_the_drawn_icons_and_labels`；离屏检查 100%/150% 在 520/536/800 宽度下效果（16 标签窄宽度长名按既有规则省略，800 宽度完整显示）。
+
 ## 多语言后续开发（2027-01-02 用户决定）
 
 - [x] 新增文案只维护英文与中文（`zh-CN`、`zh-TW`），其他语言暂停；缺失键回退英文。`every_key_is_translated_in_chinese` 保持中文完整，`every_key_is_translated_in_every_language` 改为 `#[ignore]` 供恢复时启用。`bb5f6cd` 已为 `Today's resets {}` 补齐全部 14 种语言，保留不删。README、ACCESSIBILITY、CONTRIBUTING、CHANGELOG 的语言说明已同步改为中英文维护、其他语言后续开发。

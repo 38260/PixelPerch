@@ -400,6 +400,7 @@ pub fn pages() -> Vec<Page> {
                 row(k!("Restore collapsed settings"), k!("Reset only the closed island options"), Control::ResetClosed).apart(),
                 row(k!("Open width"), "", slider("island", "expanded_w", OPEN_WIDTH_MIN, 800.0, 10.0, "", |c| c.island.expanded_w)).apart(),
                 row(k!("Open height"), "", slider("island", "expanded_h", 200.0, 400.0, 10.0, "", |c| c.island.expanded_h)),
+                row(k!("Tab bar size"), k!("Icons and labels at the top of the open island"), slider("island", "tab_size", crate::config::TAB_SIZE_MIN, crate::config::TAB_SIZE_MAX, 5.0, "%", |c| c.island.tab_size)),
                 row(k!("Open corners"), "", slider("island", "radius_expanded", 12.0, 40.0, 1.0, "", |c| c.island.radius_expanded)),
             ],
         },
@@ -1050,7 +1051,7 @@ mod tests {
         // The preview, component and theme cards stand alone; collapsed
         // content, collapsed appearance, playing options and open geometry
         // follow.
-        assert_eq!(cards_of("Appearance"), [0..1, 1..6, 6..7, 7..11, 11..12, 12..18, 18..23, 23..24, 24..27]);
+        assert_eq!(cards_of("Appearance"), [0..1, 1..6, 6..7, 7..11, 11..12, 12..18, 18..23, 23..24, 24..28]);
         let behaviour = cards_of("Behaviour");
         assert_eq!((behaviour.len(), behaviour[0].clone()), (1, 0..5));
         assert_eq!(cards_of("Data & about"), [0..1, 1..2, 2..3]);

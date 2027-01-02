@@ -25,28 +25,28 @@ const UPDATE_W: f32 = 64.0;
 const ARROW_W: f32 = 24.0;
 const INK: Rgba = Rgba(0x10, 0x10, 0x12, 0xFF);
 
-/// Where `tabs` tabs go: the first one's left edge, and how far it is from
-/// one to the next. Many move closer together.
-fn row(full: RectF, tabs: usize) -> (f32, f32) {
+/// Where `tabs` tabs go at `scale`: the first one's left edge, and how far it
+/// is from one to the next. Many move closer together.
+fn row(full: RectF, tabs: usize, scale: f32) -> (f32, f32) {
     let n = tabs.max(1) as f32;
-    let step = ((full.w - 2.0 * SIDE) / n).min(TAB_SIZE + TAB_GAP);
+    let step = ((full.w - 2.0 * SIDE) / n).min(TAB_SIZE * scale + TAB_GAP);
     (full.x + (full.w - n * step) / 2.0, step)
 }
 
 /// The update button's place right of `tabs` tabs: a word, or only an arrow
 /// where there is little room.
-fn update_place(full: RectF, tabs: usize, word_w: f32) -> RectF {
-    let free = row(full, tabs).0 - full.x - 14.0;
+fn update_place(full: RectF, tabs: usize, word_w: f32, scale: f32) -> RectF {
+    let free = row(full, tabs, scale).0 - full.x - 14.0;
     let wide = word_w.max(UPDATE_W);
     let w = if free >= wide + 4.0 { wide } else { ARROW_W };
     RectF { x: full.x + full.w - 14.0 - w, y: full.y + (TAB_ROW_HEIGHT - 24.0) / 2.0, w, h: 24.0 }
 }
 
 /// A new version can be put in place.
-pub fn draw_update(p: &mut Painter, full: RectF, tabs: usize, hits: &mut Vec<HitRegion>) {
+pub fn draw_update(p: &mut Painter, full: RectF, tabs: usize, hits: &mut Vec<HitRegion>, scale: f32) {
     let st = TextStyle { size: 11.5, weight: 700, color: INK, align: Align::Center, ..TextStyle::default() };
     let word = tr("Update");
-    let r = update_place(full, tabs, p.text_width(word, &st).ceil() + 20.0);
+    let r = update_place(full, tabs, p.text_width(word, &st).ceil() + 20.0, scale);
     let accent = p.theme.accent;
     p.round_rect(r, r.h / 2.0, accent);
     if r.w < UPDATE_W {
@@ -57,12 +57,35 @@ pub fn draw_update(p: &mut Painter, full: RectF, tabs: usize, hits: &mut Vec<Hit
     hits.push(HitRegion { rect: r, action: Action::Update, drag: false });
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct TabMetrics {
+    icon: f32,
+    icon_center_y: f32,
+    label_size: f32,
+    label_y: f32,
+    label_h: f32,
+    light_r: f32,
+    dot_y: f32,
+}
+
+fn metrics(scale: f32) -> TabMetrics {
+    TabMetrics {
+        icon: TAB_ICON * scale,
+        icon_center_y: 14.0 + 2.0 * (scale - 1.0),
+        label_size: TAB_LABEL_SIZE * scale,
+        label_y: 26.0 + 5.0 * (scale - 1.0),
+        label_h: 14.0 + 2.0 * (scale - 1.0),
+        light_r: TAB_LIGHT_R * scale,
+        dot_y: TAB_DOT_Y + 2.0 * (scale - 1.0),
+    }
+}
+
 /// The dot under tab `index`, at rest. `mirrored` is the island's whole width
 /// where it is drawn mirrored (Hebrew): `full` leaves out a hanging notch's
 /// shoulders, and the content is mirrored with them.
-pub fn tab_dot_rect(full: RectF, tabs: usize, index: usize, mirrored: Option<f32>) -> RectF {
-    let (left, step) = row(full, tabs);
-    let y = full.y + TAB_DOT_Y;
+pub fn tab_dot_rect(full: RectF, tabs: usize, index: usize, mirrored: Option<f32>, scale: f32) -> RectF {
+    let (left, step) = row(full, tabs, scale);
+    let y = full.y + metrics(scale).dot_y;
     let center = left + (index as f32 + 0.5) * step;
     let dot = RectF { x: center - 2.0, y, w: 4.0, h: 4.0 };
     mirrored.map_or(dot, |width| mirror_x(dot, width))
@@ -78,18 +101,20 @@ pub fn draw_tabs(
     active: PanelId,
     ai_label: Option<&str>,
     hits: &mut Vec<HitRegion>,
+    scale: f32,
 ) -> RectF {
-    let (mut x, step) = row(full, order.len());
+    let (mut x, step) = row(full, order.len(), scale);
+    let m = metrics(scale);
     let theme = p.theme.clone();
     for &id in order {
         let r = RectF { x, y: full.y + 2.0, w: step, h: TAB_ROW_HEIGHT - 4.0 };
         let selected = id == active;
         let color = if selected { theme.text } else { theme.subtext };
-        let icon = RectF { x, y: full.y + 4.0, w: step, h: 20.0 };
-        p.icon(id.glyph(), icon, TAB_ICON, color);
-        p.light_as(RectF { x: icon.x + 1.0, w: icon.w - 2.0, ..icon }, TAB_LIGHT_R);
-        let label = RectF { x: x + 1.0, y: full.y + 26.0, w: (step - 2.0).max(0.0), h: 14.0 };
-        let style = TextStyle { size: TAB_LABEL_SIZE, weight: if selected { 600 } else { 400 }, color, align: Align::Center, ..TextStyle::default() };
+        let icon = RectF { x, y: full.y + m.icon_center_y - 10.0 * scale, w: step, h: 20.0 * scale };
+        p.icon(id.glyph(), icon, m.icon, color);
+        p.light_as(RectF { x: icon.x + 1.0, w: icon.w - 2.0, ..icon }, m.light_r);
+        let label = RectF { x: x + 1.0, y: full.y + m.label_y, w: (step - 2.0).max(0.0), h: m.label_h };
+        let style = TextStyle { size: m.label_size, weight: if selected { 600 } else { 400 }, color, align: Align::Center, ..TextStyle::default() };
         let text = if id == PanelId::Ai { ai_label.unwrap_or_else(|| tr(id.tab_title())) } else { tr(id.tab_title()) };
         p.text(text, label, &style);
         hits.push(HitRegion { rect: r, action: Action::SelectTab(id), drag: false });
@@ -136,20 +161,61 @@ mod tests {
     #[test]
     fn the_update_button_stays_clear_of_the_tabs() {
         let full = |w| RectF { x: 0.0, y: 0.0, w, h: 260.0 };
-        for (w, n) in [(560.0, 14), (520.0, 14), (800.0, 14), (520.0, 6), (520.0, 1)] {
-            let (x, step) = row(full(w), n);
-            let r = update_place(full(w), n, UPDATE_W);
-            assert!(r.x >= x + n as f32 * step && r.x + r.w <= w, "{w} {n}");
+        for scale in [0.8, 1.0, 1.5] {
+            for (w, n) in [(560.0, 14), (520.0, 14), (800.0, 14), (520.0, 6), (520.0, 1)] {
+                let (x, step) = row(full(w), n, scale);
+                let r = update_place(full(w), n, UPDATE_W, scale);
+                assert!(r.x >= x + n as f32 * step && r.x + r.w <= w, "{w} {n} {scale}");
+            }
         }
-        assert_eq!(update_place(full(560.0), 6, UPDATE_W).w, UPDATE_W);
+        assert_eq!(update_place(full(560.0), 6, UPDATE_W, 1.0).w, UPDATE_W);
     }
 
     #[test]
     fn many_tabs_move_together_and_few_dont_spread() {
         let full = RectF { x: 10.0, y: 0.0, w: 520.0, h: 260.0 };
-        let (x, step) = row(full, 14);
+        let (x, step) = row(full, 14, 1.0);
         assert!(step > 28.0 && step < TAB_SIZE && x >= 10.0 + SIDE);
-        assert_eq!(row(full, 4).1, TAB_SIZE + TAB_GAP);
+        assert_eq!(row(full, 4, 1.0).1, TAB_SIZE + TAB_GAP);
+    }
+
+    #[test]
+    fn tab_size_scales_icons_labels_and_cells_inside_the_row() {
+        let normal = metrics(1.0);
+        let large = metrics(1.5);
+        let small = metrics(0.8);
+        assert!(large.icon > normal.icon && large.label_size > normal.label_size);
+        assert!(small.icon < normal.icon && small.label_size < normal.label_size);
+        for m in [small, normal, large] {
+            assert!(m.icon_center_y - m.icon / 2.0 >= 0.0, "{m:?}");
+            assert!(m.icon_center_y + m.icon / 2.0 <= m.label_y, "{m:?}");
+            assert!(m.label_y + m.label_h < m.dot_y, "{m:?}");
+            assert!(m.dot_y + 4.0 <= TAB_ROW_HEIGHT, "{m:?}");
+        }
+        let full = RectF { x: 0.0, y: 0.0, w: 800.0, h: 260.0 };
+        assert_eq!(row(full, 4, 1.5).1, TAB_SIZE * 1.5 + TAB_GAP);
+        let (left, step) = row(RectF { w: 520.0, ..full }, 16, 1.5);
+        assert!(left >= SIDE && left + 16.0 * step <= 520.0 - SIDE + 0.01);
+    }
+
+    #[test]
+    fn tab_size_changes_the_drawn_icons_and_labels() {
+        let order: Vec<PanelId> = crate::config::PANELS.iter().filter_map(|n| PanelId::from_config_name(n)).collect();
+        let full = RectF { x: 0.0, y: 0.0, w: 800.0, h: TAB_ROW_HEIGHT };
+        let render = |scale: f32| {
+            let dev = crate::ui::painter::shot::device();
+            let mut hits = Vec::new();
+            let px = crate::ui::painter::shot::drawn(&dev, (800, TAB_ROW_HEIGHT as u32), 1.0, (0, 0), Rgba(0, 0, 0, 0), |p| {
+                draw_tabs(p, full, &order, order[0], None, &mut hits, scale);
+            });
+            (px, hits)
+        };
+        let (normal, hits_normal) = render(1.0);
+        let (large, hits_large) = render(1.5);
+        assert_ne!(normal, large, "a larger tab bar draws larger icons and labels");
+        assert_eq!(hits_normal.len(), order.len());
+        assert_eq!(hits_large.len(), order.len());
+        assert!(hits_large.iter().all(|h| h.rect.h >= TAB_ROW_HEIGHT - 4.0));
     }
 
     #[test]
@@ -198,7 +264,7 @@ mod tests {
         let full = RectF { x: 0.0, y: 0.0, w: 520.0, h: TAB_ROW_HEIGHT };
         let mut hits = Vec::new();
         crate::ui::painter::shot::take("tabs-520", 520, TAB_ROW_HEIGHT as u32, |p| {
-            draw_tabs(p, full, &order, order[0], None, &mut hits);
+            draw_tabs(p, full, &order, order[0], None, &mut hits, 1.0);
         });
         assert_eq!(hits.len(), order.len());
         assert!(hits.iter().all(|h| h.rect.h >= TAB_ROW_HEIGHT - 4.0));
@@ -214,7 +280,7 @@ mod tests {
             let dev = crate::ui::painter::shot::device();
             crate::ui::painter::shot::drawn(&dev, (520, TAB_ROW_HEIGHT as u32), 1.0, (0, 0), Rgba(0, 0, 0, 0), |p| {
                 let mut hits = Vec::new();
-                draw_tabs(p, full, &order, PanelId::Ai, label, &mut hits);
+                draw_tabs(p, full, &order, PanelId::Ai, label, &mut hits, 1.0);
             })
         };
         let default = render(None);
@@ -235,7 +301,7 @@ mod tests {
                 let full = RectF { x: 0.0, y: 0.0, w: width, h: TAB_ROW_HEIGHT };
                 crate::ui::painter::shot::take(&format!("tabs-{code}-{width}"), width as u32, TAB_ROW_HEIGHT as u32, |p| {
                     let mut hits = Vec::new();
-                    draw_tabs(p, full, &order, order[0], None, &mut hits);
+                    draw_tabs(p, full, &order, order[0], None, &mut hits, 1.0);
                 });
             }
         }
@@ -253,12 +319,12 @@ mod tests {
         // A floating island, and a hanging one with shoulders of 12.
         for (x, w) in [(0.0, 400.0), (12.0, 376.0)] {
             let full = RectF { x, y: 0.0, w, h: 200.0 };
-            let (left, step) = row(full, 5);
+            let (left, step) = row(full, 5, 1.0);
             for i in 0..5 {
                 let middle = |r: RectF| r.x + r.w / 2.0;
                 let tab = left + (i as f32 + 0.5) * step;
-                assert!((middle(tab_dot_rect(full, 5, i, None)) - tab).abs() < 0.01);
-                assert!((middle(tab_dot_rect(full, 5, i, Some(400.0))) - (400.0 - tab)).abs() < 0.01, "{x} {i}");
+                assert!((middle(tab_dot_rect(full, 5, i, None, 1.0)) - tab).abs() < 0.01);
+                assert!((middle(tab_dot_rect(full, 5, i, Some(400.0), 1.0)) - (400.0 - tab)).abs() < 0.01, "{x} {i}");
             }
         }
     }

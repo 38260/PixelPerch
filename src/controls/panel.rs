@@ -1904,7 +1904,7 @@ mod tests {
         let width = cfg.island.expanded_w - shoulders;
         crate::ui::painter::shot::take("controls-two-screens-default", width as u32, 260, |p| {
             let full = RectF { x: 0.0, y: 0.0, w: width, h: 260.0 };
-            let area = crate::ui::tabs::draw_tabs(p, full, &order, PanelId::Controls, None, &mut hits);
+            let area = crate::ui::tabs::draw_tabs(p, full, &order, PanelId::Controls, None, &mut hits, cfg.island.tab_scale());
             c.draw(p, area, &mut hits);
         });
         let has = |action: CtlAction| hits.iter().any(|hit| hit.action == Action::Ctl(action.clone()));
@@ -1948,7 +1948,7 @@ mod tests {
         let full = RectF { x: 0.0, y: 0.0, w: width, h: 250.0 };
         let mut hits = Vec::new();
         crate::ui::painter::shot::take("controls-two-screens-250", width as u32, 250, |p| {
-            let area = crate::ui::tabs::draw_tabs(p, full, &order, PanelId::Controls, None, &mut hits);
+            let area = crate::ui::tabs::draw_tabs(p, full, &order, PanelId::Controls, None, &mut hits, cfg.island.tab_scale());
             c.draw(p, area, &mut hits);
         });
         let sliders: Vec<RectF> = hits

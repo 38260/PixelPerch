@@ -808,16 +808,17 @@ pub mod shot {
     pub fn tab_as(name: &str, id: PanelId, f: impl FnOnce(&mut Painter, RectF, &mut Vec<HitRegion>)) {
         let order = crate::panels::panel_order(&crate::config::Config::default().panels);
         let island = crate::config::IslandCfg::default();
+        let tab_scale = island.tab_scale();
         let shoulders = 2.0 * crate::layout::shoulder_dip(&island, crate::layout::SizeClass::Expanded);
         let w = std::env::var("NP_WIDTH").ok().and_then(|w| w.parse().ok()).unwrap_or(island.expanded_w) - shoulders;
         clear(name, w as u32, 260, |p| {
             let mut hits = Vec::new();
             let full = RectF { x: 0.0, y: 0.0, w, h: 260.0 };
-            let area = crate::ui::tabs::draw_tabs(p, full, &order, id, None, &mut hits);
+            let area = crate::ui::tabs::draw_tabs(p, full, &order, id, None, &mut hits, tab_scale);
             // In the island this one is the compositor's.
             let open = order.iter().position(|&o| o == id).unwrap_or(0);
             let ink = p.theme.text;
-            p.round_rect(crate::ui::tabs::tab_dot_rect(full, order.len(), open, None), 1.0, ink);
+            p.round_rect(crate::ui::tabs::tab_dot_rect(full, order.len(), open, None, tab_scale), 1.0, ink);
             f(p, area, &mut hits);
         });
     }

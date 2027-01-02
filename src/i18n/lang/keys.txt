@@ -287,6 +287,7 @@ Icon and count
 Icon only
 Icon size
 Icon zoom
+Icons and labels at the top of the open island
 Icons by the clock
 Icons grow under the pointer
 Icons on a side dock
@@ -693,6 +694,7 @@ Sunset
 Support PixelPerch
 Synced lyrics
 System properties
+Tab bar size
 Tabs
 Task Manager
 Task Manager order

@@ -214,7 +214,9 @@ one, or follow the mouse.
 The open island's top row shows each tab's icon and a short name in the current
 language, so the functions are visible without opening them first. Long names
 shorten with an ellipsis in narrow windows, and the row keeps the selected
-marker, hover, wheel switching and drag-to-reorder behavior.
+marker, hover, wheel switching and drag-to-reorder behavior. **Tab bar size**
+in **Settings, Appearance** scales the icons and labels from 80% to 150%
+(default 100%).
 
 **Drives** in Widgets open in File Explorer with a click.
 

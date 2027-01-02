@@ -947,3 +947,5 @@ Notify once when less than 10% remains	剩余低于 10% 时提醒一次
 Codex pre-reset popup	Codex 重置前提醒
 Notify 15 minutes before the 5-hour window resets	5 小时窗口重置前 15 分钟提醒
 Today's resets {}	今日重置时段 {}
+Tab bar size	标签栏大小
+Icons and labels at the top of the open island	展开灵动岛顶部标签的图标和文字大小

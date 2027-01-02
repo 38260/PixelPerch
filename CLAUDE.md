@@ -67,7 +67,9 @@ To add a tab: a variant in `PanelId` (names, title, glyph), a line in
 `LATER_PANELS` and raise `PANELS_VERSION`, and it is added to their list once.
 The open tab row draws each icon above `PanelId::tab_title`, a short translated
 name that fits the 520 DIP island. Longer names ellipsize, and `TAB_ROW_HEIGHT`
-reserves room for the icon, label and compositor dot.
+reserves room for the icon, label and compositor dot. `[island] tab_size`
+(80 to 150, default 100) scales the icon, label, light and widest cell, while
+the row keeps its 56 DIP height so panel areas stay the same.
 Settings lists every tab by itself.
 
 What a tab keeps goes through `kept.rs`: a JSON file written whole or not at

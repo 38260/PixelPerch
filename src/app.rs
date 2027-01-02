@@ -1576,6 +1576,7 @@ impl App {
         let clock_on = self.cfg.current.music.clock;
         let date = self.cfg.current.island.clock_date;
         let clock_scale = self.cfg.current.island.clock_scale();
+        let tab_scale = self.cfg.current.island.tab_scale();
         let show_cover = self.cfg.current.music.show_cover;
         let ai_tab_label = self.cfg.current.ai.custom_tab_name();
         let panels = &mut self.panels;
@@ -1592,9 +1593,9 @@ impl App {
             match size {
                 SizeClass::Expanded => {
                     p.keep_shapes();
-                    let area = draw_tabs(p, full, &order, order[active], ai_tab_label, &mut hits);
+                    let area = draw_tabs(p, full, &order, order[active], ai_tab_label, &mut hits, tab_scale);
                     if matches!(update::status(), Status::Ready(_)) {
-                        draw_update(p, full, order.len(), &mut hits);
+                        draw_update(p, full, order.len(), &mut hits, tab_scale);
                     }
                     panels[active].draw(p, area, &mut hits);
                     shapes = p.take_shapes();
@@ -1689,7 +1690,7 @@ impl App {
         let cursor = cursor.map(|c| crate::ui::ime::in_window(c, self.monitor.scale, (island.left, island.top)));
         self.text_cursor.drawn(self.hwnd(), cursor);
         let slide = std::mem::take(&mut self.slide_tab_dot);
-        let dot = (size == SizeClass::Expanded).then(|| tab_dot_rect(full, order.len(), active, crate::i18n::rtl().then_some(cw)));
+        let dot = (size == SizeClass::Expanded).then(|| tab_dot_rect(full, order.len(), active, crate::i18n::rtl().then_some(cw), tab_scale));
         self.sync_tab_dot(dot, theme.text, slide);
         self.hover.set_shapes(shapes);
         // What is under a pointer that stands still may have changed.

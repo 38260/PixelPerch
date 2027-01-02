@@ -244,17 +244,27 @@ pub struct IslandCfg {
     pub reserve: bool,
     /// Size of the closed idle clock, in percent (`100..=150`) (#62).
     pub clock_size: f32,
+    /// Size of the open tab bar's icons and labels, in percent (`80..=150`).
+    pub tab_size: f32,
 }
 
 /// Bounds for `[island] clock_size` (percent).
 pub const CLOCK_SIZE_MIN: f32 = 100.0;
 pub const CLOCK_SIZE_MAX: f32 = 150.0;
+/// Bounds for `[island] tab_size` (percent).
+pub const TAB_SIZE_MIN: f32 = 80.0;
+pub const TAB_SIZE_MAX: f32 = 150.0;
 pub const TOP_OFFSET_DEFAULT: f32 = 8.0;
 
 impl IslandCfg {
     /// Scale factor for the closed idle clock pill (`1.0..=1.5`).
     pub fn clock_scale(&self) -> f32 {
         self.clock_size.clamp(CLOCK_SIZE_MIN, CLOCK_SIZE_MAX) / 100.0
+    }
+
+    /// Scale factor for the open tab bar's icons and labels (`0.8..=1.5`).
+    pub fn tab_scale(&self) -> f32 {
+        self.tab_size.clamp(TAB_SIZE_MIN, TAB_SIZE_MAX) / 100.0
     }
 }
 
@@ -293,6 +303,7 @@ impl Default for IslandCfg {
             music_title: false,
             reserve: false,
             clock_size: CLOCK_SIZE_MIN,
+            tab_size: 100.0,
         }
     }
 }
@@ -1798,6 +1809,16 @@ dodge = \"off\"").unwrap().island.dodge, Dodge::Off);
         assert_eq!(parse("[island]\nclock_size = 135").unwrap().island.clock_scale(), 1.35);
         assert_eq!(parse("[island]\nclock_size = 50").unwrap().island.clock_scale(), 1.0);
         assert_eq!(parse("[island]\nclock_size = 250").unwrap().island.clock_scale(), 1.5);
+    }
+
+    #[test]
+    fn tab_size_defaults_to_100_and_clamps_to_80_150() {
+        let def = parse("").unwrap().island;
+        assert_eq!(def.tab_size, 100.0);
+        assert_eq!(def.tab_scale(), 1.0);
+        assert_eq!(parse("[island]\ntab_size = 125").unwrap().island.tab_scale(), 1.25);
+        assert_eq!(parse("[island]\ntab_size = 50").unwrap().island.tab_scale(), 0.8);
+        assert_eq!(parse("[island]\ntab_size = 250").unwrap().island.tab_scale(), 1.5);
     }
 
     #[test]
