@@ -1946,8 +1946,8 @@ impl App {
     }
 
     /// Keeps the island open for a moment after a setting changed in Settings,
-    /// opening it when the change is about the open island or the closed one
-    /// would otherwise be unseen. Continued changes extend the hold.
+    /// opening it when the change is about the open island. Continued changes
+    /// extend the hold.
     fn preview_island_from_settings(&mut self, expand: bool) {
         if !allows_island_action(self.paused, self.presence) {
             return;
@@ -2324,8 +2324,7 @@ impl App {
                 let (closed_changed, open_changed) = island_look_changes(&before, &self.cfg.current);
                 self.apply_config();
                 if crate::settings::window::is_open() && (closed_changed || open_changed) {
-                    let hidden = unseen(self.rest_size(), self.is_live(), self.cfg.current.island.idle);
-                    self.preview_island_from_settings(open_changed || hidden);
+                    self.preview_island_from_settings(open_changed);
                 }
                 self.apply_autostart();
                 self.look_at_wallpaper(false);

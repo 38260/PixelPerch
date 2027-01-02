@@ -24,7 +24,7 @@ tree started clean.
 
 ## 设置调整时灵动岛弹出预览（2027-01-02）
 
-- [x] 设置窗口打开时，调整灵动岛外观相关设置会弹出并保持展开灵动岛 4 秒，持续调整会续期；仅影响关闭态的改动保持关闭岛实时更新，关闭岛原本不可见时也会弹出。新增 `settings::window::is_open`、`island_look_changes` 与 `preview_island_from_settings`。
+- [x] 设置窗口打开时，调整灵动岛展开态外观相关设置会弹出并保持展开灵动岛 4 秒，持续调整会续期；仅影响关闭态的改动保持关闭岛实时更新，不强制弹出。新增 `settings::window::is_open`、`island_look_changes` 与 `preview_island_from_settings`。
   - 新增 `island_settings_preview_only_follows_island_look_changes`（区分关闭态/展开态/非灵动岛设置）；`app` 50 通过/2 忽略、`settings` 98 通过/11 忽略；提交 `e0bfda5`。
   - 整体回归：顶层模块分段全量 0 失败，Store 版 `cargo check --offline --locked --features store` 通过。
 
