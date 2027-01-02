@@ -20,7 +20,7 @@ tree started clean.
 
 - [x] 版本 `1.5.3` → `1.5.4`，提交 `cca434e chore: release 1.5.4`，标签 `v1.5.4`，GitHub Release：`https://github.com/38260/PixelPerch/releases/tag/v1.5.4`，资产 `PixelPerch-Setup.exe`、`PixelPerch-portable-x64.zip`。
 - [x] 本机安装版更新到 1.5.4 便携版 Personal exe（PID 39840，SHA256 `31794DF9...E3D80B`），配置与 39 个 data 文件未变化（仅 `screentime.json` 正常更新）。
-- [ ] 待补：本机缺少 `D:\DoEverything\PixelPerch-Keys\update-key.txt` 与 ARM64 Rust 目标/链接器，本次未生成 `update.json`、`update-arm64.json` 与 ARM64 资产（与 v1.5.3 相同）；补齐私钥与 ARM64 工具链后需补发完整六件套。
+- [x] 二次开发仓库采用简化发布：只发布 x64 的 `PixelPerch-Setup.exe` 与 `PixelPerch-portable-x64.zip`，不需要上游的更新私钥签名、`update.json`、ARM64 资产、Store 包或 wiki 同步。
 
 ## 通知包身份启动自修复（2027-01-02）
 

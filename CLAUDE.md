@@ -393,6 +393,11 @@ is installed only on a click.
 
 ## Making a release
 
+> This fork (`38260/PixelPerch`) is secondary development: a release only
+> needs `PixelPerch-Setup.exe` and `PixelPerch-portable-x64.zip` (x64). The
+> upstream six-file rule, update-key signing, ARM64 assets, Store package and
+> wiki are not required here.
+
 1. Everything committed, tests green, on the branch that is pushed.
 2. The update key is in `..\PixelPerch-Keys\update-key.txt`, next to the
    repository, never inside it. **Never print, commit or upload it.** If it is
