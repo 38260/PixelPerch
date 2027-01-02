@@ -7,10 +7,15 @@ What changed in each version of PixelPerch, newest first: the notes of each rele
 **This update adds a reset notice for the Codex five-hour window and explains why reading the Codex quota failed.**
 
 ## New
-- **Codex reset popup**: with **Codex reset popup** on (the default in Settings, AI), the island pops up once when the five-hour Codex window resets. The notice waits while the island is open and appears once per window, even if a refresh or a failed reading happens at the same moment.
+- **Codex reset popup**: when the five-hour Codex window resets, the island pops up once with a notice that the five-hour limit has reset.
+- **On by default**: **Codex reset popup** is on by default in **Settings, AI**; turn it off there to keep the tab and the quota ring without the notice.
+- **Waits its turn**: the notice waits while the island is open and appears afterwards; each five-hour window is announced only once, even if the quota is refreshed or a reading fails at the same moment.
+- **Settings switch**: the option sits right under **Show Codex quota** in **Settings, AI**.
+- **Translations**: the notice and the new error reasons are translated in all 14 languages PixelPerch speaks.
 
 ## Fixes
-- The Codex tab now shows the specific reason below "Can't read the Codex quota from Magpie": a missing or invalid gateway.json, Magpie not running, a timeout, an HTTP status, an invalid response, or no Codex account or five-hour window.
+- The Codex tab now shows the specific reason below "Can't read the Codex quota from Magpie".
+- **Clearer reasons**: it tells apart a missing Magpie gateway.json, an invalid gateway address, Magpie not running, a timeout, an HTTP status, an invalid response, no Codex account and no five-hour quota window.
 
 # 1.5.2 (2026-12-31)
 
