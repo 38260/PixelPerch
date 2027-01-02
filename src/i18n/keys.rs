@@ -177,13 +177,31 @@ fn language_files_are_well_formed() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// Un-ignore when the translations are done: every key has a translation
-/// in every language file.
+/// English is the key itself, and Chinese is the only other language kept up
+/// to date while the rest are paused (see `docs/TODO.md`). Missing keys in the
+/// paused languages fall back to English.
 #[test]
+fn every_key_is_translated_in_chinese() {
+    let listed = listed_keys();
+    let mut report = Vec::new();
+    for lang in [Lang::ZhCn, Lang::ZhTw] {
+        let table = super::parse(lang.file());
+        let missing: Vec<&&str> = listed.iter().filter(|k| !table.contains_key(**k)).collect();
+        if !missing.is_empty() {
+            report.push(format!("{}: {} of {} missing, e.g. {:?}", lang.code(), missing.len(), listed.len(), &missing[..missing.len().min(5)]));
+        }
+    }
+    assert!(report.is_empty(), "{}", report.join("\n"));
+}
+
+/// Paused languages (see `docs/TODO.md`). Un-ignore when translations resume:
+/// every key then has a translation in every language file.
+#[test]
+#[ignore = "paused languages: see docs/TODO.md"]
 fn every_key_is_translated_in_every_language() {
     let listed = listed_keys();
     let mut report = Vec::new();
-    for lang in Lang::ALL.into_iter().filter(|l| *l != Lang::En) {
+    for lang in Lang::ALL.into_iter().filter(|l| !matches!(l, Lang::En | Lang::ZhCn | Lang::ZhTw)) {
         let table = super::parse(lang.file());
         let missing: Vec<&&str> = listed.iter().filter(|k| !table.contains_key(**k)).collect();
         if !missing.is_empty() {

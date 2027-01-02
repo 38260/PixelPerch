@@ -108,11 +108,15 @@ from a test is not the app's: measure the installed one after real use.
 made with the old device is dead, so the app starts again by itself once there
 is one that works (#189).
 
-**Languages** (`i18n/`). English and 13 others. The English text is the key, and
-every word a user sees goes through `tr("...")` or `k!("...")` with a literal.
+**Languages** (`i18n/`). English and 13 others ship, but since the owner's
+decision on 2027-01-02 only English and Chinese (`zh-CN`, `zh-TW`) are kept up
+to date: add a new string to the Chinese files only, and the other 11 languages
+stay paused (listed in `docs/TODO.md`) with missing keys falling back to the
+English key. The English text is the key, and every word a user sees goes
+through `tr("...")` or `k!("...")` with a literal.
 `i18n/lang/<code>.txt` has one line per key, a tab between key and translation;
 `build.rs` packs the files with Windows' own compression. After changing a
-string, add it to every language file, then run
+string, add it to the Chinese files, then run
 `NP_WRITE_KEYS=1 cargo test keys_txt`, which writes `keys.txt` again. Hebrew runs
 right to left, and the whole layout is mirrored: draw and place hits as for
 English. `Painter::mirror` flips the drawing (text, icons and pictures stay the
@@ -453,6 +457,10 @@ it.
 
 ## Decisions already made
 
+- **Translations are paused outside Chinese and English** (owner, 2027-01-02):
+  new text is added to English and Chinese (`zh-CN`, `zh-TW`) only. The other
+  11 languages keep their existing translations, fall back to English for new
+  keys, and are listed for later catch-up in `docs/TODO.md`.
 - **Light above all.** No background polling beyond the cursor check of the
   closed island and, while screen time is on, one look every five seconds at
   which window is in front, with one in six also at what runs; no web view, few
