@@ -283,6 +283,25 @@ mod tests {
     }
 
     #[test]
+    fn todays_reset_points_follow_a_changed_reading_and_a_new_day() {
+        use chrono::TimeZone;
+        let day = Local::now().date_naive();
+        let local = |offset_days: i64, hour: u32, minute: u32| {
+            Local
+                .from_local_datetime(&((day + chrono::Duration::days(offset_days)).and_hms_opt(hour, minute, 0).unwrap()))
+                .unwrap()
+        };
+        let now = local(0, 20, 0).with_timezone(&Utc);
+        let old_reset = local(0, 19, 5).with_timezone(&Utc);
+        let new_reset = local(0, 20, 30).with_timezone(&Utc);
+        assert_eq!(today_reset_points(old_reset, now), ["04:05", "09:05", "14:05", "19:05"]);
+        assert_eq!(today_reset_points(new_reset, now), ["00:30", "05:30", "10:30", "15:30", "20:30"]);
+
+        let next_day = local(1, 20, 0).with_timezone(&Utc);
+        assert_eq!(today_reset_points(new_reset, next_day), ["01:30", "06:30", "11:30", "16:30", "21:30"]);
+    }
+
+    #[test]
     fn quota_details_and_progress_bar_fit_the_minimum_expanded_height() {
         let area = RectF { x: 0.0, y: 0.0, w: 560.0, h: 122.0 };
         let layout = ready_layout(area);

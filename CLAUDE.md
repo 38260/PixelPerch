@@ -511,9 +511,10 @@ it.
   remaining percentage the tab lists today's reset moments ("Today's resets
   01:55 · 06:55 · 11:55 · 16:55 · 21:55"), stepping the window's `resets_at`
   back and forward every five hours and keeping only the local-date times,
-  oldest first (`today_reset_points` in `magpie/panel.rs`). PixelPerch does
-  not call Magpie's page-only `/api/warm-now`; warm-up remains a separate
-  feature.
+  oldest first (`today_reset_points` in `magpie/panel.rs`). It is worked out
+  on every draw, so a new reading's `resets_at` and a new local day update it
+  as well. PixelPerch does not call Magpie's page-only `/api/warm-now`;
+  warm-up remains a separate feature.
 - **No Task Manager or File Explorer of our own** (owner, 2026-12-22). The
   island's Task Manager tab stays as it is; no full window replacing Windows'
   one, and no file manager replacing Explorer. Decline such pull requests.

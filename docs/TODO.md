@@ -23,6 +23,8 @@ tree started clean.
 
 - [x] Codex 页显示“今日重置时段”具体时间点：以当前 `resets_at` 为锚点按 5 小时向前后推算，只保留本地当天的时间点并按时间排序（如 `01:55 · 06:55 · 11:55 · 16:55 · 21:55`），显示在“剩余 xx%”同一行右侧；进入 Codex 页时保留上一次读数立即显示并强制请求最新数据，返回后更新；无缓存首次进入仍显示加载文案，错误状态保留原因直到新结果。
   - 新增 `opening_the_tab_keeps_the_old_reading_and_fetches_a_fresh_one`（缓存未过期也刷新、旧值保留、世代更新、关闭不请求、首次加载与错误保留）与 `todays_reset_points_follow_the_five_hour_cycle_and_stay_on_today`；补齐 14 种语言与 `keys.txt`（此后新文案按“多语言后续开发”仅做中英文）；202 与 122 高度离屏截图确认 5 个时间点完整显示不重叠；`magpie` 45 通过/1 忽略、`i18n` 14 通过。
+- [x] 验收补强：其他更新时刻也要刷新“今日重置时段”——新读数改变 `resets_at` 或跨入新的一天时重新计算，`AppEvent::CodexQuota` 接受后触发重绘，展开的 Codex 页每秒重绘也会跨天更新；新增 `todays_reset_points_follow_a_changed_reading_and_a_new_day`。多语言离屏实测 14 种语言在内容宽 536/496、高 202/122 下 5 个时间点全部完整显示不重叠（最紧为土耳其语 280.6/293.0 DIP）。
+  - 验收结果：`magpie` 46 通过/1 忽略、`i18n` 14 通过/1 忽略、`app` 49 通过/2 忽略、`taskbar` 388 通过/42 忽略、`settings` 98 通过/11 忽略；其余顶层模块分段均 0 失败；Store 版 `cargo check --offline --locked --features store` 通过。单进程顺序全量测试会在既有图形设备用例处复现基线访问冲突（并行运行 `app`、`taskbar` 通过），与本次提交无关。
 
 ## 多屏亮度卡片重新布置（2027-01-02）
 
