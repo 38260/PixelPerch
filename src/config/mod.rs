@@ -552,14 +552,17 @@ pub struct AiApp {
 #[serde(default, deny_unknown_fields)]
 pub struct MagpieCfg {
     pub enabled: bool,
-    /// Popup when the 5-hour Codex window resets. On by default once the
-    /// integration is enabled.
+    /// Popup when the 5-hour Codex window resets.
     pub reset_popup: bool,
+    /// Popup once when less than 10% of the 5-hour window remains.
+    pub low_popup: bool,
+    /// Popup 15 minutes before the 5-hour window resets.
+    pub pre_reset_popup: bool,
 }
 
 impl Default for MagpieCfg {
     fn default() -> Self {
-        Self { enabled: false, reset_popup: true }
+        Self { enabled: false, reset_popup: true, low_popup: true, pre_reset_popup: true }
     }
 }
 
@@ -1836,11 +1839,16 @@ dodge = \"off\"").unwrap().island.dodge, Dodge::Off);
     fn magpie_quota_reading_defaults_off_and_parses_opt_in() {
         assert!(!parse("").unwrap().magpie.enabled);
         assert!(parse("").unwrap().magpie.reset_popup);
+        assert!(parse("").unwrap().magpie.low_popup);
+        assert!(parse("").unwrap().magpie.pre_reset_popup);
         assert!(!parse("[magpie]\n").unwrap().magpie.enabled);
         assert!(parse("[magpie]\nenabled = true\n").unwrap().magpie.reset_popup);
         assert!(parse("[magpie]\nenabled = true\n").unwrap().magpie.enabled);
-        assert!(!parse("[magpie]\nenabled = true\nreset_popup = false\n").unwrap().magpie.reset_popup);
-        assert!(parse("[magpie]\nreset_popup = true\n").unwrap().magpie.reset_popup);
+        let off = parse("[magpie]\nenabled = true\nreset_popup = false\nlow_popup = false\npre_reset_popup = false\n").unwrap();
+        assert!(!off.magpie.reset_popup);
+        assert!(!off.magpie.low_popup);
+        assert!(!off.magpie.pre_reset_popup);
+        assert!(parse("[magpie]\nreset_popup = true\nlow_popup = true\npre_reset_popup = true\n").unwrap().magpie.low_popup);
     }
 
     #[test]

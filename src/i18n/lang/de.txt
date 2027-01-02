@@ -938,3 +938,11 @@ Magpie didn't answer in time	Magpie hat nicht rechtzeitig geantwortet
 Magpie answered with HTTP {}	Magpie antwortete mit HTTP {}
 Magpie's answer wasn't valid	Magpies Antwort war ungültig
 No Codex account was found in Magpie	In Magpie wurde kein Codex-Konto gefunden
+Codex quota is low	Codex-Kontingent ist knapp
+{}% left; resets at {}	Noch {}%; Zurücksetzen um {}
+Codex resets in 15 minutes	Codex wird in 15 Minuten zurückgesetzt
+The 5-hour limit resets at {}	Das 5-Stunden-Limit wird um {} zurückgesetzt
+Codex low quota popup	Hinweis bei niedrigem Codex-Kontingent
+Notify once when less than 10% remains	Einmal benachrichtigen, wenn weniger als 10% übrig sind
+Codex pre-reset popup	Codex-Hinweis vor dem Zurücksetzen
+Notify 15 minutes before the 5-hour window resets	15 Minuten vor dem Zurücksetzen des 5-Stunden-Fensters benachrichtigen

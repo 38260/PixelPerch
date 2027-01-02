@@ -938,3 +938,11 @@ Magpie didn't answer in time	Magpie 没有及时响应
 Magpie answered with HTTP {}	Magpie 返回了 HTTP {}
 Magpie's answer wasn't valid	Magpie 的响应内容无效
 No Codex account was found in Magpie	Magpie 里没有找到 Codex 账号
+Codex quota is low	Codex 额度偏低
+{}% left; resets at {}	仅剩 {}%，{} 重置
+Codex resets in 15 minutes	Codex 将在 15 分钟后重置
+The 5-hour limit resets at {}	5 小时限额将在 {} 重置
+Codex low quota popup	Codex 低额度提醒
+Notify once when less than 10% remains	剩余低于 10% 时提醒一次
+Codex pre-reset popup	Codex 重置前提醒
+Notify 15 minutes before the 5-hour window resets	5 小时窗口重置前 15 分钟提醒

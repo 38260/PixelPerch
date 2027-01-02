@@ -938,3 +938,11 @@ Magpie didn't answer in time	Magpie không phản hồi kịp thời
 Magpie answered with HTTP {}	Magpie trả lời với HTTP {}
 Magpie's answer wasn't valid	Câu trả lời của Magpie không hợp lệ
 No Codex account was found in Magpie	Không tìm thấy tài khoản Codex nào trong Magpie
+Codex quota is low	Hạn mức Codex sắp hết
+{}% left; resets at {}	Còn {}%; đặt lại lúc {}
+Codex resets in 15 minutes	Codex sẽ đặt lại sau 15 phút
+The 5-hour limit resets at {}	Giới hạn 5 giờ sẽ đặt lại lúc {}
+Codex low quota popup	Thông báo hạn mức Codex thấp
+Notify once when less than 10% remains	Thông báo một lần khi còn dưới 10%
+Codex pre-reset popup	Thông báo trước khi đặt lại Codex
+Notify 15 minutes before the 5-hour window resets	Thông báo trước 15 phút khi cửa sổ 5 giờ được đặt lại

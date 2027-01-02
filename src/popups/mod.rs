@@ -30,6 +30,10 @@ pub enum PopupKind {
     Timer { minutes: u32 },
     /// The Codex 5-hour quota window has reset.
     CodexReset,
+    /// Less than 10% remains in the Codex 5-hour window.
+    CodexLow { remaining: u8, reset: String },
+    /// Fifteen minutes before the Codex 5-hour window resets.
+    CodexBeforeReset { reset: String },
     /// A reminder from the Calendar tab.
     Reminder { what: String, when: String },
     /// `aumid`: the app it came from, opened by a click (empty: unknown).
@@ -91,7 +95,7 @@ impl PopupKind {
         match self {
             PopupKind::Error(_) => ERROR_MS,
             PopupKind::Timer { .. } => TIMER_MS,
-            PopupKind::Reminder { .. } | PopupKind::Rate | PopupKind::CodexReset => REMINDER_MS,
+            PopupKind::Reminder { .. } | PopupKind::Rate | PopupKind::CodexReset | PopupKind::CodexLow { .. } | PopupKind::CodexBeforeReset { .. } => REMINDER_MS,
             PopupKind::Notification { .. } => notification,
             PopupKind::Bluetooth { .. } | PopupKind::BluetoothGone { .. } | PopupKind::Wifi { .. } | PopupKind::Note { .. } => LONG_MS,
             _ => configured,
@@ -106,7 +110,7 @@ impl PopupKind {
                 let rows = b.levels.len().clamp(1, MAX_BRIGHTNESS_ROWS) as u8;
                 if rows == 1 { SizeClass::Level } else { SizeClass::Levels(rows) }
             }
-            PopupKind::Bluetooth { .. } | PopupKind::BluetoothGone { .. } | PopupKind::Wifi { .. } | PopupKind::Error(_) | PopupKind::Timer { .. } | PopupKind::CodexReset | PopupKind::Reminder { .. } | PopupKind::Notification { .. } | PopupKind::Rate | PopupKind::Note { .. } => {
+            PopupKind::Bluetooth { .. } | PopupKind::BluetoothGone { .. } | PopupKind::Wifi { .. } | PopupKind::Error(_) | PopupKind::Timer { .. } | PopupKind::CodexReset | PopupKind::CodexLow { .. } | PopupKind::CodexBeforeReset { .. } | PopupKind::Reminder { .. } | PopupKind::Notification { .. } | PopupKind::Rate | PopupKind::Note { .. } => {
                 SizeClass::Popup
             },
         }
@@ -119,7 +123,14 @@ impl PopupKind {
 
     /// Waits until it can be seen, when the island is hidden or open.
     pub fn can_wait(&self) -> bool {
-        matches!(self, PopupKind::Reminder { .. } | PopupKind::Rate | PopupKind::CodexReset)
+        matches!(
+            self,
+            PopupKind::Reminder { .. }
+                | PopupKind::Rate
+                | PopupKind::CodexReset
+                | PopupKind::CodexLow { .. }
+                | PopupKind::CodexBeforeReset { .. }
+        )
     }
 
     /// `other` takes its place; two reminders both show.
@@ -283,6 +294,12 @@ pub fn popup_content(k: &PopupKind) -> PopupContent {
         PopupKind::Error(msg) => ('\u{E783}', tr("Settings error").into(), msg.clone(), None),
         PopupKind::Timer { minutes } => ('\u{E916}', tr("Time's up").into(), trf("Your {} minute timer", &[minutes]), None),
         PopupKind::CodexReset => ('\u{E756}', tr("Codex quota reset").into(), tr("The 5-hour limit has reset").into(), None),
+        PopupKind::CodexLow { remaining, reset } => {
+            ('\u{E756}', tr("Codex quota is low").into(), trf("{}% left; resets at {}", &[remaining, reset]), None)
+        }
+        PopupKind::CodexBeforeReset { reset } => {
+            ('\u{E756}', tr("Codex resets in 15 minutes").into(), trf("The 5-hour limit resets at {}", &[reset]), None)
+        }
         PopupKind::Reminder { what, when } => ('\u{E787}', what.clone(), when.clone(), None),
         PopupKind::Notification { app, title, body, .. } => {
             let (head, line) = notification_lines(app, title, body);
@@ -592,6 +609,32 @@ mod tests {
         assert_eq!(q.current(REMINDER_MS - 1), Some(&PopupKind::CodexReset));
         assert_eq!(q.current(REMINDER_MS + 1), None);
         assert!(!q.remove_notifications(REMINDER_MS + 2));
+    }
+
+    #[test]
+    fn the_codex_low_and_pre_reset_popups_show_their_times_and_waits_their_turn() {
+        let low = PopupKind::CodexLow { remaining: 8, reset: "17:01".into() };
+        let before = PopupKind::CodexBeforeReset { reset: "17:01".into() };
+        for k in [&low, &before] {
+            assert_eq!(k.size(), SizeClass::Popup);
+            assert!(k.can_wait());
+            assert!(!k.doubles_windows());
+        }
+        let low_c = popup_content(&low);
+        assert_eq!(
+            (low_c.glyph, low_c.title.as_str(), low_c.detail.as_str()),
+            ('\u{E756}', "Codex quota is low", "8% left; resets at 17:01")
+        );
+        let before_c = popup_content(&before);
+        assert_eq!(
+            (before_c.glyph, before_c.title.as_str(), before_c.detail.as_str()),
+            ('\u{E756}', "Codex resets in 15 minutes", "The 5-hour limit resets at 17:01")
+        );
+        let mut q = PopupQueue::default();
+        q.push(PopupKind::Caps(true), 0, 1000, 5000);
+        q.push(low.clone(), 100, 1000, 5000);
+        q.push(before.clone(), 100, 1000, 5000);
+        assert_eq!(q.clear(), [low, before]);
     }
 
     #[test]

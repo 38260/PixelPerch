@@ -938,3 +938,11 @@ Magpie didn't answer in time	Magpie が時間内に応答しませんでした
 Magpie answered with HTTP {}	Magpie が HTTP {} で応答しました
 Magpie's answer wasn't valid	Magpie の応答が無効でした
 No Codex account was found in Magpie	Magpie に Codex アカウントが見つかりません
+Codex quota is low	Codex のクォータが少なくなっています
+{}% left; resets at {}	残り {}%、{} にリセット
+Codex resets in 15 minutes	Codex は 15 分後にリセットされます
+The 5-hour limit resets at {}	5 時間の上限は {} にリセットされます
+Codex low quota popup	Codex 残量低下の通知
+Notify once when less than 10% remains	残りが 10% 未満になったら 1 回通知
+Codex pre-reset popup	Codex リセット前の通知
+Notify 15 minutes before the 5-hour window resets	5 時間の枠がリセットされる 15 分前に通知

@@ -764,6 +764,16 @@ pub fn pages() -> Vec<Page> {
                     k!("Codex reset popup"),
                     k!("Notify when the 5-hour window resets"),
                     toggle("magpie", "reset_popup", |c| c.magpie.reset_popup),
+                ),
+                row(
+                    k!("Codex low quota popup"),
+                    k!("Notify once when less than 10% remains"),
+                    toggle("magpie", "low_popup", |c| c.magpie.low_popup),
+                ),
+                row(
+                    k!("Codex pre-reset popup"),
+                    k!("Notify 15 minutes before the 5-hour window resets"),
+                    toggle("magpie", "pre_reset_popup", |c| c.magpie.pre_reset_popup),
                 ).apart(),
             ],
         },

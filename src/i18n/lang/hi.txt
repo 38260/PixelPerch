@@ -938,3 +938,11 @@ Magpie didn't answer in time	Magpie ने समय पर जवाब नह�
 Magpie answered with HTTP {}	Magpie ने HTTP {} के साथ जवाब दिया
 Magpie's answer wasn't valid	Magpie का जवाब मान्य नहीं था
 No Codex account was found in Magpie	Magpie में कोई Codex खाता नहीं मिला
+Codex quota is low	Codex कोटा कम है
+{}% left; resets at {}	{}% बाकी; {} पर रीसेट
+Codex resets in 15 minutes	Codex 15 मिनट में रीसेट होगा
+The 5-hour limit resets at {}	5 घंटे की सीमा {} पर रीसेट होगी
+Codex low quota popup	Codex कम कोटा सूचना
+Notify once when less than 10% remains	10% से कम बचने पर एक बार सूचित करें
+Codex pre-reset popup	Codex रीसेट से पहले सूचना
+Notify 15 minutes before the 5-hour window resets	5 घंटे की विंडो रीसेट होने से 15 मिनट पहले सूचित करें

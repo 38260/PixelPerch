@@ -956,7 +956,7 @@ impl App {
         crate::magpie::monitor::configure(
             app.cfg.current.magpie.enabled,
             app.cfg.current.components.collapsed == CollapsedComponent::CodexQuota,
-            app.cfg.current.magpie.reset_popup,
+            &app.cfg.current.magpie,
             &app.tx,
         );
         app.update_foreground_watch();
@@ -1231,6 +1231,23 @@ impl App {
 
     fn now_ms() -> u64 {
         unsafe { GetTickCount64() }
+    }
+
+    /// Shows every Codex quota notice the monitor has queued.
+    fn take_codex_alerts(&mut self) {
+        while let Some(alert) = crate::magpie::monitor::take_alert() {
+            let popup = match alert {
+                crate::magpie::monitor::Alert::Reset => PopupKind::CodexReset,
+                crate::magpie::monitor::Alert::Low { remaining, resets_at } => PopupKind::CodexLow {
+                    remaining,
+                    reset: crate::magpie::monitor::time_of(resets_at),
+                },
+                crate::magpie::monitor::Alert::BeforeReset { resets_at } => PopupKind::CodexBeforeReset {
+                    reset: crate::magpie::monitor::time_of(resets_at),
+                },
+            };
+            self.push_popup(popup);
+        }
     }
 
     /// Queues a popup and shows it unless the island is open, hidden or paused.
@@ -2207,9 +2224,7 @@ impl App {
                 if crate::magpie::monitor::accept(generation, result) {
                     self.redraw();
                 }
-                if crate::magpie::monitor::take_alert() {
-                    self.push_popup(PopupKind::CodexReset);
-                }
+                self.take_codex_alerts();
             }
             AppEvent::Update(s) => self.on_update(s),
             AppEvent::Identity(ref how) => {
@@ -2384,7 +2399,7 @@ impl App {
         crate::magpie::monitor::configure(
             cfg.magpie.enabled,
             cfg.components.collapsed == config::CollapsedComponent::CodexQuota,
-            cfg.magpie.reset_popup,
+            &cfg.magpie,
             &self.tx,
         );
         taskbar::sync(cfg, &self.dev, &self.tx);
@@ -3378,9 +3393,7 @@ impl App {
                     redraw = true;
                 }
                 redraw |= crate::magpie::monitor::tick(&self.tx);
-                if crate::magpie::monitor::take_alert() {
-                    self.push_popup(PopupKind::CodexReset);
-                }
+                self.take_codex_alerts();
                 if redraw {
                     self.redraw();
                 }

@@ -483,18 +483,22 @@ it.
   monitor is shared by the tab, the optional collapsed component and the reset
   popup. A successful reading is reused for five hours, capped at its reset
   time, across tab switches and restarts; the timer refreshes it at expiry and
-  manual refresh still runs immediately. With `[magpie] reset_popup` on (the
-  default), reaching the reported reset time queues one `PopupKind::CodexReset`
-  (12 s, waits while the island is open) for that window, marked by its
-  `resets_at` so it is never repeated; the alert does not depend on the state
-  staying `Ready`, and the notice is taken from `monitor::take_alert` on the
-  UI thread. The small cache lives in `data/codex-quota-cache.json`, is removed
+  manual refresh still runs immediately. Three notices have their own
+  switches, all on by default: `[magpie] reset_popup` reaches the reported
+  reset time and queues one `PopupKind::CodexReset`, `low_popup` queues one
+  `PopupKind::CodexLow` when a reading shows less than 10% left, and
+  `pre_reset_popup` queues one `PopupKind::CodexBeforeReset` in the last 15
+  minutes before the reset. Each is marked by the window's `resets_at` so it
+  is said once per window, does not depend on the state staying `Ready`
+  during a refresh, and is taken from `monitor::take_alert` on the UI thread.
+  The small cache lives in `data/codex-quota-cache.json`, is removed
   on failure, expiry, reset or when the integration is disabled, and never
   stores the account email or credentials. Requests happen only while the tab,
-  component or reset popup is active, with bounded retry backoff after
-  failures; the reset popup alone arms one timer at the next reset instead of
-  polling each second. PixelPerch does not call Magpie's page-only
-  `/api/warm-now`; warm-up remains a separate feature.
+  component or any Codex notice is active, with bounded retry backoff after
+  failures; notices alone arm one timer at the next event (the pre-reset
+  minute, reset, or refresh) instead of polling each second. PixelPerch does
+  not call Magpie's page-only `/api/warm-now`; warm-up remains a separate
+  feature.
 - **No Task Manager or File Explorer of our own** (owner, 2026-12-22). The
   island's Task Manager tab stays as it is; no full window replacing Windows'
   one, and no file manager replacing Explorer. Decline such pull requests.

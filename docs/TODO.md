@@ -14,6 +14,11 @@ tree started clean.
 - `[~]` in progress
 - `[x]` done
 
+## Codex 低额度与重置前提醒（2027-01-02）
+
+- [x] 在重置提醒外新增两种 Codex 提醒并各有独立开关（默认开启）：剩余低于 10% 弹一次（`CodexLow`，整数向下取整显示），重置前 15 分钟弹一次（`CodexBeforeReset`）；每个 `resets_at` 各自只提醒一次，刷新进入 Loading 或读取失败不丢不重复；仅开提醒时定时器在重置前 15 分钟与重置点唤醒。Settings, AI 增加两个开关，补齐 14 种语言与 `keys.txt`；文档同步更新。
+  - `magpie` 44 通过/1 忽略，`popups` 43/5，`config` 63/1，`i18n` 14，`app` 49/2，`settings` 98/11；按模块分段全量 0 失败，Store 版 `cargo check --locked --offline` 通过。另补长 1.5.3 更新说明以通过 What's new 滚动测试并同步 GitHub Release 文字。
+
 ## Codex 5 小时重置弹窗（2027-01-01）
 
 - [x] `[magpie] reset_popup`（默认开启）：Codex 5 小时窗口到达重置时间时，灵动岛弹出一次 `PopupKind::CodexReset`（12 秒，岛展开时排队后补弹）；同一 `resets_at` 只提醒一次，到点刷新进入 Loading 或读取失败都不丢不重复；仅开提醒、未开圆环和 Codex 页时也跟踪额度，只在下次重置前唤醒。Settings, AI 增加开关，补齐 14 种语言与 `keys.txt`。

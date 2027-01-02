@@ -151,7 +151,7 @@ impl Panel for CodexPanel {
         monitor::configure(
             ctx.cfg.magpie.enabled,
             ctx.cfg.components.collapsed == crate::config::CollapsedComponent::CodexQuota,
-            ctx.cfg.magpie.reset_popup,
+            &ctx.cfg.magpie,
             ctx.tx,
         );
         monitor::set_tab_open(true, ctx.tx);

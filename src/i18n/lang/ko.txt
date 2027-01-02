@@ -938,3 +938,11 @@ Magpie didn't answer in time	Magpie가 제시간에 응답하지 않았습니다
 Magpie answered with HTTP {}	Magpie가 HTTP {}로 응답했습니다
 Magpie's answer wasn't valid	Magpie의 응답이 올바르지 않았습니다
 No Codex account was found in Magpie	Magpie에서 Codex 계정을 찾을 수 없습니다
+Codex quota is low	Codex 할당량이 부족합니다
+{}% left; resets at {}	{}% 남음, {}에 초기화
+Codex resets in 15 minutes	Codex가 15분 후 초기화됩니다
+The 5-hour limit resets at {}	5시간 한도가 {}에 초기화됩니다
+Codex low quota popup	Codex 할당량 부족 알림
+Notify once when less than 10% remains	남은 양이 10% 미만이면 한 번 알림
+Codex pre-reset popup	Codex 초기화 전 알림
+Notify 15 minutes before the 5-hour window resets	5시간 창이 초기화되기 15분 전에 알림

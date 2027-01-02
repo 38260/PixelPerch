@@ -938,3 +938,11 @@ Magpie didn't answer in time	Magpie zamanında yanıt vermedi
 Magpie answered with HTTP {}	Magpie HTTP {} ile yanıt verdi
 Magpie's answer wasn't valid	Magpie'nin yanıtı geçersizdi
 No Codex account was found in Magpie	Magpie'de Codex hesabı bulunamadı
+Codex quota is low	Codex kotası azaldı
+{}% left; resets at {}	{}% kaldı; {} itibarıyla sıfırlanır
+Codex resets in 15 minutes	Codex 15 dakika içinde sıfırlanacak
+The 5-hour limit resets at {}	5 saatlik sınır {} itibarıyla sıfırlanır
+Codex low quota popup	Codex düşük kota bildirimi
+Notify once when less than 10% remains	%10'dan az kaldığında bir kez bildir
+Codex pre-reset popup	Codex sıfırlama öncesi bildirimi
+Notify 15 minutes before the 5-hour window resets	5 saatlik pencere sıfırlanmadan 15 dakika önce bildir

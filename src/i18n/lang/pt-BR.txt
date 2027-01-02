@@ -938,3 +938,11 @@ Magpie didn't answer in time	O Magpie não respondeu a tempo
 Magpie answered with HTTP {}	O Magpie respondeu com HTTP {}
 Magpie's answer wasn't valid	A resposta do Magpie não era válida
 No Codex account was found in Magpie	Nenhuma conta do Codex foi encontrada no Magpie
+Codex quota is low	A cota do Codex está baixa
+{}% left; resets at {}	Restam {}%; redefine às {}
+Codex resets in 15 minutes	O Codex será redefinido em 15 minutos
+The 5-hour limit resets at {}	O limite de 5 horas será redefinido às {}
+Codex low quota popup	Aviso de cota baixa do Codex
+Notify once when less than 10% remains	Notificar uma vez quando restar menos de 10%
+Codex pre-reset popup	Aviso antes da redefinição do Codex
+Notify 15 minutes before the 5-hour window resets	Notificar 15 minutos antes de a janela de 5 horas ser redefinida

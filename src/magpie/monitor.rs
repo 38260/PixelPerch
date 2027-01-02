@@ -16,6 +16,19 @@ const CACHE_TTL: Duration = Duration::from_secs(5 * 60 * 60);
 const RETRY_FIRST: Duration = Duration::from_secs(10);
 const RETRY_MAX: Duration = Duration::from_secs(60);
 const CACHE_FILE: &str = "codex-quota-cache.json";
+const LOW_PERCENT: f32 = 10.0;
+const BEFORE_RESET_MINUTES: i64 = 15;
+
+/// A notice the monitor wants the island to show.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Alert {
+    /// The 5-hour window has reset.
+    Reset,
+    /// Less than 10% remains in the window.
+    Low { remaining: u8, resets_at: DateTime<Utc> },
+    /// Fifteen minutes are left before the window resets.
+    BeforeReset { resets_at: DateTime<Utc> },
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum QuotaState {
@@ -37,6 +50,8 @@ struct Monitor {
     tab_open: bool,
     component_enabled: bool,
     alert_enabled: bool,
+    low_enabled: bool,
+    before_enabled: bool,
     waiting: bool,
     generation: u64,
     last_request: Option<Instant>,
@@ -47,9 +62,11 @@ struct Monitor {
     /// reading. Kept apart from `state` so a refresh or a failed read cannot
     /// lose the moment to tell the user about.
     last_reset: Option<DateTime<Utc>>,
-    /// The window already announced, so each reset is mentioned once.
+    /// Each window's reminders, kept once per reset time.
     alerted_reset: Option<DateTime<Utc>>,
-    pending_alert: bool,
+    low_alerted_reset: Option<DateTime<Utc>>,
+    before_alerted_reset: Option<DateTime<Utc>>,
+    pending_alerts: Vec<Alert>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
@@ -67,6 +84,8 @@ impl Default for Monitor {
             tab_open: false,
             component_enabled: false,
             alert_enabled: false,
+            low_enabled: false,
+            before_enabled: false,
             waiting: false,
             generation: 0,
             last_request: None,
@@ -75,7 +94,9 @@ impl Default for Monitor {
             state: QuotaState::Disabled,
             last_reset: None,
             alerted_reset: None,
-            pending_alert: false,
+            low_alerted_reset: None,
+            before_alerted_reset: None,
+            pending_alerts: Vec::new(),
         }
     }
 }
@@ -243,22 +264,48 @@ impl Monitor {
     }
 
     fn active(&self) -> bool {
-        self.enabled && (self.tab_open || self.component_enabled || self.alert_enabled)
+        self.enabled
+            && (self.tab_open
+                || self.component_enabled
+                || self.alert_enabled
+                || self.low_enabled
+                || self.before_enabled)
     }
 
-    fn note_alert_at(&mut self, now_utc: DateTime<Utc>) {
+    fn note_alerts_at(&mut self, now_utc: DateTime<Utc>) {
         if alert_due(self.enabled, self.alert_enabled, self.last_reset, self.alerted_reset, now_utc) {
             self.alerted_reset = self.last_reset;
-            self.pending_alert = true;
+            self.pending_alerts.push(Alert::Reset);
+        }
+        let QuotaState::Ready(quota) = &self.state else { return };
+        if !self.enabled || now_utc >= quota.resets_at {
+            return;
+        }
+        let resets_at = quota.resets_at;
+        if self.low_enabled && self.low_alerted_reset != Some(resets_at) && quota.remaining_percent < LOW_PERCENT {
+            self.low_alerted_reset = Some(resets_at);
+            let remaining = quota.remaining_percent.clamp(0.0, 100.0).floor() as u8;
+            self.pending_alerts.push(Alert::Low { remaining, resets_at });
+        }
+        if self.before_enabled
+            && self.before_alerted_reset != Some(resets_at)
+            && now_utc >= resets_at - chrono::Duration::minutes(BEFORE_RESET_MINUTES)
+        {
+            self.before_alerted_reset = Some(resets_at);
+            self.pending_alerts.push(Alert::BeforeReset { resets_at });
         }
     }
 
-    fn take_alert(&mut self) -> bool {
-        std::mem::take(&mut self.pending_alert)
+    fn take_alert(&mut self) -> Option<Alert> {
+        if self.pending_alerts.is_empty() {
+            None
+        } else {
+            Some(self.pending_alerts.remove(0))
+        }
     }
 
     fn refresh(&mut self, tx: &EventSender, manual: bool) -> bool {
-        self.note_alert_at(Utc::now());
+        self.note_alerts_at(Utc::now());
         if self.waiting
             || !self.enabled
             || (!manual
@@ -299,14 +346,19 @@ impl Monitor {
         self.state = QuotaState::Error(trouble);
     }
 
-    fn configure(&mut self, enabled: bool, component: bool, alert: bool, tx: &EventSender) {
+    fn configure(&mut self, enabled: bool, component: bool, magpie: &crate::config::MagpieCfg, tx: &EventSender) {
         let was_active = self.active();
         self.enabled = enabled;
         self.component_enabled = component;
-        self.alert_enabled = alert;
-        if !alert {
-            self.pending_alert = false;
-        }
+        self.alert_enabled = magpie.reset_popup;
+        self.low_enabled = magpie.low_popup;
+        self.before_enabled = magpie.pre_reset_popup;
+        let (reset_popup, low_popup, pre_reset_popup) = (self.alert_enabled, self.low_enabled, self.before_enabled);
+        self.pending_alerts.retain(|alert| match alert {
+            Alert::Reset => reset_popup,
+            Alert::Low { .. } => low_popup,
+            Alert::BeforeReset { .. } => pre_reset_popup,
+        });
         if !enabled {
             self.generation = self.generation.wrapping_add(1);
             self.waiting = false;
@@ -316,7 +368,9 @@ impl Monitor {
             self.state = QuotaState::Disabled;
             self.last_reset = None;
             self.alerted_reset = None;
-            self.pending_alert = false;
+            self.low_alerted_reset = None;
+            self.before_alerted_reset = None;
+            self.pending_alerts.clear();
             #[cfg(not(test))]
             clear_cache_file();
         } else if self.active() && !was_active {
@@ -333,7 +387,9 @@ impl Monitor {
     }
 
     fn tick(&mut self, tx: &EventSender) -> bool {
-        self.note_alert_at(Utc::now());
+        let before = self.pending_alerts.len();
+        self.note_alerts_at(Utc::now());
+        let alerted = self.pending_alerts.len() > before;
         if self.active()
             && !self.waiting
             && automatic_due(
@@ -344,9 +400,9 @@ impl Monitor {
                 self.failures,
             )
         {
-            self.refresh(tx, false)
+            self.refresh(tx, false) || alerted
         } else {
-            false
+            alerted
         }
     }
 
@@ -354,7 +410,7 @@ impl Monitor {
         if generation != self.generation {
             return false;
         }
-        self.note_alert_at(Utc::now());
+        self.note_alerts_at(Utc::now());
         self.waiting = false;
         self.cache_until = None;
         if !self.enabled {
@@ -375,6 +431,7 @@ impl Monitor {
                         log::debug("magpie quota cache could not be saved");
                     }
                     self.state = QuotaState::Ready(quota);
+                    self.note_alerts_at(now_utc);
                 }
                 Err(trouble) => self.record_failure(trouble),
             }
@@ -383,8 +440,8 @@ impl Monitor {
     }
 }
 
-pub fn configure(enabled: bool, component: bool, alert: bool, tx: &EventSender) {
-    MONITOR.with_borrow_mut(|monitor| monitor.configure(enabled, component, alert, tx));
+pub fn configure(enabled: bool, component: bool, magpie: &crate::config::MagpieCfg, tx: &EventSender) {
+    MONITOR.with_borrow_mut(|monitor| monitor.configure(enabled, component, magpie, tx));
 }
 
 pub fn set_tab_open(open: bool, tx: &EventSender) {
@@ -403,8 +460,8 @@ pub fn accept(generation: u64, result: Result<CodexQuota, Trouble>) -> bool {
     MONITOR.with_borrow_mut(|monitor| monitor.accept(generation, result))
 }
 
-/// Takes the reset notice waiting to be shown, if any.
-pub fn take_alert() -> bool {
+/// Takes the next notice waiting to be shown, if any.
+pub fn take_alert() -> Option<Alert> {
     MONITOR.with_borrow_mut(|monitor| monitor.take_alert())
 }
 
@@ -436,17 +493,36 @@ impl Monitor {
         }
         let mut wait: Option<Duration> = None;
         match &self.state {
-            QuotaState::Ready(_) => {
+            QuotaState::Ready(quota) => {
                 if let Some(until) = self.cache_until {
                     wait = Some(until.saturating_duration_since(now));
                 }
-                if let Some(reset) = self.last_reset.filter(|reset| self.alerted_reset != Some(*reset)) {
-                    let ms = (reset - Utc::now()).num_milliseconds();
-                    if ms <= 0 {
-                        return Some(1);
+                let now_utc = Utc::now();
+                if let Some(reset) = self.last_reset {
+                    if self.alert_enabled && self.alerted_reset != Some(reset) {
+                        let ms = (reset - now_utc).num_milliseconds();
+                        if ms <= 0 {
+                            return Some(1);
+                        }
+                        let until_reset = Duration::from_millis(ms as u64);
+                        wait = Some(wait.map_or(until_reset, |wait| wait.min(until_reset)));
                     }
-                    let until_reset = Duration::from_millis(ms as u64);
-                    wait = Some(wait.map_or(until_reset, |wait| wait.min(until_reset)));
+                    if self.before_enabled && self.before_alerted_reset != Some(reset) && now_utc < reset {
+                        let pre = reset - chrono::Duration::minutes(BEFORE_RESET_MINUTES);
+                        let ms = (pre - now_utc).num_milliseconds();
+                        if ms <= 0 {
+                            return Some(1);
+                        }
+                        let until_pre = Duration::from_millis(ms as u64);
+                        wait = Some(wait.map_or(until_pre, |wait| wait.min(until_pre)));
+                    }
+                }
+                if self.low_enabled
+                    && self.low_alerted_reset != Some(quota.resets_at)
+                    && now_utc < quota.resets_at
+                    && quota.remaining_percent < LOW_PERCENT
+                {
+                    return Some(1);
                 }
             }
             QuotaState::Error(_) => {
@@ -735,7 +811,10 @@ mod tests {
         let monitor = Monitor { enabled: true, component_enabled: true, ..Monitor::default() };
         assert!(monitor.active());
         assert!(Monitor { enabled: true, alert_enabled: true, ..Monitor::default() }.active());
+        assert!(Monitor { enabled: true, low_enabled: true, ..Monitor::default() }.active());
+        assert!(Monitor { enabled: true, before_enabled: true, ..Monitor::default() }.active());
         assert!(!Monitor { enabled: false, alert_enabled: true, ..Monitor::default() }.active());
+        assert!(!Monitor { enabled: false, low_enabled: true, ..Monitor::default() }.active());
         assert!(!Monitor { enabled: false, component_enabled: true, ..Monitor::default() }.active());
         assert!(!Monitor { enabled: true, ..Monitor::default() }.active());
     }
@@ -743,6 +822,10 @@ mod tests {
     fn test_sender() -> EventSender {
         let (tx, _rx) = EventSender::new(windows::Win32::Foundation::HWND(std::ptr::null_mut()));
         tx
+    }
+
+    fn magpie_cfg(reset: bool, low: bool, before: bool) -> crate::config::MagpieCfg {
+        crate::config::MagpieCfg { enabled: true, reset_popup: reset, low_popup: low, pre_reset_popup: before }
     }
 
     #[test]
@@ -769,18 +852,18 @@ mod tests {
             last_reset: Some(first),
             ..Monitor::default()
         };
-        monitor.note_alert_at(now);
-        assert!(monitor.take_alert());
-        assert!(!monitor.take_alert());
-        monitor.note_alert_at(now + chrono::Duration::hours(1));
-        assert!(!monitor.take_alert());
+        monitor.note_alerts_at(now);
+        assert_eq!(monitor.take_alert(), Some(Alert::Reset));
+        assert_eq!(monitor.take_alert(), None);
+        monitor.note_alerts_at(now + chrono::Duration::hours(1));
+        assert_eq!(monitor.take_alert(), None);
 
         let next = now + chrono::Duration::hours(5);
         monitor.last_reset = Some(next);
-        monitor.note_alert_at(next - chrono::Duration::seconds(1));
-        assert!(!monitor.take_alert());
-        monitor.note_alert_at(next);
-        assert!(monitor.take_alert());
+        monitor.note_alerts_at(next - chrono::Duration::seconds(1));
+        assert_eq!(monitor.take_alert(), None);
+        monitor.note_alerts_at(next);
+        assert_eq!(monitor.take_alert(), Some(Alert::Reset));
     }
 
     #[test]
@@ -797,8 +880,8 @@ mod tests {
             ..Monitor::default()
         };
         assert!(!monitor.refresh(&tx, false), "waiting: no new request starts");
-        assert!(monitor.take_alert());
-        assert!(!monitor.take_alert());
+        assert_eq!(monitor.take_alert(), Some(Alert::Reset));
+        assert_eq!(monitor.take_alert(), None);
 
         let mut monitor = Monitor {
             enabled: true,
@@ -808,13 +891,13 @@ mod tests {
             last_reset: Some(reset),
             ..Monitor::default()
         };
-        assert!(!monitor.tick(&tx));
+        assert!(monitor.tick(&tx), "the new notice asks for a redraw");
         assert_eq!(monitor.alerted_reset, Some(reset));
-        assert!(monitor.take_alert());
+        assert_eq!(monitor.take_alert(), Some(Alert::Reset));
         monitor.state = QuotaState::Loading;
-        assert!(!monitor.take_alert(), "a refresh cannot bring the notice back or drop it twice");
+        assert_eq!(monitor.take_alert(), None, "a refresh cannot bring the notice back or drop it twice");
         monitor.state = QuotaState::Error(Trouble::Unreachable);
-        assert!(!monitor.take_alert());
+        assert_eq!(monitor.take_alert(), None);
     }
 
     #[test]
@@ -826,13 +909,13 @@ mod tests {
             alert_enabled: true,
             last_reset: Some(reset),
             alerted_reset: Some(reset),
-            pending_alert: true,
+            pending_alerts: vec![Alert::Reset],
             ..Monitor::default()
         };
-        monitor.configure(true, false, false, &tx);
-        assert!(!monitor.take_alert());
-        monitor.note_alert_at(Utc::now());
-        assert!(!monitor.take_alert(), "a switched-off alert stays quiet");
+        monitor.configure(true, false, &magpie_cfg(false, false, false), &tx);
+        assert_eq!(monitor.take_alert(), None);
+        monitor.note_alerts_at(Utc::now());
+        assert_eq!(monitor.take_alert(), None, "a switched-off alert stays quiet");
         assert!(monitor.alerted_reset.is_some());
 
         let mut monitor = Monitor {
@@ -840,13 +923,116 @@ mod tests {
             alert_enabled: true,
             last_reset: Some(reset),
             alerted_reset: Some(reset),
-            pending_alert: true,
+            pending_alerts: vec![Alert::Reset],
             ..Monitor::default()
         };
-        monitor.configure(false, false, true, &tx);
+        monitor.configure(false, false, &magpie_cfg(true, true, true), &tx);
         assert!(monitor.last_reset.is_none());
         assert!(monitor.alerted_reset.is_none());
-        assert!(!monitor.take_alert());
+        assert_eq!(monitor.take_alert(), None);
+    }
+
+    #[test]
+    fn low_quota_alerts_once_per_window_and_ignores_ten_percent_or_more() {
+        let now = Utc::now();
+        let reset = now + chrono::Duration::hours(2);
+        let quota = |percent: f32| CodexQuota { remaining_percent: percent, resets_at: reset, read_at: None };
+        let base = || Monitor {
+            enabled: true,
+            low_enabled: true,
+            state: QuotaState::Ready(quota(10.0)),
+            last_reset: Some(reset),
+            ..Monitor::default()
+        };
+        let mut monitor = base();
+        monitor.note_alerts_at(now);
+        assert_eq!(monitor.take_alert(), None, "10% is not below 10%");
+        monitor.state = QuotaState::Ready(quota(9.6));
+        monitor.note_alerts_at(now);
+        assert_eq!(monitor.take_alert(), Some(Alert::Low { remaining: 9, resets_at: reset }));
+        monitor.note_alerts_at(now + chrono::Duration::minutes(1));
+        assert_eq!(monitor.take_alert(), None, "only once per window");
+
+        let next = reset + chrono::Duration::hours(5);
+        monitor.state = QuotaState::Ready(CodexQuota { remaining_percent: 4.0, resets_at: next, read_at: None });
+        monitor.last_reset = Some(next);
+        monitor.note_alerts_at(now + chrono::Duration::hours(5));
+        assert_eq!(monitor.take_alert(), Some(Alert::Low { remaining: 4, resets_at: next }));
+
+        let mut monitor = base();
+        monitor.state = QuotaState::Ready(quota(5.0));
+        monitor.low_enabled = false;
+        monitor.note_alerts_at(now);
+        assert_eq!(monitor.take_alert(), None);
+    }
+
+    #[test]
+    fn the_pre_reset_alert_fires_once_in_the_last_fifteen_minutes() {
+        let now = Utc::now();
+        let reset = now + chrono::Duration::minutes(60);
+        let quota = CodexQuota { remaining_percent: 50.0, resets_at: reset, read_at: None };
+        let base = || Monitor {
+            enabled: true,
+            before_enabled: true,
+            state: QuotaState::Ready(quota.clone()),
+            last_reset: Some(reset),
+            ..Monitor::default()
+        };
+        let mut monitor = base();
+        monitor.note_alerts_at(now);
+        assert_eq!(monitor.take_alert(), None);
+        monitor.note_alerts_at(reset - chrono::Duration::minutes(16));
+        assert_eq!(monitor.take_alert(), None);
+        monitor.note_alerts_at(reset - chrono::Duration::minutes(15));
+        assert_eq!(monitor.take_alert(), Some(Alert::BeforeReset { resets_at: reset }));
+        monitor.note_alerts_at(reset - chrono::Duration::minutes(5));
+        assert_eq!(monitor.take_alert(), None, "only once per window");
+
+        let mut monitor = base();
+        monitor.note_alerts_at(reset);
+        assert_eq!(monitor.take_alert(), None, "the reset notice handles the reset itself");
+
+        let mut monitor = base();
+        monitor.before_enabled = false;
+        monitor.note_alerts_at(reset - chrono::Duration::minutes(5));
+        assert_eq!(monitor.take_alert(), None);
+    }
+
+    #[test]
+    fn each_codex_reminder_has_its_own_switch() {
+        let now = Utc::now();
+        let reset = now + chrono::Duration::minutes(10);
+        let quota = CodexQuota { remaining_percent: 5.0, resets_at: reset, read_at: None };
+        let mut monitor = Monitor {
+            enabled: true,
+            low_enabled: true,
+            state: QuotaState::Ready(quota.clone()),
+            last_reset: Some(reset),
+            ..Monitor::default()
+        };
+        monitor.note_alerts_at(now);
+        assert_eq!(monitor.take_alert(), Some(Alert::Low { remaining: 5, resets_at: reset }));
+        assert_eq!(monitor.take_alert(), None);
+
+        let mut monitor = Monitor {
+            enabled: true,
+            before_enabled: true,
+            state: QuotaState::Ready(quota),
+            last_reset: Some(reset),
+            ..Monitor::default()
+        };
+        monitor.note_alerts_at(now);
+        assert_eq!(monitor.take_alert(), Some(Alert::BeforeReset { resets_at: reset }));
+    }
+
+    #[test]
+    fn a_fresh_low_reading_alerts_when_it_is_accepted() {
+        let mut monitor = Monitor { enabled: true, low_enabled: true, waiting: true, generation: 3, ..Monitor::default() };
+        let reset = Utc::now() + chrono::Duration::hours(1);
+        let quota = CodexQuota { remaining_percent: 3.0, resets_at: reset, read_at: None };
+        assert!(monitor.accept(3, Ok(quota)));
+        assert_eq!(monitor.take_alert(), Some(Alert::Low { remaining: 3, resets_at: reset }));
+        assert_eq!(monitor.take_alert(), None);
     }
 
     #[test]
@@ -869,7 +1055,7 @@ mod tests {
         };
         assert!(monitor.accept(2, Ok(expired)));
         assert!(monitor.last_reset.is_none());
-        assert!(!monitor.take_alert());
+        assert_eq!(monitor.take_alert(), None);
         assert_eq!(monitor.state, QuotaState::Error(Trouble::BadResponse));
     }
 
@@ -904,5 +1090,30 @@ mod tests {
         monitor.alert_enabled = true;
         monitor.last_reset = Some(Utc::now() - chrono::Duration::seconds(1));
         assert_eq!(monitor.wake_ms(), Some(1), "a reset already due wakes at once");
+    }
+
+    #[test]
+    fn the_alert_only_timer_wakes_for_the_pre_reset_window_and_low_quota() {
+        let reset = Utc::now() + chrono::Duration::hours(2);
+        let now = Instant::now();
+        let mut monitor = Monitor {
+            enabled: true,
+            before_enabled: true,
+            state: QuotaState::Ready(CodexQuota { remaining_percent: 50.0, resets_at: reset, read_at: None }),
+            last_reset: Some(reset),
+            last_request: Some(now),
+            cache_until: Some(now + Duration::from_secs(2 * 60 * 60)),
+            ..Monitor::default()
+        };
+        let wait = monitor.wake_ms().expect("armed for the pre-reset window");
+        assert!(wait > 100 * 60 * 1000 && wait <= 105 * 60 * 1000 + 2000, "waited {wait} ms");
+
+        monitor.before_alerted_reset = Some(reset);
+        monitor.low_enabled = true;
+        monitor.state = QuotaState::Ready(CodexQuota { remaining_percent: 9.0, resets_at: reset, read_at: None });
+        assert_eq!(monitor.wake_ms(), Some(1), "a low quota wakes at once");
+        monitor.low_alerted_reset = Some(reset);
+        let wait = monitor.wake_ms().expect("back to the long timer");
+        assert!(wait > 100 * 60 * 1000, "waited {wait} ms");
     }
 }
