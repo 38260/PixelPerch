@@ -982,6 +982,9 @@ impl App {
             Some(Finished::Not) => app.push_popup(PopupKind::Error(tr("The update couldn't be put in place. Nothing has changed.").into())),
             None => {}
         }
+        if !cfg!(test) && !crate::notifications::listener::has_package_identity() {
+            crate::setup::identity::repair_running_app(app.tx.clone());
+        }
         Ok(app)
     }
 

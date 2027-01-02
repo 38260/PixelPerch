@@ -365,6 +365,10 @@ gives it to the exe in its folder.
   that name into it. Copies up to 1.3.0 still had the setup's name, and "Set up"
   in the Notifications tab did nothing (#253): `identity::set_up` now renames
   such an exe first (`install::become_app`), then registers and starts again.
+- A manual update that copies the raw build (still named `SetupApp`) over an
+  installed folder with the real package registered is repaired at startup:
+  `identity::needs_repair` / `repair_running_app` patches the exe to `Personal`
+  and restarts once, so notification permission survives without clicking Set up.
 - Windows 10 and ARM64 have packages of their own (`pixelperch-win10.msix`,
   `pixelperch-arm64.msix`) with a second certificate, made by
   `make-package.ps1 -Others`, so nobody on Windows 11 x64 is asked again.

@@ -235,6 +235,37 @@ pub fn set_up(exe: &Path) -> Outcome {
     }
 }
 
+fn setup_named(bytes: &[u8]) -> bool {
+    belonging(bytes, true).is_ok_and(|app| app != bytes)
+}
+
+/// Whether the exe still names the setup package while its folder already has
+/// the real package registered (a manual update copied the raw build).
+pub fn needs_repair(exe: &Path) -> bool {
+    let Some(dir) = exe.parent() else { return false };
+    let Ok(bytes) = std::fs::read(exe) else { return false };
+    setup_named(&bytes) && registered().iter().any(|p| is_current(p, dir))
+}
+
+/// Repairs a setup-named exe in the background when its folder already has the
+/// package, then asks the app to restart with the patched exe.
+pub fn repair_running_app(tx: crate::events::EventSender) {
+    if crate::store::STORE {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else { return };
+    crate::net::spawn("identity-repair", move || {
+        if needs_repair(&exe) {
+            match set_up(&exe) {
+                Outcome::Done => {
+                    tx.send(crate::events::AppEvent::Identity(Outcome::Done));
+                }
+                other => log::debug(&format!("identity repair: {other:?}")),
+            }
+        }
+    });
+}
+
 fn give(dir: &Path, ask: bool) -> Outcome {
     if !trusted() {
         match ask.then(|| as_admin(super::TRUST)) {
@@ -302,5 +333,14 @@ mod tests {
     fn folders_are_the_same_whatever_their_case() {
         assert!(same_folder(r"C:\A\PixelPerch\", r"c:\a\pixelperch"));
         assert!(!same_folder(r"C:\A\PixelPerch", r"C:\A"));
+    }
+
+    #[test]
+    fn a_setup_named_copy_is_recognised_for_repair() {
+        let setup = include_bytes!("../../res/app.manifest");
+        let app = belonging(setup, true).unwrap();
+        assert!(setup_named(setup));
+        assert!(!setup_named(&app));
+        assert!(!setup_named(b"something else"));
     }
 }

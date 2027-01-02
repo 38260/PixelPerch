@@ -16,6 +16,12 @@ tree started clean.
 
 > 历史条目中的“14 种语言”“13 份译文”为当时交付记录；现行策略见“多语言后续开发”，只维护中英文，其他语言列为后续开发。
 
+## 通知包身份启动自修复（2027-01-02）
+
+- [x] 根因：本机手动更新复制的是 `SetupApp` 清单的裸构建，而通知需要 `PixelPerch.Personal` 包身份，因此每次发版后都要点“Set up”。新增 `identity::needs_repair` / `repair_running_app`：启动时若当前 exe 是 SetupApp 清单且所在目录已注册该包，自动改写为 Personal 并重启，不需要管理员或手动重开通知。
+  - 新增 `a_setup_named_copy_is_recognised_for_repair`；`setup::identity` 4 通过、`app` 50 通过/2 忽略。
+  - 实机验证：将 SetupApp 裸构建覆盖到本机安装目录后启动（PID 37040），自动改写为 Personal 并重启（PID 25164），包身份保持，仅 `screentime.json` 正常更新，配置未变。
+
 ## Codex 未来 20 小时重置时间（2027-01-02）
 
 - [x] 将 Codex 页“今日重置时段”改为“未来 20 小时重置时段”：以当前 `resets_at` 为 5 小时锚点，只保留 `now` 之后到 `now + 20h` 之间的具体时间点，过滤已过去的时间并按时间排序；英文 key 改为 `Next 20 hours resets {}`，中文简繁更新，暂停语言移除旧 key、新 key 回退英文。
