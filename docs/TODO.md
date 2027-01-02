@@ -16,6 +16,12 @@ tree started clean.
 
 > 历史条目中的“14 种语言”“13 份译文”为当时交付记录；现行策略见“多语言后续开发”，只维护中英文，其他语言列为后续开发。
 
+## 1.5.4 发布记录（2027-01-02）
+
+- [x] 版本 `1.5.3` → `1.5.4`，提交 `cca434e chore: release 1.5.4`，标签 `v1.5.4`，GitHub Release：`https://github.com/38260/PixelPerch/releases/tag/v1.5.4`，资产 `PixelPerch-Setup.exe`、`PixelPerch-portable-x64.zip`。
+- [x] 本机安装版更新到 1.5.4 便携版 Personal exe（PID 39840，SHA256 `31794DF9...E3D80B`），配置与 39 个 data 文件未变化（仅 `screentime.json` 正常更新）。
+- [ ] 待补：本机缺少 `D:\DoEverything\PixelPerch-Keys\update-key.txt` 与 ARM64 Rust 目标/链接器，本次未生成 `update.json`、`update-arm64.json` 与 ARM64 资产（与 v1.5.3 相同）；补齐私钥与 ARM64 工具链后需补发完整六件套。
+
 ## 通知包身份启动自修复（2027-01-02）
 
 - [x] 根因：本机手动更新复制的是 `SetupApp` 清单的裸构建，而通知需要 `PixelPerch.Personal` 包身份，因此每次发版后都要点“Set up”。新增 `identity::needs_repair` / `repair_running_app`：启动时若当前 exe 是 SetupApp 清单且所在目录已注册该包，自动改写为 Personal 并重启，不需要管理员或手动重开通知。
