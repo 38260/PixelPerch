@@ -1,6 +1,6 @@
 //! The Codex tab: the five-hour allowance Magpie read from Codex.
 
-use chrono::Utc;
+use chrono::{DateTime, Local, Utc};
 
 use super::Trouble;
 use super::monitor::{self, QuotaState, QuotaView};
@@ -37,6 +37,37 @@ fn refresh_button(p: &mut Painter, r: RectF, hits: &mut Vec<HitRegion>) {
     let st = TextStyle { size: 12.0, weight: 600, color: look.text, align: Align::Center, ..TextStyle::default() };
     p.text(tr("Refresh"), r, &st);
     hits.push(HitRegion { rect: r, action: Action::Codex(CodexAction::Refresh), drag: false });
+}
+
+/// The reset moments that fall on `now`'s local day, every five hours from
+/// the window's reset time, oldest first.
+fn today_reset_points(resets_at: DateTime<Utc>, now: DateTime<Utc>) -> Vec<String> {
+    let today = now.with_timezone(&Local).date_naive();
+    let mut times = Vec::new();
+    let mut at = resets_at;
+    for _ in 0..6 {
+        let local = at.with_timezone(&Local);
+        if local.date_naive() == today {
+            times.push(local);
+        }
+        at -= chrono::Duration::hours(5);
+    }
+    let mut at = resets_at + chrono::Duration::hours(5);
+    for _ in 0..6 {
+        let local = at.with_timezone(&Local);
+        if local.date_naive() == today {
+            times.push(local);
+        }
+        at += chrono::Duration::hours(5);
+    }
+    times.sort_by_key(|time| time.timestamp());
+    times.dedup_by_key(|time| time.timestamp());
+    times.iter().map(|time| time.format("%H:%M").to_string()).collect()
+}
+
+fn today_resets_text(resets_at: DateTime<Utc>, now: DateTime<Utc>) -> String {
+    let times = today_reset_points(resets_at, now).join(" · ");
+    trf("Today's resets {}", &[&times])
 }
 
 fn trouble_reason(trouble: Trouble) -> String {
@@ -125,13 +156,24 @@ fn draw_quota(p: &mut Painter, area: RectF, hits: &mut Vec<HitRegion>, view: &Qu
                 tr("Reset time has passed").to_string()
             };
             let reset = trf("Reset at {}", &[&monitor::time_of(quota.resets_at)]);
+            let resets = today_resets_text(quota.resets_at, now);
             let percent = quota.remaining_percent.round() as i32;
             let remaining = trf("Remaining {}%", &[&percent]);
             let layout = ready_layout(area);
             let compact = area.h < 160.0;
             p.text(&main, layout.main, &style(if compact { 18.0 } else { 21.0 }, 600, theme.text));
             p.text(&reset, layout.reset, &style(if compact { 11.5 } else { 13.0 }, 400, theme.subtext));
-            p.text(&remaining, layout.used, &style(if compact { 11.0 } else { 12.0 }, 400, theme.subtext));
+            let remain_w = (layout.used.w * 0.34).floor();
+            p.text(&remaining, RectF { w: remain_w, ..layout.used }, &style(if compact { 11.0 } else { 12.0 }, 400, theme.subtext));
+            p.text(
+                &resets,
+                RectF { x: layout.used.x + remain_w + 8.0, w: layout.used.w - remain_w - 8.0, ..layout.used },
+                &TextStyle {
+                    align: Align::Right,
+                    ellipsis: true,
+                    ..style(if compact { 11.0 } else { 12.0 }, 400, theme.subtext)
+                },
+            );
             let bar = layout.bar;
             p.round_rect(bar, 3.0, faint(theme.text, 0x18));
             let fill = RectF { w: bar.w * (quota.remaining_percent.clamp(0.0, 100.0) / 100.0), ..bar };
@@ -219,6 +261,25 @@ mod tests {
             assert!(!trouble_reason(trouble).is_empty(), "{trouble:?}");
         }
         assert!(trouble_reason(Trouble::Http(503)).contains("503"));
+    }
+
+    #[test]
+    fn todays_reset_points_follow_the_five_hour_cycle_and_stay_on_today() {
+        use chrono::TimeZone;
+        let day = Local::now().date_naive();
+        let local = |offset_days: i64, hour: u32, minute: u32| {
+            Local
+                .from_local_datetime(&((day + chrono::Duration::days(offset_days)).and_hms_opt(hour, minute, 0).unwrap()))
+                .unwrap()
+        };
+        let now = local(0, 20, 0).with_timezone(&Utc);
+        let reset = local(0, 19, 5).with_timezone(&Utc);
+        assert_eq!(today_reset_points(reset, now), ["04:05", "09:05", "14:05", "19:05"]);
+
+        // A reset just after midnight still derives that day's earlier points.
+        let after_midnight = local(1, 0, 30).with_timezone(&Utc);
+        assert_eq!(today_reset_points(after_midnight, now), ["04:30", "09:30", "14:30", "19:30"]);
+        assert!(today_resets_text(reset, now).contains("04:05 · 09:05 · 14:05 · 19:05"));
     }
 
     #[test]

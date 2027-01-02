@@ -427,7 +427,9 @@ closed island, with its reset date and time and the time remaining. Under
 **Settings, AI**, three separate switches (all on by default) control the
 notices: **Codex reset popup** when the five-hour window resets, **Codex low
 quota popup** once less than 10% remains, and **Codex pre-reset popup** 15
-minutes before the reset.
+minutes before the reset. The Codex tab also lists today's reset moments
+(every five hours around the current reset time), and opening it keeps the
+last numbers on screen while it fetches a fresh reading.
 
 ## Your data
 

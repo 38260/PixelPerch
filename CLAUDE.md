@@ -496,7 +496,14 @@ it.
   stores the account email or credentials. Requests happen only while the tab,
   component or any Codex notice is active, with bounded retry backoff after
   failures; notices alone arm one timer at the next event (the pre-reset
-  minute, reset, or refresh) instead of polling each second. PixelPerch does
+  minute, reset, or refresh) instead of polling each second. Opening the
+  Codex tab keeps the last reading visible and immediately forces a fresh
+  read (manual semantics), replacing the numbers when the answer arrives; a
+  first load with nothing cached still shows the loading text. Beside the
+  remaining percentage the tab lists today's reset moments ("Today's resets
+  01:55 · 06:55 · 11:55 · 16:55 · 21:55"), stepping the window's `resets_at`
+  back and forward every five hours and keeping only the local-date times,
+  oldest first (`today_reset_points` in `magpie/panel.rs`). PixelPerch does
   not call Magpie's page-only `/api/warm-now`; warm-up remains a separate
   feature.
 - **No Task Manager or File Explorer of our own** (owner, 2026-12-22). The

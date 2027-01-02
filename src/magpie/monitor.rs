@@ -8,8 +8,11 @@ use chrono::{DateTime, Local, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::{CodexQuota, Trouble};
-use crate::events::{AppEvent, EventSender};
+use crate::events::EventSender;
+#[cfg(not(test))]
+use crate::events::AppEvent;
 use crate::i18n::trf;
+#[cfg(not(test))]
 use crate::log;
 
 const CACHE_TTL: Duration = Duration::from_secs(5 * 60 * 60);
@@ -322,18 +325,27 @@ impl Monitor {
         self.waiting = true;
         self.last_request = Some(Instant::now());
         self.generation = self.generation.wrapping_add(1);
-        let generation = self.generation;
-        self.state = QuotaState::Loading;
-        self.cache_until = None;
-        let tx = tx.clone();
-        let spawned = std::thread::Builder::new().name("magpie-quota".into()).spawn(move || {
-            let result = super::fetch();
-            tx.send(AppEvent::CodexQuota { generation, result });
-        });
-        if let Err(e) = spawned {
-            log::debug(&format!("magpie quota thread failed: {e}"));
-            self.record_failure(Trouble::Unreachable);
+        // Keep a reading on screen while the fresh one is fetched; only a
+        // first load (or a disabled tab) has nothing to show.
+        if !matches!(self.state, QuotaState::Ready(_) | QuotaState::Error(_)) {
+            self.state = QuotaState::Loading;
         }
+        self.cache_until = None;
+        #[cfg(not(test))]
+        {
+            let generation = self.generation;
+            let tx = tx.clone();
+            let spawned = std::thread::Builder::new().name("magpie-quota".into()).spawn(move || {
+                let result = super::fetch();
+                tx.send(AppEvent::CodexQuota { generation, result });
+            });
+            if let Err(e) = spawned {
+                log::debug(&format!("magpie quota thread failed: {e}"));
+                self.record_failure(Trouble::Unreachable);
+            }
+        }
+        #[cfg(test)]
+        let _ = tx;
         true
     }
 
@@ -379,10 +391,11 @@ impl Monitor {
     }
 
     fn set_tab_open(&mut self, open: bool, tx: &EventSender) {
-        let was_active = self.active();
         self.tab_open = open;
-        if self.active() && !was_active {
-            self.refresh(tx, false);
+        // Opening the tab shows whatever reading there is at once, then asks
+        // for a newer one even while the cache is still fresh.
+        if open {
+            self.refresh(tx, true);
         }
     }
 
@@ -1090,6 +1103,46 @@ mod tests {
         monitor.alert_enabled = true;
         monitor.last_reset = Some(Utc::now() - chrono::Duration::seconds(1));
         assert_eq!(monitor.wake_ms(), Some(1), "a reset already due wakes at once");
+    }
+
+    #[test]
+    fn opening_the_tab_keeps_the_old_reading_and_fetches_a_fresh_one() {
+        let reset = Utc::now() + chrono::Duration::hours(2);
+        let old = CodexQuota { remaining_percent: 89.0, resets_at: reset, read_at: None };
+        let tx = test_sender();
+        let mut monitor = Monitor {
+            enabled: true,
+            state: QuotaState::Ready(old.clone()),
+            last_reset: Some(reset),
+            last_request: Some(Instant::now()),
+            cache_until: Some(Instant::now() + Duration::from_secs(60 * 60)),
+            generation: 4,
+            ..Monitor::default()
+        };
+        monitor.set_tab_open(true, &tx);
+        assert!(monitor.waiting, "opening the tab asks for a fresh reading");
+        assert_eq!(monitor.generation, 5);
+        assert_eq!(monitor.state, QuotaState::Ready(old.clone()), "the old values stay while loading");
+        assert!(monitor.cache_until.is_none());
+        let fresh = CodexQuota { remaining_percent: 70.0, resets_at: reset, read_at: None };
+        assert!(monitor.accept(5, Ok(fresh.clone())));
+        assert_eq!(monitor.state, QuotaState::Ready(fresh));
+        assert!(!monitor.waiting);
+        monitor.set_tab_open(false, &tx);
+        assert_eq!(monitor.generation, 5, "closing the tab does not fetch");
+
+        let mut monitor = Monitor { enabled: true, ..Monitor::default() };
+        monitor.set_tab_open(true, &tx);
+        assert_eq!(monitor.state, QuotaState::Loading, "with nothing cached the first load still says so");
+        assert!(monitor.waiting);
+
+        let mut monitor = Monitor {
+            enabled: true,
+            state: QuotaState::Error(Trouble::Unreachable),
+            ..Monitor::default()
+        };
+        monitor.set_tab_open(true, &tx);
+        assert!(matches!(monitor.state, QuotaState::Error(Trouble::Unreachable)), "the reason stays visible while retrying");
     }
 
     #[test]

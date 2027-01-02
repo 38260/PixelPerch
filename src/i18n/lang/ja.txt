@@ -946,3 +946,4 @@ Codex low quota popup	Codex 残量低下の通知
 Notify once when less than 10% remains	残りが 10% 未満になったら 1 回通知
 Codex pre-reset popup	Codex リセット前の通知
 Notify 15 minutes before the 5-hour window resets	5 時間の枠がリセットされる 15 分前に通知
+Today's resets {}	今日のリセット {}
