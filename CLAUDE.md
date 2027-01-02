@@ -754,7 +754,9 @@ Since then, work follows GitHub issues: each fix is its own commit naming the
 issue, the issue is closed with "coming in the next update", and releases
 gather several days of fixes.
 
-Latest release: 1.4.2 (2026-12-28): its own Start, Search and Alt+Tab. Before it
+Latest release: 1.5.4 (2027-01-02): Codex upcoming resets, tab bar size, live
+Settings preview and notification identity repair. Before it 1.5.3, 1.4.2
+(2026-12-28): its own Start, Search and Alt+Tab. Before it
 came 1.4.1 (2026-12-27) with two security fixes, over 30 bugs and the Recycle
 Bin on the dock, and 1.4.0 (2026-12-22), the first for Windows 10 and ARM64;
 their lists are further down. The one before was 1.3.0

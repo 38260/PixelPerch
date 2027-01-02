@@ -2,6 +2,23 @@
 
 What changed in each version of PixelPerch, newest first: the notes of each release on GitHub. The app shows them in Settings, Data & about, What's new.
 
+# 1.5.4 (2027-01-02)
+
+**This update makes Codex quota times more useful, lets you resize the island's tab bar, previews island changes live from Settings, and keeps notifications set up across updates.**
+
+## New
+- **Codex upcoming resets**: the Codex tab now lists reset moments for the next 20 hours instead of only today's; times already past are left out.
+- **Fresh quota on open**: opening the Codex tab keeps the last reading visible and immediately fetches a fresh one.
+- **Low quota and pre-reset popups**: optional notices when less than 10% remains and 15 minutes before the five-hour window resets, each with its own switch in **Settings, AI**.
+- **Tab bar size**: a new slider in **Settings, Appearance** scales the open island's tab icons and labels from 80% to 150% (default 100%).
+- **Live island preview in Settings**: adjusting open-island look settings pops the island out for a few seconds so the change can be seen immediately.
+- **Languages**: new text is maintained in English and Chinese (Simplified and Traditional); other languages are planned for future development and fall back to English.
+
+## Fixes
+- **Notifications after updates**: if a manual update leaves the setup-named executable in a folder whose notification package is already registered, PixelPerch repairs the package identity and restarts once, so notifications no longer need to be set up again.
+- **Multi-screen brightness layout**: the Quick Controls brightness card fits two screens at lower island heights without crowding.
+- **Codex reset times refresh**: new quota readings and the passing clock update the reset list automatically.
+
 # 1.5.3 (2027-01-02)
 
 **This update adds a reset notice for the Codex five-hour window and explains why reading the Codex quota failed.**
